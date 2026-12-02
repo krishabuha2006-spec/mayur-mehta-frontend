@@ -1510,7 +1510,7 @@ export function SuperAdminPage() {
             >
               <Mail size={18} className="nav-icon" />
               <span className="nav-text">Email Outbox</span>
-              <span className="nav-live-dot-pulse" style={{ background: '#6366f1' }} title="Outbox Queue Monitor" />
+              <span className="nav-live-dot-pulse" style={{ background: 'var(--accent)' }} title="Outbox Queue Monitor" />
             </button>
           </nav>
         </div>
@@ -2138,7 +2138,7 @@ export function SuperAdminPage() {
                                 className="dropdown-item"
                                 onClick={() => handleUndoDelete(c)}
                               >
-                                <RotateCcw size={15} className="dropdown-item-icon" style={{ color: '#2563EB' }} />
+                                <RotateCcw size={15} className="dropdown-item-icon" style={{ color: 'var(--info)' }} />
                                 <span>Restore Firm</span>
                               </button>
 

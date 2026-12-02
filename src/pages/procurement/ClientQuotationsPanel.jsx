@@ -22,7 +22,7 @@ function formatPaise(val) {
 
 export function ClientQuotationsPanel({ projectId = null, projectsList = [], showToast }) {
   const [quotations, setQuotations] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Create Client Quotation Modal (POST /client-quotations)
   const [createOpen, setCreateOpen] = useState(false);
@@ -235,7 +235,7 @@ export function ClientQuotationsPanel({ projectId = null, projectsList = [], sho
               <label>Quotation Title *</label>
               <input
                 className="rfq-input"
-                placeholder="e.g. Phase 1 Interior Fitout Commercial Proposal"
+                placeholder="Enter quotation title"
                 value={form.title}
                 onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
                 required

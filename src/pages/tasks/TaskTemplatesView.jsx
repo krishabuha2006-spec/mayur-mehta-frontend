@@ -740,7 +740,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
               Template Name *
             </label>
             <Input
-              placeholder="e.g. Municipal Approval Submission Package"
+              placeholder="Enter task title pattern"
               value={templateForm.name}
               onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })}
               required
@@ -753,7 +753,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
                 Category
               </label>
               <Input
-                placeholder="e.g. Design Phase, Regulatory, GFC"
+                placeholder="Enter tags (comma separated)"
                 value={templateForm.category}
                 onChange={(e) => setTemplateForm({ ...templateForm, category: e.target.value })}
               />
@@ -884,7 +884,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
               New Template Name *
             </label>
             <Input
-              placeholder="e.g. High-Rise Residential Workflow"
+              placeholder="Enter template name"
               value={fromProjectForm.name}
               onChange={(e) => setFromProjectForm({ ...fromProjectForm, name: e.target.value })}
               required
@@ -897,7 +897,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
                 Category
               </label>
               <Input
-                placeholder="e.g. Residential, Commercial"
+                placeholder="Enter category"
                 value={fromProjectForm.category}
                 onChange={(e) => setFromProjectForm({ ...fromProjectForm, category: e.target.value })}
               />

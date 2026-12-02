@@ -32,11 +32,12 @@ import { useConfirm } from '../../context/ConfirmationContext';
 import { adminService } from '../../services/adminService';
 import { formatCurrency, formatPaise } from '../../utils/formatCurrency';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 
 export function SuperAdminBilling({ companies = [], onNotification }) {
   const confirm = useConfirm();
   const [subTab, setSubTab] = useState('overview'); // 'overview' | 'invoices' | 'payments' | 'requests' | 'actions'
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
 
   // Live Data States
@@ -509,6 +510,10 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
       </div>
 
       {/* KPI Overview Strip */}
+      {loading && !overview && invoices.length === 0 ? (
+        <LoadingScreen fullScreen={false} message="Loading billing operations..." />
+      ) : (
+        <>
       <div className="billing-kpi-section">
         <div className="admin-kpi-grid">
           <div className="admin-kpi-card">
@@ -1343,7 +1348,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
               <Input
                 label="Bank UTR / Cheque Reference Number *"
                 id="pmt-ref"
-                placeholder="e.g. HDFC20261026008492"
+                placeholder="Enter UTR or reference number"
                 value={paymentForm.reference}
                 onChange={(e) => setPaymentForm((prev) => ({ ...prev, reference: e.target.value }))}
                 required
@@ -1358,7 +1363,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
                 id="pmt-notes"
                 className="form-textarea"
                 rows={2}
-                placeholder="e.g. Credited via HDFC current account, confirmed with bank statement..."
+                placeholder="Enter payment confirmation notes..."
                 value={paymentForm.notes}
                 onChange={(e) => setPaymentForm((prev) => ({ ...prev, notes: e.target.value }))}
               />
@@ -1405,7 +1410,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
           <Input
             label="Audit Reversal Reason (Min 5 chars)"
             id="rev-reason"
-            placeholder="e.g. Cheque returned by clearing house due to signature mismatch"
+            placeholder="Enter reversal reason..."
             value={reverseReason}
             onChange={(e) => setReverseReason(e.target.value)}
             required
@@ -1489,7 +1494,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
           <Input
             label="Rejection Reason"
             id="rej-reason"
-            placeholder="e.g. Current team usage exceeds requested downgrade limit"
+            placeholder="Enter rejection reason..."
             value={rejectionReason}
             onChange={(e) => setRejectionReason(e.target.value)}
             required
@@ -1646,7 +1651,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
           <Input
             label="Void Reason"
             id="void-reason"
-            placeholder="e.g. Duplicate order created in error / customer changed firm legal entity"
+            placeholder="Enter void reason..."
             value={voidReason}
             onChange={(e) => setVoidReason(e.target.value)}
             required
@@ -1775,6 +1780,8 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 }

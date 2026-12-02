@@ -2,7 +2,7 @@
   min-height: 100vh;
   background-color: #FAF8F5;
   color: #1E1A17;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-family-base);
   display: flex;
   flex-direction: column;
 }

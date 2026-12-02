@@ -41,6 +41,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { formatCurrency, formatPaise } from '../../utils/formatCurrency';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { Toast } from '../../components/common/Toast/Toast';
+import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 import './BillingPage.css';
 
 const toNum = (val, fallback = 10) => {
@@ -408,6 +409,11 @@ export function BillingPage() {
           </div>
         </div>
       </header>
+
+      {loading ? (
+        <LoadingScreen fullScreen={false} message="Loading billing & invoices..." />
+      ) : (
+        <>
 
       {/* RESTRICTED STATUS BANNER */}
       {isRestricted && (
@@ -1480,7 +1486,7 @@ export function BillingPage() {
                 id="request-notes"
                 className="form-textarea"
                 rows={3}
-                placeholder="e.g. Please issue invoice under our corporate GSTIN: 24AAACM1234F1Z8 for Gujarat jurisdiction..."
+                placeholder="Enter billing instructions or notes..."
                 value={requestForm.notes}
                 onChange={(e) => setRequestForm((prev) => ({ ...prev, notes: e.target.value }))}
               />
@@ -1726,6 +1732,8 @@ export function BillingPage() {
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 }

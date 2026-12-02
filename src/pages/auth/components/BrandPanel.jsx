@@ -107,7 +107,7 @@ export function BrandPanel({ isMobileHeader = false }) {
             <line x1="80" y1="230" x2="700" y2="230" stroke="#7B6F62" strokeWidth="1.2" />
             <line x1="80" y1="220" x2="80" y2="240" stroke="#7B6F62" strokeWidth="1.5" />
             <line x1="700" y1="220" x2="700" y2="240" stroke="#7B6F62" strokeWidth="1.5" />
-            <text x="360" y="224" fill="#2E2E2E" fontSize="11" fontFamily="'Segoe UI', sans-serif" fontWeight="bold">62.00 M</text>
+            <text x="360" y="224" fill="#2E2E2E" fontSize="11" fontFamily="var(--font-family-base)" fontWeight="bold">62.00 M</text>
           </g>
 
           {/* Blueprint Corner Registration Crosses */}

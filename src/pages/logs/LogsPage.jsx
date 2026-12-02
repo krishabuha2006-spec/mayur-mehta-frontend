@@ -26,7 +26,7 @@ export function LogsPage() {
   const [logs, setLogs] = useState([]);
   const [projectsList, setProjectsList] = useState([]);
   const [selectedProjectFilter, setSelectedProjectFilter] = useState('ALL');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -303,7 +303,7 @@ export function LogsPage() {
             <Input
               label="Weather / Site Condition"
               id="log-weather"
-              placeholder="e.g. Clear / Sunny (30°C)"
+              placeholder="Enter weather condition and temperature"
               value={newLog.weather}
               onChange={(e) => setNewLog({ ...newLog, weather: e.target.value })}
             />

@@ -186,7 +186,7 @@ export function LoginPage() {
               <div className={`innopl-field-row ${fieldErrors.connectCode ? 'has-error' : ''}`}>
                 <input
                   type="text"
-                  placeholder="Enter Connect Code (e.g. ABCD-EFGH-99)"
+                  placeholder="Enter connect code"
                   value={connectCode}
                   onChange={(e) => {
                     setConnectCode(e.target.value.toUpperCase());

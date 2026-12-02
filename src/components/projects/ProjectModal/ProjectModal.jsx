@@ -431,7 +431,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="Project Name *"
             id="modal-proj-name"
-            placeholder="e.g. Courtyard Villa Residence"
+            placeholder="Enter project name"
             value={formData.name}
             onChange={(e) => {
               setFormData((prev) => ({ ...prev, name: e.target.value }));
@@ -458,7 +458,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="Client Organization / Name *"
             id="modal-proj-client"
-            placeholder="e.g. Shri Rajesh Patel"
+            placeholder="Enter client name"
             value={formData.clientName}
             onChange={(e) => {
               setFormData((prev) => ({ ...prev, clientName: e.target.value }));
@@ -494,7 +494,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
             label="Client Email Address"
             id="modal-proj-email"
             type="email"
-            placeholder="client@example.com"
+            placeholder="Enter client email address"
             value={formData.email}
             onChange={(e) => {
               setFormData((prev) => ({ ...prev, email: e.target.value }));
@@ -527,7 +527,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="City / Location"
             id="modal-proj-city"
-            placeholder="e.g. Ahmedabad"
+            placeholder="Enter city"
             value={formData.city}
             onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
           />
@@ -544,14 +544,14 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="State"
             id="modal-proj-state"
-            placeholder="e.g. Gujarat"
+            placeholder="Enter state"
             value={formData.state}
             onChange={(e) => setFormData((prev) => ({ ...prev, state: e.target.value }))}
           />
           <Input
             label="Pincode"
             id="modal-proj-pincode"
-            placeholder="e.g. 380054"
+            placeholder="Enter pincode"
             value={formData.pincode}
             onChange={(e) => setFormData((prev) => ({ ...prev, pincode: e.target.value.replace(/[^0-9]/g, '').slice(0, 6) }))}
           />
@@ -564,7 +564,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
               id="modal-proj-budget"
               type="text"
               inputMode="numeric"
-              placeholder="e.g. 50,00,000"
+              placeholder="Enter estimated budget"
               value={formData.budgetRupees}
               onChange={(e) => {
                 setFormData((prev) => ({ ...prev, budgetRupees: e.target.value.replace(/[^0-9.]/g, '') }));
@@ -585,7 +585,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
               id="modal-proj-area"
               type="number"
               min="0"
-              placeholder="e.g. 8500"
+              placeholder="Enter area"
               value={formData.areaValue}
               onChange={(e) => {
                 setFormData((prev) => ({ ...prev, areaValue: e.target.value }));
@@ -660,7 +660,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="Project Tags"
             id="modal-proj-tags"
-            placeholder="e.g. Luxury, High-Rise (comma separated)"
+            placeholder="Enter tags (comma separated)"
             value={formData.tags}
             onChange={(e) => setFormData((prev) => ({ ...prev, tags: e.target.value }))}
           />

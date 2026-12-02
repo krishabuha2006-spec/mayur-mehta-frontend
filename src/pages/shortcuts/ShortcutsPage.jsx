@@ -218,14 +218,14 @@ export function ShortcutsPage() {
         <form onSubmit={handleAddCustom} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <Input
             label="Shortcut Name"
-            placeholder="e.g., AutoCAD Standards / RERA Portal"
+            placeholder="Enter shortcut label"
             value={form.label}
             onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
             required
           />
           <Input
             label="URL"
-            placeholder="https://..."
+            placeholder="Enter route or URL"
             value={form.url}
             onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))}
             required

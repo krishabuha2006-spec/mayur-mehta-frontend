@@ -655,7 +655,7 @@ export function VendorPortalPage() {
                     label="Phone Number *"
                     type="tel"
                     isPhone={true}
-                    placeholder="Enter phone number (+91...)"
+                    placeholder="Enter 10-digit phone number"
                     required
                     value={registerForm.phone}
                     onChange={(e) => setRegisterForm((p) => ({ ...p, phone: e.target.value }))}
@@ -1362,7 +1362,7 @@ export function VendorPortalPage() {
                 <textarea
                   className="vp-textarea"
                   rows={2}
-                  placeholder="https://example.com/site-photo-1.jpg"
+                  placeholder="Enter image URL (one per line)"
                   value={updForm.photoUrls || ''}
                   onChange={(e) => setUpdForm((p) => ({ ...p, photoUrls: e.target.value }))}
                 />

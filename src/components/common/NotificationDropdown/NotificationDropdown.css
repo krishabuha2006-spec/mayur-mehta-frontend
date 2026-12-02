@@ -133,33 +133,33 @@
 }
 
 .notif-type-icon.task {
-  background-color: #E0F2FE;
-  color: #0284C7;
+  background-color: var(--info-soft);
+  color: var(--info);
 }
 
 .notif-type-icon.project {
-  background-color: #FEF3C7;
-  color: #D97706;
+  background-color: var(--warning-soft);
+  color: var(--warning);
 }
 
 .notif-type-icon.approval {
-  background-color: #DCFCE7;
-  color: #16A34A;
+  background-color: var(--success-soft);
+  color: var(--success);
 }
 
 .notif-type-icon.billing {
-  background-color: #F3E8FF;
-  color: #9333EA;
+  background-color: var(--badge-theme-bg);
+  color: var(--accent);
 }
 
 .notif-type-icon.chat {
-  background-color: #FEE2E2;
-  color: #DC2626;
+  background-color: var(--danger-soft);
+  color: var(--danger);
 }
 
 .notif-type-icon.general {
-  background-color: #F3F4F6;
-  color: #4B5563;
+  background-color: var(--primary-soft);
+  color: var(--primary);
 }
 
 .notif-content-col {
@@ -306,4 +306,3 @@
   color: var(--color-primary, #6B5B4D);
   font-weight: 600;
 }
-

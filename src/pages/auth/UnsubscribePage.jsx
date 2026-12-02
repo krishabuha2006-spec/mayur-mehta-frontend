@@ -4,6 +4,7 @@ import { MailX, CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 import { Button } from '../../components/common/Button/Button';
 import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
+import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { ROUTES } from '../../constants/routes';
 
@@ -99,9 +100,7 @@ export function UnsubscribePage() {
         </div>
 
         {verifying ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#7B6F62', fontSize: '14px' }}>
-            Verifying your email preference link...
-          </div>
+          <LoadingScreen fullScreen={false} message="Verifying your email preference link..." />
         ) : unsubscribed ? (
           <div style={{ textAlign: 'center', padding: '12px 0' }}>
             <CheckCircle2 size={44} color="#2F6B45" style={{ margin: '0 auto 12px' }} />

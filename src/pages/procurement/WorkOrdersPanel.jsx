@@ -50,7 +50,7 @@ function formatDate(val) {
 export function WorkOrdersPanel({ projectId = null, projectsList = [], showToast }) {
   const [workOrders, setWorkOrders] = useState([]);
   const [partners, setPartners] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [partnerFilter, setPartnerFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -389,7 +389,7 @@ export function WorkOrdersPanel({ projectId = null, projectsList = [], showToast
               <label>Work Order Title *</label>
               <input
                 className="rfq-input"
-                placeholder="e.g. False Ceiling & Gypsum Partition Execution"
+                placeholder="Enter work order title"
                 value={createForm.title}
                 onChange={(e) => setCreateForm((p) => ({ ...p, title: e.target.value }))}
                 required

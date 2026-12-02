@@ -41,7 +41,7 @@ export function ApprovalsPage() {
   const [approvals, setApprovals] = useState([]);
   const [summaryStats, setSummaryStats] = useState(null);
   const [selectedProjectFilter, setSelectedProjectFilter] = useState('ALL');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(tabParam === 'approvals' ? 'pending' : (tabParam || 'pending'));
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
   const [newRequestModalOpen, setNewRequestModalOpen] = useState(false);
@@ -637,7 +637,7 @@ export function ApprovalsPage() {
                 id="req-title"
                 type="text"
                 className="approval-form-input"
-                placeholder="e.g. Ground Floor Structural Layout"
+                placeholder="Enter approval title"
                 value={newRequestForm.title}
                 onChange={(e) => setNewRequestForm({ ...newRequestForm, title: e.target.value })}
                 required
@@ -651,7 +651,7 @@ export function ApprovalsPage() {
                 id="req-dwg-no"
                 type="text"
                 className="approval-form-input"
-                placeholder="e.g. MMD-S02"
+                placeholder="Enter reference code"
                 value={newRequestForm.drawingNo}
                 onChange={(e) => setNewRequestForm({ ...newRequestForm, drawingNo: e.target.value })}
               />

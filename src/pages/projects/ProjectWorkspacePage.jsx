@@ -47,6 +47,7 @@ import { Select } from '../../components/common/Select/Select';
 import { TaskModal } from '../../components/tasks/TaskModal/TaskModal';
 import { ProjectModal } from '../../components/projects/ProjectModal/ProjectModal';
 import { Toast } from '../../components/common/Toast/Toast';
+import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 import { DrawingsWorkbench } from '../drawings/DrawingsWorkbench';
 import { ProcurementWorkbench } from '../procurement/ProcurementWorkbench';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -1009,6 +1010,11 @@ export function ProjectWorkspacePage() {
           <Toast type={toast.type === 'error' ? 'error' : 'success'} message={toast.message} onClose={() => setToast(null)} />
         </div>
       )}
+
+      {loading && !project ? (
+        <LoadingScreen fullScreen={false} message="Loading project workspace..." />
+      ) : (
+        <>
 
       {/* Top Header */}
       <header className="pw-header">
@@ -2588,7 +2594,7 @@ export function ProjectWorkspacePage() {
               type="text"
               autoFocus
               required
-              placeholder="e.g., Ground Floor Working Drawings"
+              placeholder="Enter deliverable or item title"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               style={{
@@ -2712,7 +2718,7 @@ export function ProjectWorkspacePage() {
               </div>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 600, color: '#5A524A' }}>Title</label>
-                <input value={regForm.title} onChange={(e) => setRegForm((f) => ({ ...f, title: e.target.value }))} required placeholder="e.g., 02_Door & Windows Details" style={{ width: '100%', padding: '8px 10px', border: '1px solid #E5DFD5', borderRadius: '8px' }} />
+                <input value={regForm.title} onChange={(e) => setRegForm((f) => ({ ...f, title: e.target.value }))} required placeholder="Enter folder name" style={{ width: '100%', padding: '8px 10px', border: '1px solid #E5DFD5', borderRadius: '8px' }} />
               </div>
             </div>
           )}
@@ -2755,7 +2761,7 @@ export function ProjectWorkspacePage() {
             <input
               value={partnerLinkForm.role}
               onChange={(e) => setPartnerLinkForm((f) => ({ ...f, role: e.target.value }))}
-              placeholder="e.g., Structural Consultant, MEP, Civil Contractor"
+              placeholder="Enter role on project"
               style={{ width: '100%', padding: '8px 10px', border: '1px solid #E5DFD5', borderRadius: '8px' }}
             />
           </div>
@@ -2802,7 +2808,7 @@ export function ProjectWorkspacePage() {
                 required
                 value={visitForm.title}
                 onChange={(e) => setVisitForm((f) => ({ ...f, title: e.target.value }))}
-                placeholder="e.g., Plinth reinforcement inspection"
+                placeholder="Enter visit summary"
                 style={{ width: '100%', padding: '8px 10px', border: '1px solid #E5DFD5', borderRadius: '8px' }}
               />
             </div>
@@ -2822,6 +2828,8 @@ export function ProjectWorkspacePage() {
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </div>
   );
 }

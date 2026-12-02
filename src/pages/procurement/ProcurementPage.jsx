@@ -6,10 +6,12 @@ import './ProcurementWorkbench.css';
 
 export function ProcurementPage() {
   const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [selectedProjectId, setSelectedProjectId] = useState('');
 
   useEffect(() => {
     let active = true;
+    setProjectsLoading(true);
     projectService
       .getProjects({ limit: 100 })
       .then((res) => {
@@ -17,7 +19,10 @@ export function ProcurementPage() {
         const list = Array.isArray(res) ? res : res?.data || res?.projects || [];
         setProjects(list);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setProjectsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -48,7 +53,9 @@ export function ProcurementPage() {
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
           >
-            <option value="">All Accessible Projects</option>
+            <option value="">
+              {projectsLoading ? 'Loading projects...' : 'All Accessible Projects'}
+            </option>
             {projects.map((p) => (
               <option key={p._id || p.id} value={p._id || p.id}>
                 {p.name || p.code}

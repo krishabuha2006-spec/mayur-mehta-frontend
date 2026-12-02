@@ -256,12 +256,12 @@ export function TaskDependenciesWidget({ taskId, otherTasks = [], showToast }) {
                         alignItems: 'center',
                         padding: '5px 8px',
                         borderRadius: '4px',
-                        background: '#EFF6FF',
-                        border: '1px solid #DBEAFE',
+                        background: 'var(--info-soft)',
+                        border: '1px solid var(--border)',
                         fontSize: '12px'
                       }}
                     >
-                      <span style={{ color: '#1E40AF', fontWeight: 500 }}>{title}</span>
+                      <span style={{ color: 'var(--info)', fontWeight: 500 }}>{title}</span>
                       <button
                         type="button"
                         onClick={() => handleRemovePredecessor(pId)}

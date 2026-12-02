@@ -27,7 +27,7 @@ export function TeamPage() {
   const { user: currentUser, setUpgradeModalOpen } = useAuth();
   const [seats, setSeats] = useState({ used: 0, max: 10, available: 10, plan: 'FREE' });
   const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
 
@@ -575,10 +575,14 @@ export function TeamPage() {
             <Users size={15} />
           </div>
           <div className="seats-oneline-info">
-            <strong className="seats-oneline-title">10 Seats Available</strong>
+            <strong className="seats-oneline-title">
+              {loading ? 'Loading seat quota...' : `${seats.available} Seats Available`}
+            </strong>
             <span className="seats-oneline-sep">•</span>
             <span className="seats-oneline-desc">
-              {seats.available} seats available ({seatsUsed} of {seatLimit} currently in use)
+              {loading
+                ? 'Syncing team seat usage from server...'
+                : `${seats.available} seats available (${seatsUsed} of ${seatLimit} currently in use)`}
             </span>
           </div>
         </div>
@@ -721,7 +725,7 @@ export function TeamPage() {
             <Input
               label="Designation / Role in Firm"
               id="invite-designation"
-              placeholder="e.g. Senior Architect / Interior Designer"
+              placeholder="Enter designation or title"
               value={inviteForm.designation}
               onChange={(e) => setInviteForm((prev) => ({ ...prev, designation: e.target.value }))}
             />

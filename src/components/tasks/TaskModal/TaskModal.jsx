@@ -238,7 +238,7 @@ export function TaskModal({ isOpen, onClose, onSaved, defaultProjectId = '' }) {
           <Input
             label="Task Title *"
             id="modal-task-title"
-            placeholder="e.g. Ground floor electrical layout"
+            placeholder="Enter task title"
             value={taskData.title}
             onChange={(e) => {
               setTaskData({ ...taskData, title: e.target.value });
@@ -347,7 +347,7 @@ export function TaskModal({ isOpen, onClose, onSaved, defaultProjectId = '' }) {
             type="number"
             min="0"
             step="0.5"
-            placeholder="e.g. 4"
+            placeholder="Enter hours"
             value={taskData.estimatedHours || ''}
             onChange={(e) => setTaskData({ ...taskData, estimatedHours: e.target.value })}
           />
@@ -355,7 +355,7 @@ export function TaskModal({ isOpen, onClose, onSaved, defaultProjectId = '' }) {
           <Input
             label="Tags (Comma Separated)"
             id="modal-task-tags"
-            placeholder="e.g. electrical, drawing, rev"
+            placeholder="Enter tags (comma separated)"
             value={taskData.tags}
             onChange={(e) => setTaskData({ ...taskData, tags: e.target.value })}
           />
@@ -386,7 +386,7 @@ export function TaskModal({ isOpen, onClose, onSaved, defaultProjectId = '' }) {
               id="modal-task-checklist"
               className="form-input"
               style={{ height: '62px', padding: '10px 14px', resize: 'vertical' }}
-              placeholder="Review architectural baseline&#10;Mark light & power points"
+              placeholder="Add checklist items (one per line)"
               value={taskData.checklistText}
               onChange={(e) => setTaskData({ ...taskData, checklistText: e.target.value })}
             />

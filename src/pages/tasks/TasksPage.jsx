@@ -40,6 +40,7 @@ import { Input } from '../../components/common/Input/Input';
 import { Select } from '../../components/common/Select/Select';
 import { Drawer } from '../../components/common/Drawer/Drawer';
 import { Toast } from '../../components/common/Toast/Toast';
+import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 import { TaskModal } from '../../components/tasks/TaskModal/TaskModal';
 import { useConfirm } from '../../context/ConfirmationContext';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -96,7 +97,7 @@ export function TasksPage() {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'kanban' | 'calendar' | 'gantt'
   const [tasks, setTasks] = useState([]);
   const [trashTasks, setTrashTasks] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Separate scope ('user' | 'team' | 'templates') from status filter ('all' | 'todo' | 'in_progress' | 'review' | 'completed' | 'trash')
   const deriveScope = (param) => {
@@ -1450,8 +1451,13 @@ export function TasksPage() {
         />
       )}
 
+      {/* LOADING STATE */}
+      {taskScope !== 'templates' && loading && (
+        <LoadingScreen fullScreen={false} message="Loading tasks..." />
+      )}
+
       {/* 3. VIEW 1: DATA TABLE (LIST VIEW) */}
-      {taskScope !== 'templates' && viewMode === 'list' && (
+      {taskScope !== 'templates' && !loading && viewMode === 'list' && (
         <div className="tasks-table-wrapper">
           <table className="tasks-data-table">
             <thead>
@@ -1626,7 +1632,7 @@ export function TasksPage() {
       )}
 
       {/* 4. VIEW 2: KANBAN BOARD */}
-      {taskScope !== 'templates' && viewMode === 'kanban' && (
+      {taskScope !== 'templates' && !loading && viewMode === 'kanban' && (
         <div className="task-kanban-board">
           {KANBAN_COLUMNS.map((col) => {
             const colTasks = filteredTasks.filter((t) => {

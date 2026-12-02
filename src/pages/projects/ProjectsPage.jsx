@@ -284,7 +284,7 @@ export function ProjectsPage() {
     overdue: 0,
     archived: 0
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [trashCount, setTrashCount] = useState(0);
 
   // Authentication state check
@@ -2799,7 +2799,7 @@ export function ProjectsPage() {
             <Input
               value={newLogForm.tradeBreakdown}
               onChange={(e) => setNewLogForm({ ...newLogForm, tradeBreakdown: e.target.value })}
-              placeholder="e.g. Masons, Shuttering Carpenters, Plumbers"
+              placeholder="Enter trades or crew deployed"
               required
             />
           </div>
@@ -2897,7 +2897,7 @@ export function ProjectsPage() {
             label="Photo Title / Description"
             value={newPhotoForm.title}
             onChange={(e) => setNewPhotoForm({ ...newPhotoForm, title: e.target.value })}
-            placeholder="e.g. 1st Floor Slab Casting in Progress"
+            placeholder="Enter inspection title"
           />
 
           <div className="form-group">
@@ -3378,13 +3378,13 @@ export function ProjectsPage() {
                 {/* Add Custom Stage Form */}
                 <form onSubmit={handleAddStage} className="add-stage-inline-form">
                   <Input
-                    placeholder="New Stage Name (e.g. Tile Layout & Conduit Sheets)"
+                    placeholder="Enter stage name"
                     value={newStageName}
                     onChange={(e) => setNewStageName(e.target.value)}
                     className="stage-input-field"
                   />
                   <Input
-                    placeholder="Code (e.g. DWG-TILE)"
+                    placeholder="Enter stage code"
                     value={newStageCode}
                     onChange={(e) => setNewStageCode(e.target.value)}
                     style={{ maxWidth: 140 }}

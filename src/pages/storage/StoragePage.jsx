@@ -62,7 +62,7 @@ export function StoragePage() {
   const [breadcrumbs, setBreadcrumbs] = useState([]);
   const [folders, setFolders] = useState([]);
   const [files, setFiles] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Usage & Quota state
   const [usage, setUsage] = useState({
@@ -1191,7 +1191,7 @@ export function StoragePage() {
             </label>
             <Input
               id="new-folder-name"
-              placeholder="e.g. 02 Working Drawings"
+              placeholder="Enter folder name"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               required

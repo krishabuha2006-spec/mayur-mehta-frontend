@@ -340,7 +340,7 @@ export function StickyNotesPage() {
 
           <Input
             label="Title"
-            placeholder="e.g., Client elevation feedback"
+            placeholder="Enter note title"
             value={form.title}
             onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             required

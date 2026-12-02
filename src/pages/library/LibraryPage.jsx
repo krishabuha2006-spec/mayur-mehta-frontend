@@ -1348,8 +1348,8 @@ export function LibraryPage() {
               }}
               style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
             >
-              <Input label="Quotation Category" placeholder="e.g., Civil & Masonry Works" value={boqForm.category} onChange={(e) => setBoqForm((f) => ({ ...f, category: e.target.value }))} required />
-              <Input label="Quotation Type" placeholder="e.g., Item Rate / Lump Sum" value={boqForm.type} onChange={(e) => setBoqForm((f) => ({ ...f, type: e.target.value }))} />
+              <Input label="Quotation Category" placeholder="Enter category name" value={boqForm.category} onChange={(e) => setBoqForm((f) => ({ ...f, category: e.target.value }))} required />
+              <Input label="Quotation Type" placeholder="Enter pricing unit or type" value={boqForm.type} onChange={(e) => setBoqForm((f) => ({ ...f, type: e.target.value }))} />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <Button type="button" variant="secondary" onClick={() => setBoqModalOpen(false)}>Cancel</Button>
                 <Button type="submit" variant="primary">Save Category</Button>
@@ -1910,7 +1910,7 @@ export function LibraryPage() {
 
           <Input
             label="Title / Name *"
-            placeholder="e.g. Calacatta Gold Italian Marble Slab"
+            placeholder="Enter item title"
             value={itemForm.title}
             onChange={(e) => setItemForm({ ...itemForm, title: e.target.value })}
             required
@@ -1927,7 +1927,7 @@ export function LibraryPage() {
             <div>
               <Input
                 label="Tags (Comma separated)"
-                placeholder="e.g. marble, luxury, flooring"
+                placeholder="Enter tags (comma separated)"
                 value={itemForm.tags}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -1991,13 +1991,13 @@ export function LibraryPage() {
               <div className="form-grid-2">
                 <Input
                   label="Brand / Supplier"
-                  placeholder="e.g. Classic Marble Co."
+                  placeholder="Enter brand or supplier name"
                   value={itemForm.brand}
                   onChange={(e) => setItemForm({ ...itemForm, brand: e.target.value })}
                 />
                 <Input
                   label="Model / Product Code"
-                  placeholder="e.g. CL-GLD-88"
+                  placeholder="Enter SKU or catalog code"
                   value={itemForm.modelCode}
                   onChange={(e) => setItemForm({ ...itemForm, modelCode: e.target.value })}
                 />
@@ -2006,19 +2006,19 @@ export function LibraryPage() {
               <div className="form-grid-3">
                 <Input
                   label="Finish"
-                  placeholder="e.g. Polished / Honed"
+                  placeholder="Enter finish"
                   value={itemForm.finish}
                   onChange={(e) => setItemForm({ ...itemForm, finish: e.target.value })}
                 />
                 <Input
                   label="Size / Dimensions"
-                  placeholder="e.g. 1200 x 600 mm"
+                  placeholder="Enter dimensions"
                   value={itemForm.size}
                   onChange={(e) => setItemForm({ ...itemForm, size: e.target.value })}
                 />
                 <Input
                   label="Unit"
-                  placeholder="e.g. SQFT, SQM, NOS"
+                  placeholder="Enter unit of measure"
                   value={itemForm.unit}
                   onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })}
                 />
@@ -2028,13 +2028,13 @@ export function LibraryPage() {
                 <Input
                   label="Indicative Rate (₹)"
                   type="number"
-                  placeholder="e.g. 450"
+                  placeholder="Enter base rate"
                   value={itemForm.indicativeRateRupees}
                   onChange={(e) => setItemForm({ ...itemForm, indicativeRateRupees: e.target.value })}
                 />
                 <Input
                   label="Rate Note / Tax Note"
-                  placeholder="e.g. Ex-factory, GST extra"
+                  placeholder="Enter rate notes"
                   value={itemForm.rateNote}
                   onChange={(e) => setItemForm({ ...itemForm, rateNote: e.target.value })}
                 />
@@ -2048,21 +2048,21 @@ export function LibraryPage() {
               <div className="form-grid-3">
                 <Input
                   label="City"
-                  placeholder="e.g. Ahmedabad"
+                  placeholder="Enter city"
                   value={itemForm.city}
                   onChange={(e) => setItemForm({ ...itemForm, city: e.target.value })}
                 />
                 <Input
                   label="Year"
                   type="number"
-                  placeholder="e.g. 2026"
+                  placeholder="Enter year"
                   value={itemForm.year}
                   onChange={(e) => setItemForm({ ...itemForm, year: e.target.value })}
                 />
                 <Input
                   label="Built-up Area (Sq.Ft)"
                   type="number"
-                  placeholder="e.g. 4500"
+                  placeholder="Enter area"
                   value={itemForm.areaSqft}
                   onChange={(e) => setItemForm({ ...itemForm, areaSqft: e.target.value })}
                 />
@@ -2076,13 +2076,13 @@ export function LibraryPage() {
               <div className="form-grid-2">
                 <Input
                   label="Source URL"
-                  placeholder="https://..."
+                  placeholder="Enter reference URL"
                   value={itemForm.sourceUrl}
                   onChange={(e) => setItemForm({ ...itemForm, sourceUrl: e.target.value })}
                 />
                 <Input
                   label="Source / Attribution Note"
-                  placeholder="e.g. ArchDaily / Pinterest / Vendor Catalog"
+                  placeholder="Enter source name"
                   value={itemForm.sourceNote}
                   onChange={(e) => setItemForm({ ...itemForm, sourceNote: e.target.value })}
                 />
@@ -2121,7 +2121,7 @@ export function LibraryPage() {
         <form onSubmit={handleCreateBoardSubmit} className="lib-modal-form">
           <Input
             label="Board Name *"
-            placeholder="e.g. Penthouse Living Room Finishes"
+            placeholder="Enter mood board name"
             value={boardForm.name}
             onChange={(e) => setBoardForm({ ...boardForm, name: e.target.value })}
             required
@@ -2243,7 +2243,7 @@ export function LibraryPage() {
         <form onSubmit={handleDuplicateBoardSubmit} className="lib-modal-form">
           <Input
             label="New Board Name"
-            placeholder="e.g. Villa Living Room Finishes (Rev 2)"
+            placeholder="Enter mood board name"
             value={duplicateBoardForm.name}
             onChange={(e) => setDuplicateBoardForm((prev) => ({ ...prev, name: e.target.value }))}
           />
@@ -2301,14 +2301,14 @@ export function LibraryPage() {
 
           <Input
             label="Room / Space Area (Optional)"
-            placeholder="e.g. Master Bedroom / Foyer"
+            placeholder="Enter room or area name"
             value={entryArea}
             onChange={(e) => setEntryArea(e.target.value)}
           />
 
           <Input
             label="Placement Note / Usage Details"
-            placeholder="e.g. Feature Wall Cladding - Honed Finish"
+            placeholder="Enter specification or quantity note"
             value={entryNote}
             onChange={(e) => setEntryNote(e.target.value)}
           />

@@ -92,7 +92,7 @@ export function ProcurementWorkbench({
 }) {
   const [moduleView, setModuleView] = useState('rfqs'); // 'rfqs' | 'work-orders' | 'client-quotations'
   const [rfqs, setRfqs] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -867,7 +867,7 @@ export function ProcurementWorkbench({
               <label>RFQ Title *</label>
               <input
                 className="rfq-input"
-                placeholder="e.g. Bespoke Kitchen & Wardrobe Joinery Tender"
+                placeholder="Enter tender or RFQ title"
                 value={createForm.title}
                 onChange={(e) => setCreateForm((p) => ({ ...p, title: e.target.value }))}
                 required

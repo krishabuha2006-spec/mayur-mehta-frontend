@@ -228,7 +228,7 @@ export function DrawingsWorkbench({
   const [registerRows, setRegisterRows] = useState([]);
   const [attentionRows, setAttentionRows] = useState([]);
   const [gfcIssues, setGfcIssues] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Filters & Archezy Process Dwg. State
   const [search, setSearch] = useState('');
@@ -2090,7 +2090,7 @@ export function DrawingsWorkbench({
               <label>Drawing Number / Sheet Code *</label>
               <input
                 className="dwg-input"
-                placeholder="e.g. A-101 or GFC-GF-01"
+                placeholder="Enter drawing number"
                 value={createForm.drawingNumber}
                 onChange={(e) => setCreateForm((p) => ({ ...p, drawingNumber: e.target.value }))}
                 required
@@ -2114,7 +2114,7 @@ export function DrawingsWorkbench({
               <label>Drawing Title *</label>
               <input
                 className="dwg-input"
-                placeholder="e.g. Ground Floor Furniture & Partition Layout"
+                placeholder="Enter drawing title"
                 value={createForm.title}
                 onChange={(e) => setCreateForm((p) => ({ ...p, title: e.target.value }))}
                 required
@@ -2156,7 +2156,7 @@ export function DrawingsWorkbench({
               <label>Area / Zone / Floor</label>
               <input
                 className="dwg-input"
-                placeholder="e.g. Ground Floor, Living Room"
+                placeholder="Enter area, zone or floor"
                 value={createForm.area}
                 onChange={(e) => setCreateForm((p) => ({ ...p, area: e.target.value }))}
               />
@@ -2179,7 +2179,7 @@ export function DrawingsWorkbench({
               <label>Scale</label>
               <input
                 className="dwg-input"
-                placeholder="e.g. 1:50"
+                placeholder="Enter scale"
                 value={createForm.scale}
                 onChange={(e) => setCreateForm((p) => ({ ...p, scale: e.target.value }))}
               />
@@ -2533,7 +2533,7 @@ export function DrawingsWorkbench({
                         <label>Version / Revision Label</label>
                         <input
                           className="dwg-input"
-                          placeholder="e.g. R1, R2-Client"
+                          placeholder="Enter revision label"
                           value={verForm.versionLabel}
                           onChange={(e) => setVerForm((p) => ({ ...p, versionLabel: e.target.value }))}
                         />
@@ -2542,7 +2542,7 @@ export function DrawingsWorkbench({
                         <label>Change Summary</label>
                         <input
                           className="dwg-input"
-                          placeholder="e.g. Updated electrical point locations"
+                          placeholder="Enter revision summary"
                           value={verForm.changeSummary}
                           onChange={(e) => setVerForm((p) => ({ ...p, changeSummary: e.target.value }))}
                         />
@@ -3036,19 +3036,19 @@ export function DrawingsWorkbench({
         const latestVer = lightbox.versions[0] || d?.latestVersion || null;
         const targetVerId = activeItem?.versionId || getId(latestVer);
         const extColorMap = {
-          pdf: '#DC2626',
-          doc: '#2563EB',
-          docx: '#2563EB',
-          xls: '#15803D',
-          xlsx: '#15803D',
-          csv: '#15803D',
+          pdf: '#B5483A',
+          doc: '#195280',
+          docx: '#195280',
+          xls: '#145E36',
+          xlsx: '#145E36',
+          csv: '#145E36',
           dwg: '#7B6F62',
           dxf: '#7B6F62',
-          zip: '#D97706',
-          skp: '#7C3AED',
-          rvt: '#7C3AED',
-          glb: '#7C3AED',
-          gltf: '#7C3AED'
+          zip: '#8C3710',
+          skp: '#B08D57',
+          rvt: '#B08D57',
+          glb: '#B08D57',
+          gltf: '#B08D57'
         };
 
         return (
@@ -3235,7 +3235,7 @@ export function DrawingsWorkbench({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px' }}>
                   <input
                     type="text"
-                    placeholder="Rev Label (e.g. R1)"
+                    placeholder="Enter revision label"
                     value={verForm.versionLabel}
                     onChange={(e) => setVerForm((p) => ({ ...p, versionLabel: e.target.value }))}
                     style={{ padding: '5px 8px', borderRadius: '4px', border: '1px solid #52525B', background: '#18181B', color: '#FFFFFF', width: '130px' }}

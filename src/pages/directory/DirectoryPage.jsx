@@ -87,7 +87,7 @@ export function DirectoryPage() {
   }, [urlTab]);
 
   // Loading States
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   // Search & Filter State
@@ -2836,7 +2836,7 @@ export function DirectoryPage() {
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Role on project (e.g. Electrical Contractor, Civil Vendor)"
+                  placeholder="Enter role on project"
                   value={assocPartnerForm.role}
                   onChange={(e) => setAssocPartnerForm({ ...assocPartnerForm, role: e.target.value })}
                 />
@@ -3022,7 +3022,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="e.g. Rajesh Singhania"
+                        placeholder="Enter client full name"
                         value={clientForm.name}
                         onChange={(e) => {
                           setClientForm({ ...clientForm, name: e.target.value });
@@ -3045,7 +3045,7 @@ export function DirectoryPage() {
                         inputMode="numeric"
                         maxLength={10}
                         className="form-input"
-                        placeholder="10-digit mobile (e.g. 9876543210)"
+                        placeholder="Enter 10-digit mobile number"
                         value={clientForm.phone}
                         onChange={(e) => {
                           setClientForm({ ...clientForm, phone: sanitizePhoneInput(e.target.value, 10) });
@@ -3073,7 +3073,7 @@ export function DirectoryPage() {
                       <input
                         type="email"
                         className="form-input"
-                        placeholder="e.g. client@example.com"
+                        placeholder="Enter email address"
                         value={clientForm.email}
                         onChange={(e) => {
                           setClientForm({ ...clientForm, email: e.target.value });
@@ -3144,7 +3144,7 @@ export function DirectoryPage() {
                     <input
                       type="url"
                       className="form-input"
-                      placeholder="https://maps.google.com/?q=..."
+                      placeholder="Enter Google Maps URL"
                       value={clientForm.mapLink}
                       onChange={(e) => {
                         setClientForm({ ...clientForm, mapLink: e.target.value });
@@ -3181,7 +3181,7 @@ export function DirectoryPage() {
                         type="text"
                         maxLength={15}
                         className="form-input"
-                        placeholder="24AAAAA0000A1Z5"
+                        placeholder="Enter 15-character GSTIN"
                         value={clientForm.gstNumber}
                         onChange={(e) => {
                           setClientForm({ ...clientForm, gstNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) });
@@ -3258,7 +3258,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="e.g. Apex Electricals"
+                        placeholder="Enter partner or firm name"
                         value={partnerForm.name}
                         onChange={(e) => {
                           setPartnerForm({ ...partnerForm, name: e.target.value });
@@ -3296,7 +3296,7 @@ export function DirectoryPage() {
                         inputMode="numeric"
                         maxLength={10}
                         className="form-input"
-                        placeholder="10-digit mobile (e.g. 9825000000)"
+                        placeholder="Enter 10-digit mobile number"
                         value={partnerForm.phone}
                         onChange={(e) => {
                           setPartnerForm({ ...partnerForm, phone: sanitizePhoneInput(e.target.value, 10) });
@@ -3315,7 +3315,7 @@ export function DirectoryPage() {
                       <input
                         type="email"
                         className="form-input"
-                        placeholder="partner@company.com"
+                        placeholder="Enter email address"
                         value={partnerForm.email}
                         onChange={(e) => {
                           setPartnerForm({ ...partnerForm, email: e.target.value });
@@ -3335,7 +3335,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Surat, Mumbai..."
+                        placeholder="Enter operating cities"
                         value={partnerForm.city}
                         onChange={(e) => setPartnerForm({ ...partnerForm, city: e.target.value })}
                       />
@@ -3349,7 +3349,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="www.apex.com"
+                        placeholder="Enter website URL"
                         value={partnerForm.website}
                         onChange={(e) => {
                           setPartnerForm({ ...partnerForm, website: e.target.value });
@@ -3368,7 +3368,7 @@ export function DirectoryPage() {
                     <input
                       type="url"
                       className="form-input"
-                      placeholder="https://maps.google.com/?q=..."
+                      placeholder="Enter Google Maps URL"
                       value={partnerForm.mapLink}
                       onChange={(e) => {
                         setPartnerForm({ ...partnerForm, mapLink: e.target.value });
@@ -3455,7 +3455,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="e.g. Parth Patel"
+                        placeholder="Enter employee full name"
                         value={employeeForm.name}
                         onChange={(e) => {
                           setEmployeeForm({ ...employeeForm, name: e.target.value });
@@ -3507,7 +3507,7 @@ export function DirectoryPage() {
                       <input
                         type="email"
                         className="form-input"
-                        placeholder="parth@mayurmehta.com"
+                        placeholder="Enter work email address"
                         value={employeeForm.workEmail}
                         onChange={(e) => {
                           setEmployeeForm({ ...employeeForm, workEmail: e.target.value });
@@ -3529,7 +3529,7 @@ export function DirectoryPage() {
                         inputMode="numeric"
                         maxLength={10}
                         className="form-input"
-                        placeholder="10-digit mobile (e.g. 9898000000)"
+                        placeholder="Enter 10-digit mobile number"
                         value={employeeForm.phone}
                         onChange={(e) => {
                           setEmployeeForm({ ...employeeForm, phone: sanitizePhoneInput(e.target.value, 10) });
@@ -3547,7 +3547,7 @@ export function DirectoryPage() {
                       <input
                         type="text"
                         className="form-input"
-                        placeholder="Surat"
+                        placeholder="Enter city"
                         value={employeeForm.city}
                         onChange={(e) => setEmployeeForm({ ...employeeForm, city: e.target.value })}
                       />
@@ -4239,7 +4239,7 @@ export function DirectoryPage() {
                   <input
                     type="text"
                     className="form-input"
-                    placeholder="Enter client connect code (e.g. ARCH94K2LM)"
+                    placeholder="Enter client connect code"
                     value={connectCodeInput}
                     onChange={(e) => setConnectCodeInput(e.target.value.toUpperCase())}
                   />

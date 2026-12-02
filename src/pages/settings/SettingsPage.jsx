@@ -52,9 +52,9 @@ import {
 import './SettingsPage.css';
 
 const COLOR_PRESETS = [
-  '#7B6F62', '#E8E3DB', '#B7AFA6', '#2E2E2E',
-  '#2563EB', '#059669', '#D97706', '#DC2626',
-  '#7C3AED', '#DB2777', '#475569', '#0D9488'
+  '#7B6F62', '#B08D57', '#4A443E', '#2E2E2E',
+  '#145E36', '#195280', '#C95F38', '#B5483A',
+  '#8C3710', '#5A4C3D', '#9A8E7F', '#E8E3DB'
 ];
 
 export function SettingsPage() {
@@ -849,6 +849,13 @@ export function SettingsPage() {
       {activeTab === 'profile' && (
         <div className="settings-tab-panel">
           <div className="settings-card">
+            {profileLoading && !profile ? (
+              <div className="settings-loading-state">
+                <RefreshCw size={22} className="spin" />
+                <span>Loading studio profile...</span>
+              </div>
+            ) : (
+              <>
             {/* Header: Studio Identity & Logo */}
             <div className="studio-identity-section">
               <div className="studio-logo-avatar">
@@ -923,7 +930,7 @@ export function SettingsPage() {
                   <input
                     type="text"
                     className="settings-input"
-                    placeholder="e.g. Mayur Mehta Architects LLP"
+                    placeholder="Enter legal company name"
                     value={profileForm.legalName}
                     onChange={(e) => setProfileForm({ ...profileForm, legalName: e.target.value })}
                   />
@@ -957,7 +964,7 @@ export function SettingsPage() {
                     type="text"
                     maxLength={15}
                     className={`settings-input ${profileErrors.gstNumber ? 'has-error' : ''}`}
-                    placeholder="24AAAAA0000A1Z5"
+                    placeholder="Enter 15-character GSTIN"
                     value={profileForm.gstNumber}
                     onChange={(e) => {
                       setProfileForm({ ...profileForm, gstNumber: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 15) });
@@ -1101,6 +1108,8 @@ export function SettingsPage() {
                 </Button>
               </div>
             </form>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1484,7 +1493,7 @@ export function SettingsPage() {
             <Input
               label="Item Name *"
               id="master-item-name"
-              placeholder="e.g. Commercial Studio"
+              placeholder="Enter item name"
               value={itemForm.name}
               required
               onChange={(e) => {
@@ -1501,7 +1510,7 @@ export function SettingsPage() {
               <Input
                 label="Identifier Code (Optional)"
                 id="master-item-code"
-                placeholder="e.g. COMM"
+                placeholder="Enter short code"
                 value={itemForm.code}
                 onChange={(e) => {
                   setCodeManuallyEdited(true);
