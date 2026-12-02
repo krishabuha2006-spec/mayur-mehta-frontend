@@ -2099,7 +2099,35 @@ export function ProjectWorkspacePage() {
             <h3 className="pw-panel-title">
               {chatMode === 'client' ? 'Client Portal Discussion' : 'Studio Project Discussion'}
             </h3>
-            <div style={{ display: 'inline-flex', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '8px', padding: '3px', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {chatMode === 'client' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextEnabled = !(project?.clientPortalEnabled ?? true);
+                    try {
+                      await projectService.setClientPortalVisibility(projectId, nextEnabled);
+                      setProject((prev) => (prev ? { ...prev, clientPortalEnabled: nextEnabled } : prev));
+                      showToast(nextEnabled ? 'Client Portal enabled for this project' : 'Client Portal hidden for this project');
+                    } catch (err) {
+                      showToast(extractErrorMessage(err, 'Failed to update client portal visibility'), 'error');
+                    }
+                  }}
+                  style={{
+                    border: '1px solid #E5DFD5',
+                    borderRadius: '8px',
+                    padding: '5px 10px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    background: (project?.clientPortalEnabled ?? true) ? '#EAF7EF' : '#FAF8F5',
+                    color: (project?.clientPortalEnabled ?? true) ? '#145E36' : '#7B6F62'
+                  }}
+                >
+                  Portal: {(project?.clientPortalEnabled ?? true) ? 'Visible' : 'Hidden'}
+                </button>
+              )}
+              <div style={{ display: 'inline-flex', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '8px', padding: '3px', gap: '4px' }}>
               <button
                 type="button"
                 onClick={() => setChatMode('studio')}
@@ -2132,6 +2160,7 @@ export function ProjectWorkspacePage() {
               >
                 Client Portal Chat
               </button>
+              </div>
             </div>
           </div>
           <div className="pw-chat-messages">

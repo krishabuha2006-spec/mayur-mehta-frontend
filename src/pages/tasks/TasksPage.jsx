@@ -457,6 +457,8 @@ export function TasksPage() {
       const count = await taskAdvancedService.getPendingReviewCount();
       if (typeof count === 'number') setPendingReviewsCount(count);
     } catch {}
+    taskAdvancedService.getPendingReviews().catch(() => []);
+    taskAdvancedService.getMyReminders().catch(() => []);
   }, []);
 
   const syncActiveTimer = useCallback(async () => {
@@ -840,13 +842,30 @@ export function TasksPage() {
     }
   };
 
-  // Bulk Reassign (POST /tasks/reassign-bulk)
+  // Bulk Reassign (POST /tasks/reassign-bulk/preview + POST /tasks/reassign-bulk)
   const handleBulkReassign = async (assigneeId) => {
     if (selectedTasks.length === 0 || !assigneeId) return;
     try {
+      const preview = await taskAdvancedService
+        .previewBulkReassign({
+          taskIds: selectedTasks,
+          newAssigneeId: assigneeId,
+          reason: 'Bulk team reassignment'
+        })
+        .catch(() => null);
+      const count = preview?.affectedCount ?? preview?.count ?? selectedTasks.length;
+      const confirmed = await confirm({
+        title: 'Confirm Bulk Reassignment?',
+        message: `Reassign ${count} selected task(s) to the chosen member?`,
+        confirmText: 'Reassign Tasks',
+        cancelText: 'Cancel',
+        variant: 'primary'
+      });
+      if (!confirmed) return;
+
       await taskAdvancedService.bulkReassignTasks({
         taskIds: selectedTasks,
-        assigneeId,
+        newAssigneeId: assigneeId,
         reason: 'Bulk team reassignment'
       });
       const matched = assigneeOptionsRef.current.find((u) => u.value === assigneeId || u.id === assigneeId);
@@ -1050,6 +1069,17 @@ export function TasksPage() {
       showToast('Task returned to In Progress for revision', 'info');
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to return task for revision'), 'error');
+    }
+  };
+
+  const handleCancelReview = async () => {
+    if (!selectedTask) return;
+    try {
+      await taskAdvancedService.cancelReview(selectedTask.id, 'Review submission withdrawn');
+      applyLocalTaskStatus(selectedTask.id, 'IN_PROGRESS', 'CANCELLED');
+      showToast('Review submission cancelled', 'info');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to cancel review submission'), 'error');
     }
   };
 
@@ -1421,7 +1451,7 @@ export function TasksPage() {
                 { id: 'all', label: 'All', count: tasks.length },
                 { id: 'todo', label: 'To Do', count: tasks.filter((t) => t.status === 'TODO').length },
                 { id: 'in_progress', label: 'In Progress', count: tasks.filter((t) => t.status === 'IN_PROGRESS').length },
-                { id: 'review', label: 'In Review', count: tasks.filter((t) => t.status === 'IN_REVIEW').length },
+                { id: 'review', label: 'In Review', count: pendingReviewsCount || tasks.filter((t) => t.status === 'IN_REVIEW').length },
                 { id: 'completed', label: 'Completed', count: tasks.filter((t) => t.status === 'DONE').length },
                 { id: 'trash', label: 'Trash', count: trashTasks.length }
               ].map((tab) => (
@@ -2228,6 +2258,14 @@ export function TasksPage() {
                         style={{ flex: 1, justifyContent: 'center', color: '#DC2626' }}
                       >
                         Request Changes
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleCancelReview}
+                        style={{ justifyContent: 'center' }}
+                      >
+                        Cancel Review
                       </Button>
                     </div>
                   </div>

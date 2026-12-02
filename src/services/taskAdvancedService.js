@@ -116,6 +116,19 @@ export const taskAdvancedService = {
   },
 
   /**
+   * GET /tasks/reminders/mine - List all active custom reminders for current user
+   */
+  getMyReminders: async () => {
+    try {
+      const res = await apiClient.get('/tasks/reminders/mine', { silent: true });
+      const data = unwrap(res);
+      return Array.isArray(data) ? data : (data?.reminders || data?.items || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
    * POST /tasks/:id/reminders - Create custom reminder on task
    * @param {string} taskId
    * @param {Object} payload - { remindAt, note }
@@ -150,6 +163,19 @@ export const taskAdvancedService = {
       ...(payload.expectedVersion !== undefined ? { expectedVersion: payload.expectedVersion } : {})
     };
     const res = await apiClient.post(`/tasks/${taskId}/reassign`, body);
+    return unwrap(res);
+  },
+
+  /**
+   * POST /tasks/reassign-bulk/preview - Preview bulk re-assignment impact
+   */
+  previewBulkReassign: async (payload = {}) => {
+    const body = {
+      taskIds: payload.taskIds || [],
+      newAssigneeId: payload.newAssigneeId || payload.assigneeId,
+      ...(payload.reason ? { reason: payload.reason } : {})
+    };
+    const res = await apiClient.post('/tasks/reassign-bulk/preview', body);
     return unwrap(res);
   },
 
@@ -204,6 +230,31 @@ export const taskAdvancedService = {
   },
 
   /**
+   * POST /tasks/:id/review/cancel - Cancel task review submission
+   */
+  cancelReview: async (taskId, note = '') => {
+    return executeTaskReviewAction(taskId, {
+      endpoint: `/tasks/${taskId}/review/cancel`,
+      body: note ? { note } : {},
+      fallbackStatus: 'IN_PROGRESS',
+      fallbackReason: note
+    });
+  },
+
+  /**
+   * GET /tasks/reviews - List tasks pending review for current reviewer
+   */
+  getPendingReviews: async (params = {}) => {
+    try {
+      const res = await apiClient.get('/tasks/reviews', { params, silent: true });
+      const data = unwrap(res);
+      return Array.isArray(data) ? data : (data?.tasks || data?.reviews || data?.items || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
    * GET /tasks/:id/review/history - Audit history of task review actions
    */
   getReviewHistory: async (taskId) => {
@@ -213,10 +264,17 @@ export const taskAdvancedService = {
   },
 
   /**
-   * Pending review tasks count (no /company/review-tasks-pending endpoint in OpenAPI v3.2.0)
+   * GET /tasks/reviews/count - Pending review tasks count for navbar badge
    */
   getPendingReviewCount: async () => {
-    return 0;
+    try {
+      const res = await apiClient.get('/tasks/reviews/count', { silent: true });
+      const data = unwrap(res);
+      if (typeof data === 'number') return data;
+      return Number(data?.count ?? data?.pendingCount ?? 0);
+    } catch {
+      return 0;
+    }
   },
 
   // =========================================================================

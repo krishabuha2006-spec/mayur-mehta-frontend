@@ -143,6 +143,22 @@ export const notificationService = {
   },
 
   /**
+   * 10b. PUT /notifications/mute/projects/{projectId} - Mute notifications for a project
+   */
+  muteProjectNotifications: async (projectId) => {
+    const res = await apiClient.put(`/notifications/mute/projects/${projectId}`);
+    return unwrapData(res);
+  },
+
+  /**
+   * 10c. DELETE /notifications/mute/projects/{projectId} - Unmute notifications for a project
+   */
+  unmuteProjectNotifications: async (projectId) => {
+    const res = await apiClient.delete(`/notifications/mute/projects/${projectId}`);
+    return unwrapData(res);
+  },
+
+  /**
    * 11. GET /public/notifications/unsubscribe - Verify unsubscribe token info
    */
   verifyUnsubscribeToken: async (token) => {

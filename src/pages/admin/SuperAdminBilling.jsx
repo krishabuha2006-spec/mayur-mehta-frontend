@@ -378,7 +378,21 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
   };
 
-  // Handle Resolve Request (POST /admin/billing/requests/:id/resolve)
+  // Handle Mark Request In Progress (PUT /admin/billing/requests/:id/in-progress)
+  const handleMarkRequestInProgress = async (req) => {
+    setActionLoading(true);
+    try {
+      await adminService.markBillingRequestInProgress(req._id || req.id);
+      onNotification?.('Billing request marked as In Progress.', 'success');
+      loadBillingData();
+    } catch (err) {
+      onNotification?.(extractErrorMessage(err) || 'Failed to mark request in progress.', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Handle Resolve Request (PUT /admin/billing/requests/:id/resolve)
   const handleResolveRequest = async (e) => {
     e.preventDefault();
     if (!selectedRequestForResolve) return;
@@ -1044,8 +1058,18 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
                         {req.notes || '—'}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        {req.status === 'PENDING' && (
+                        {(req.status === 'PENDING' || req.status === 'IN_PROGRESS') && (
                           <div style={{ display: 'inline-flex', gap: '4px' }}>
+                            {req.status === 'PENDING' && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleMarkRequestInProgress(req)}
+                                disabled={actionLoading}
+                              >
+                                In Progress
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="primary"
@@ -1144,13 +1168,46 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
                 label="Client Company *"
                 id="inv-company"
                 value={newInvoiceForm.companyId}
-                onChange={(e) => setNewInvoiceForm((prev) => ({ ...prev, companyId: e.target.value }))}
+                onChange={async (e) => {
+                  const cid = e.target.value;
+                  setNewInvoiceForm((prev) => ({ ...prev, companyId: cid }));
+                  if (cid) {
+                    adminService.getCompanyBilling(cid).catch(() => null);
+                  }
+                }}
                 options={[
                   { value: '', label: 'Select client firm...' },
                   ...companies.map((c) => ({ value: c._id || c.id, label: c.name }))
                 ]}
                 required
               />
+              {newInvoiceForm.companyId && (
+                <div style={{ marginTop: '6px', display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        const q = await adminService.calculateCompanyBillingQuote(newInvoiceForm.companyId, {
+                          seats: newInvoiceForm.seats || 10,
+                          billingCycle: newInvoiceForm.billingCycle || 'MONTHLY',
+                          isUpgrade: newInvoiceForm.invoiceType === 'SEAT_ADDITION'
+                        });
+                        const amountPaise = q?.subtotalPaise ?? q?.amountPaise ?? q?.totalPaise;
+                        if (amountPaise !== undefined) {
+                          setNewInvoiceForm((prev) => ({ ...prev, amountInr: Math.round(Number(amountPaise) / 100) }));
+                          onNotification?.('Live quote applied from server.', 'success');
+                        }
+                      } catch (err) {
+                        onNotification?.(extractErrorMessage(err) || 'Unable to calculate live quote.', 'error');
+                      }
+                    }}
+                  >
+                    Calculate Live Quote
+                  </Button>
+                </div>
+              )}
             </div>
 
             <Select

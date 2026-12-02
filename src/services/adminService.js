@@ -381,6 +381,30 @@ export const adminService = {
   },
 
   /**
+   * GET /admin/companies/{id}/billing - Get Single Company Billing Overview
+   */
+  getCompanyBilling: async (companyId) => {
+    if (!companyId) throw new Error('companyId is required');
+    const res = await apiClient.get(`/admin/companies/${companyId}/billing`);
+    const payload = res?.data || res;
+    return payload?.data || payload;
+  },
+
+  /**
+   * POST /admin/companies/{id}/billing/quote - Calculate Company Billing Quote
+   */
+  calculateCompanyBillingQuote: async (companyId, { seats, billingCycle = 'MONTHLY', isUpgrade = false }) => {
+    if (!companyId) throw new Error('companyId is required');
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/quote`, {
+      seats: Number(seats),
+      billingCycle: String(billingCycle).toUpperCase(),
+      isUpgrade: Boolean(isUpgrade)
+    });
+    const payload = res?.data || res;
+    return payload?.data || payload;
+  },
+
+  /**
    * GET /admin/billing/invoices - List All Platform Invoices
    * Params: status, companyId, page, limit
    */
@@ -603,6 +627,15 @@ export const adminService = {
       if (err?.response?.status === 404) return [];
       throw err;
     }
+  },
+
+  /**
+   * PUT /admin/billing/requests/{id}/in-progress - Mark Billing Request In Progress
+   */
+  markBillingRequestInProgress: async (id, notes = '') => {
+    const res = await apiClient.put(`/admin/billing/requests/${id}/in-progress`, notes ? { notes } : {});
+    const payload = res?.data || res;
+    return payload?.data || payload;
   },
 
   /**

@@ -1891,12 +1891,17 @@ export function SettingsPage() {
                             gap: '6px',
                             transition: 'all 0.15s ease'
                           }}
-                          onClick={() => {
+                          onClick={async () => {
+                            const nextMuted = !isMuted;
                             setNotifPrefs((prev) => {
                               const current = prev.mutedProjectIds || [];
-                              const updated = isMuted ? current.filter((id) => id !== pId) : [...current, pId];
+                              const updated = nextMuted ? [...new Set([...current, pId])] : current.filter((id) => id !== pId);
                               return { ...prev, mutedProjectIds: updated };
                             });
+                            try {
+                              if (nextMuted) await notificationService.muteProjectNotifications(pId);
+                              else await notificationService.unmuteProjectNotifications(pId);
+                            } catch {}
                           }}
                         >
                           <span>{p.name || p.title || p.code}</span>

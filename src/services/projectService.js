@@ -591,6 +591,16 @@ export const projectService = {
   shareSite: async (projectId, { channel = 'whatsapp' } = {}) => {
     const response = await apiClient.post(`/projects/${projectId}/site/share`, { channel });
     return unwrapSingleItem(response);
+  },
+
+  /**
+   * PUT /projects/:id/client-portal — Enable or disable client portal visibility for project
+   */
+  setClientPortalVisibility: async (projectId, enabled) => {
+    const response = await apiClient.put(`/projects/${projectId}/client-portal`, {
+      enabled: Boolean(enabled)
+    });
+    return unwrapSingleItem(response);
   }
 };
 
