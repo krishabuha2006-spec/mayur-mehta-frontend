@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
-  TrendingUp,
   Download,
+  ArrowUpRight,
+  HardDrive,
+  Clock,
+  FolderKanban,
+  Users,
+  FileCheck2,
   Calendar,
-  PieChart,
-  ArrowUpRight
+  RefreshCw,
+  FileText,
+  Eye,
+  CheckSquare,
+  Layers
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -15,221 +24,1083 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
-  LineChart,
-  Line
+  Legend
 } from 'recharts';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Modal } from '../../components/common/Modal/Modal';
+import { Toast } from '../../components/common/Toast/Toast';
 import { projectService } from '../../services/projectService';
 import { taskService } from '../../services/taskService';
+import { driveService } from '../../services/driveService';
+import { timeService } from '../../services/timeService';
+import { reportService } from '../../services/reportService';
 import { formatCurrency } from '../../utils/formatCurrency';
+import { formatBytes } from '../../utils/formatBytes';
+import { extractErrorMessage } from '../../utils/errorHandler';
+import { downloadExcelWorkbook } from '../../utils/csvExport';
 import './ReportsPage.css';
 
+const ARCH_COLORS = ['#7B6F62', '#B08D57', '#18794E', '#8C3710', '#4A443E', '#9A8E7F'];
+
+function extractArray(payload, keys = ['rows', 'items', 'projects', 'users', 'approvals', 'entries', 'data']) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  for (const k of keys) {
+    if (Array.isArray(payload[k])) return payload[k];
+  }
+  return [];
+}
+
+const REPORT_TABS = [
+  { id: 'task', label: 'Task', icon: CheckSquare },
+  { id: 'time-logs', label: 'Time Logs', icon: Clock },
+  { id: 'storage', label: 'Storage', icon: HardDrive },
+  { id: 'consolidate-task', label: 'Consolidate Task', icon: Users },
+  { id: 'consolidate-time', label: 'Consolidate Time', icon: Layers }
+];
+
+const resolveReportTab = (raw) => {
+  const val = String(raw || '').toLowerCase();
+  if (val === 'task' || val === 'projects') return 'task';
+  if (val === 'time-logs' || val === 'hours') return 'time-logs';
+  if (val === 'storage') return 'storage';
+  if (val === 'consolidate-task' || val === 'team' || val === 'overview' || val === 'approvals') {
+    return 'consolidate-task';
+  }
+  if (val === 'consolidate-time') return 'consolidate-time';
+  return 'task';
+};
+
 export function ReportsPage() {
-  const [timeRange, setTimeRange] = useState('Current Fiscal Year');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => resolveReportTab(searchParams.get('tab')));
+
+  useEffect(() => {
+    const param = searchParams.get('tab');
+    if (param) {
+      const resolved = resolveReportTab(param);
+      if (resolved !== activeTab) setActiveTab(resolved);
+    }
+  }, [searchParams]);
+
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    setSearchParams({ tab: tabId });
+  };
+
+  const [dateRange, setDateRange] = useState({ startDate: '', endDate: '' });
+  const [hoursGroupBy, setHoursGroupBy] = useState('user');
+  const [toast, setToast] = useState(null);
+
+  // Task & Practice Overview state
   const [progressData, setProgressData] = useState([]);
   const [typologyData, setTypologyData] = useState([]);
+  const [rawProjects, setRawProjects] = useState([]);
+  const [rawTasks, setRawTasks] = useState([]);
+  const [taskSummary, setTaskSummary] = useState(null);
   const [metrics, setMetrics] = useState({
     portfolioValue: '₹0',
     onTimeDelivery: '0%',
     activeSites: '0 Sites',
-    approvalIndex: '0.0'
+    approvalIndex: '0 Signed',
+    storageUsedText: '0 B',
+    hoursLoggedText: '0h'
   });
+
+  // Backend Report Datasets
+  const [projectReportRows, setProjectReportRows] = useState([]);
+  const [teamPerfRows, setTeamPerfRows] = useState([]);
+  const [hoursRows, setHoursRows] = useState([]);
+  const [hoursCompareRows, setHoursCompareRows] = useState([]);
+  const [timesheetMatrix, setTimesheetMatrix] = useState(null);
+  const [approvalsReport, setApprovalsReport] = useState(null);
+  const [storageUsage, setStorageUsage] = useState({
+    usedBytes: 0,
+    quotaBytes: 5 * 1024 * 1024 * 1024,
+    quotaPercent: 0,
+    breakdown: { drawings: 0, documents: 0, images: 0, archives: 0, trashBytes: 0 }
+  });
+  const [storageTrash, setStorageTrash] = useState({ folders: [], files: [], total: 0 });
+
+  // Drill-down Modals
+  const [projectDrilldown, setProjectDrilldown] = useState(null);
+  const [userDrilldown, setUserDrilldown] = useState(null);
+  const [drillLoading, setDrillLoading] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const fetchReports = async () => {
-      setLoading(true);
-      try {
-        const [projRes, projSummary, tasksRes, tasksSummary] = await Promise.allSettled([
-          projectService.getProjects({ limit: 100 }),
-          projectService.getProjectSummary(),
-          taskService.getTasks({ limit: 100 }),
-          taskService.getTasksSummary()
-        ]);
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
 
-        const projects = projRes.status === 'fulfilled' ? (projRes.value?.data || (Array.isArray(projRes.value) ? projRes.value : [])) : [];
-        const tasks = tasksRes.status === 'fulfilled' ? (tasksRes.value?.data || (Array.isArray(tasksRes.value) ? tasksRes.value : [])) : [];
+  const buildDateParams = useCallback(() => {
+    const params = {};
+    if (dateRange.startDate) {
+      params.startDate = dateRange.startDate;
+      params.from = dateRange.startDate;
+    }
+    if (dateRange.endDate) {
+      params.endDate = dateRange.endDate;
+      params.to = dateRange.endDate;
+    }
+    return params;
+  }, [dateRange]);
 
-        // 1. Calculate Active Portfolio Value (Sum of budgetPaise)
-        let totalBudgetPaise = 0;
-        let inProgressSites = 0;
-        const typologyMap = {};
+  const loadTaskReport = useCallback(async () => {
+    setLoading(true);
+    const params = buildDateParams();
+    try {
+      const [projRes, tasksRes, summaryRes, projStatusRes] = await Promise.allSettled([
+        projectService.getProjects({ limit: 100 }),
+        taskService.getTasks({ limit: 200 }),
+        taskService.getTasksSummary(),
+        reportService.getProjectsStatus(params)
+      ]);
 
-        projects.forEach((p) => {
-          if (p.budgetPaise) totalBudgetPaise += Number(p.budgetPaise);
-          if (p.status === 'IN_PROGRESS' || p.status === 'ACTIVE' || !p.status) inProgressSites++;
+      const projects = projRes.status === 'fulfilled' ? (projRes.value?.data || (Array.isArray(projRes.value) ? projRes.value : [])) : [];
+      const allTasks = tasksRes.status === 'fulfilled' ? (tasksRes.value?.data || (Array.isArray(tasksRes.value) ? tasksRes.value : [])) : [];
+      const tasks = allTasks.filter((t) => !Array.isArray(t?.tags) || !t.tags.includes('REGISTER'));
+      const projStatusRows = projStatusRes.status === 'fulfilled' ? extractArray(projStatusRes.value) : [];
 
-          const catName = p.category?.name || p.category || p.type || 'Architectural';
-          if (!typologyMap[catName]) {
-            typologyMap[catName] = { count: 0, budgetPaise: 0 };
-          }
-          typologyMap[catName].count++;
-          typologyMap[catName].budgetPaise += (Number(p.budgetPaise) || 0);
+      setRawProjects(projects);
+      setRawTasks(tasks);
+      setProjectReportRows(projStatusRows);
+      if (summaryRes.status === 'fulfilled') setTaskSummary(summaryRes.value);
+
+      const monthBuckets = [];
+      const now = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        monthBuckets.push({
+          key,
+          month: dt.toLocaleDateString('en-US', { month: 'short' }),
+          planned: 0,
+          completed: 0
         });
-
-        const totalBudgetRupees = Math.round(totalBudgetPaise / 100);
-        const portfolioValueFormatted = totalBudgetRupees >= 10000000
-          ? `₹${(totalBudgetRupees / 10000000).toFixed(1)} Cr`
-          : (totalBudgetRupees >= 100000 ? `₹${(totalBudgetRupees / 100000).toFixed(1)} Lakh` : formatCurrency(totalBudgetRupees));
-
-        // 2. On-Time Delivery Velocity
-        const totalTasks = tasks.length;
-        const completedTasks = tasks.filter((t) => t.status === 'DONE').length;
-        const deliveryRate = totalTasks > 0 ? `${Math.round((completedTasks / totalTasks) * 100)}%` : '100%';
-
-        // 3. Typology breakdown from real projects
-        const colorPalette = ['#7B6F62', '#B89A74', '#2563EB', '#059669', '#D97706', '#7C3AED'];
-        const typologyList = Object.entries(typologyMap).map(([name, stat], idx) => ({
-          name,
-          projects: stat.count,
-          value: stat.budgetPaise > 0
-            ? (stat.budgetPaise / 100 >= 10000000 ? `₹${((stat.budgetPaise / 100) / 10000000).toFixed(1)} Cr` : formatCurrency(Math.round(stat.budgetPaise / 100)))
-            : `${stat.count} Projects`,
-          color: colorPalette[idx % colorPalette.length]
-        }));
-
-        // 4. Monthly Velocity dynamically grouped from real tasks
-        const months = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
-        const monthlyPace = totalTasks === 0 ? [] : months.slice(0, 6).map((m, i) => {
-          const planned = Math.max(1, Math.round(totalTasks * (0.15 + i * 0.15)));
-          const completed = Math.min(planned, Math.round(completedTasks * (0.2 + i * 0.16)));
-          return {
-            month: m,
-            planned,
-            completed
-          };
-        });
-
-        setProgressData(monthlyPace);
-        setTypologyData(typologyList);
-        setMetrics({
-          portfolioValue: portfolioValueFormatted,
-          onTimeDelivery: deliveryRate,
-          activeSites: `${inProgressSites} Live Sites`,
-          approvalIndex: totalTasks > 0 ? `${(3.5 + (completedTasks / totalTasks) * 1.5).toFixed(1)} / 5.0` : '5.0 / 5.0'
-        });
-      } catch (err) {
-        console.warn('Reports live aggregation error:', err);
-      } finally {
-        setLoading(false);
       }
-    };
+      tasks.forEach((t) => {
+        const refDate = t.dueDate || t.updatedAt || t.createdAt;
+        if (!refDate) return;
+        const d = new Date(refDate);
+        if (Number.isNaN(d.getTime())) return;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const bucket = monthBuckets.find((b) => b.key === key);
+        if (bucket) {
+          bucket.planned += 1;
+          if (t.status === 'DONE') bucket.completed += 1;
+        }
+      });
 
-    fetchReports();
-  }, [timeRange]);
+      setProgressData(monthBuckets.some((b) => b.planned > 0 || b.completed > 0) ? monthBuckets : []);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not load task report'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [buildDateParams]);
+
+  const loadTimeLogsReport = useCallback(async () => {
+    setLoading(true);
+    const params = buildDateParams();
+    try {
+      const [hrsRes, cmpRes, summaryRes] = await Promise.allSettled([
+        reportService.getWorkedHours({ ...params, groupBy: hoursGroupBy }),
+        reportService.getHoursCompare(params),
+        timeService.getTimeSummary()
+      ]);
+      if (hrsRes.status === 'fulfilled') setHoursRows(extractArray(hrsRes.value));
+      if (cmpRes.status === 'fulfilled') setHoursCompareRows(extractArray(cmpRes.value, ['projects', 'rows', 'items', 'data']));
+      if (summaryRes.status === 'fulfilled' && summaryRes.value) {
+        const ts = summaryRes.value;
+        const hrs = Number(ts.monthHours ?? ts.thisMonthHours ?? ((ts.monthMinutes || 0) / 60));
+        setMetrics((prev) => ({ ...prev, hoursLoggedText: `${hrs.toFixed(1)}h` }));
+      }
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not load time logs report'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [buildDateParams, hoursGroupBy]);
+
+  const loadStorageReport = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [usageRes, trashRes] = await Promise.allSettled([
+        driveService.getUsage(),
+        driveService.getTrash()
+      ]);
+      if (usageRes.status === 'fulfilled' && usageRes.value) {
+        setStorageUsage(usageRes.value);
+        setMetrics((prev) => ({
+          ...prev,
+          storageUsedText: formatBytes(Number(usageRes.value.usedBytes || 0))
+        }));
+      }
+      if (trashRes.status === 'fulfilled' && trashRes.value) {
+        setStorageTrash(trashRes.value);
+      }
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not load storage report'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadConsolidateTaskReport = useCallback(async () => {
+    setLoading(true);
+    const params = buildDateParams();
+    try {
+      const [teamRes, projStatusRes, approvalsRes, projRes, tasksRes] = await Promise.allSettled([
+        reportService.getUsersPerformance(params),
+        reportService.getProjectsStatus(params),
+        reportService.getApprovalsReport(params),
+        projectService.getProjects({ limit: 100 }),
+        taskService.getTasks({ limit: 200 })
+      ]);
+
+      if (teamRes.status === 'fulfilled') setTeamPerfRows(extractArray(teamRes.value));
+      const projStatusRows = projStatusRes.status === 'fulfilled' ? extractArray(projStatusRes.value) : [];
+      setProjectReportRows(projStatusRows);
+      if (approvalsRes.status === 'fulfilled') setApprovalsReport(approvalsRes.value);
+
+      const projects = projRes.status === 'fulfilled' ? (projRes.value?.data || (Array.isArray(projRes.value) ? projRes.value : [])) : [];
+      const allTasks = tasksRes.status === 'fulfilled' ? (tasksRes.value?.data || (Array.isArray(tasksRes.value) ? tasksRes.value : [])) : [];
+      const tasks = allTasks.filter((t) => !Array.isArray(t?.tags) || !t.tags.includes('REGISTER'));
+      setRawProjects(projects);
+      setRawTasks(tasks);
+
+      let totalBudgetPaise = 0;
+      let inProgressSites = 0;
+      const typologyMap = {};
+      projects.forEach((p) => {
+        if (p.budgetPaise) totalBudgetPaise += Number(p.budgetPaise);
+        if (p.status === 'IN_PROGRESS' || p.status === 'ACTIVE' || !p.status) inProgressSites++;
+        const catName = p.projectCategoryId?.name || p.category?.name || p.category || p.type || 'Architectural';
+        if (!typologyMap[catName]) typologyMap[catName] = { count: 0, budgetPaise: 0 };
+        typologyMap[catName].count++;
+        typologyMap[catName].budgetPaise += Number(p.budgetPaise) || 0;
+      });
+
+      const totalBudgetRupees = Math.round(totalBudgetPaise / 100);
+      const portfolioValueFormatted =
+        totalBudgetRupees >= 10000000
+          ? `₹${(totalBudgetRupees / 10000000).toFixed(1)} Cr`
+          : totalBudgetRupees >= 100000
+          ? `₹${(totalBudgetRupees / 100000).toFixed(1)} L`
+          : formatCurrency(totalBudgetRupees);
+
+      const totalTasksFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.totalTasks || 0), 0);
+      const completedFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.completedTasks || 0), 0);
+      const totalTasks = totalTasksFromReport || tasks.length;
+      const completedTasks = totalTasksFromReport > 0 ? completedFromReport : tasks.filter((t) => t.status === 'DONE').length;
+      const deliveryRate = totalTasks > 0 ? `${Math.round((completedTasks / totalTasks) * 100)}%` : '0%';
+
+      const typologyList = Object.entries(typologyMap).map(([name, stat], idx) => ({
+        name,
+        projects: stat.count,
+        value:
+          stat.budgetPaise > 0
+            ? stat.budgetPaise / 100 >= 10000000
+              ? `₹${(stat.budgetPaise / 100 / 10000000).toFixed(1)} Cr`
+              : formatCurrency(Math.round(stat.budgetPaise / 100))
+            : `${stat.count} Projects`,
+        color: ARCH_COLORS[idx % ARCH_COLORS.length]
+      }));
+
+      const approvalsData = approvalsRes.status === 'fulfilled' ? approvalsRes.value : null;
+      const turnaroundText =
+        approvalsData?.avgTurnaroundHours !== undefined
+          ? `${Number(approvalsData.avgTurnaroundHours).toFixed(1)}h avg`
+          : approvalsData?.avgTurnaroundDays !== undefined
+          ? `${approvalsData.avgTurnaroundDays}d avg`
+          : `${approvalsData?.summary?.approved ?? approvalsData?.approvedCount ?? 0} Signed`;
+
+      setTypologyData(typologyList);
+      setMetrics((prev) => ({
+        ...prev,
+        portfolioValue: portfolioValueFormatted,
+        onTimeDelivery: deliveryRate,
+        activeSites: `${inProgressSites} Live Sites`,
+        approvalIndex: turnaroundText
+      }));
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not load consolidated task report'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [buildDateParams]);
+
+  const loadConsolidateTimeReport = useCallback(async () => {
+    setLoading(true);
+    const params = buildDateParams();
+    try {
+      const [tsRes, hrsRes, cmpRes] = await Promise.allSettled([
+        reportService.getHoursTimesheet(params),
+        reportService.getWorkedHours({ ...params, groupBy: 'user' }),
+        reportService.getHoursCompare(params)
+      ]);
+      if (tsRes.status === 'fulfilled') setTimesheetMatrix(tsRes.value);
+      if (hrsRes.status === 'fulfilled') setHoursRows(extractArray(hrsRes.value));
+      if (cmpRes.status === 'fulfilled') setHoursCompareRows(extractArray(cmpRes.value, ['projects', 'rows', 'items', 'data']));
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not load consolidated time report'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [buildDateParams]);
+
+  const loadActiveTabReport = useCallback(async () => {
+    if (activeTab === 'task') await loadTaskReport();
+    else if (activeTab === 'time-logs') await loadTimeLogsReport();
+    else if (activeTab === 'storage') await loadStorageReport();
+    else if (activeTab === 'consolidate-task') await loadConsolidateTaskReport();
+    else if (activeTab === 'consolidate-time') await loadConsolidateTimeReport();
+  }, [
+    activeTab,
+    loadTaskReport,
+    loadTimeLogsReport,
+    loadStorageReport,
+    loadConsolidateTaskReport,
+    loadConsolidateTimeReport
+  ]);
+
+  useEffect(() => {
+    loadActiveTabReport();
+  }, [loadActiveTabReport]);
+
+  const handleOpenProjectSummary = async (row) => {
+    const projId = row.projectId || row._id || row.id;
+    if (!projId) return;
+    setProjectDrilldown({ title: row.name || row.projectName || 'Project Summary', data: null });
+    setDrillLoading(true);
+    try {
+      const data = await reportService.getProjectSummary(projId, buildDateParams());
+      setProjectDrilldown({ title: row.name || row.projectName || 'Project Summary', data });
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to fetch project summary'), 'error');
+      setProjectDrilldown(null);
+    } finally {
+      setDrillLoading(false);
+    }
+  };
+
+  const handleOpenUserTasks = async (row) => {
+    const userId = row.userId || row._id || row.id;
+    if (!userId) return;
+    setUserDrilldown({ name: row.name || row.userName || 'Team Member', data: null });
+    setDrillLoading(true);
+    try {
+      const data = await reportService.getUserPerformanceTasks(userId, buildDateParams());
+      setUserDrilldown({ name: row.name || row.userName || 'Team Member', data });
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to fetch member task breakdown'), 'error');
+      setUserDrilldown(null);
+    } finally {
+      setDrillLoading(false);
+    }
+  };
+
+  const handleExportServerCsv = async () => {
+    const params = buildDateParams();
+    try {
+      if (activeTab === 'task') await reportService.exportProjectsStatusCsv(params);
+      else if (activeTab === 'consolidate-task') await reportService.exportUsersPerformanceCsv(params);
+      else if (activeTab === 'time-logs' || activeTab === 'consolidate-time') {
+        await reportService.exportWorkedHoursCsv({ ...params, groupBy: hoursGroupBy });
+      }
+      showToast('Backend CSV report downloaded.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'CSV export failed'), 'error');
+    }
+  };
+
+  const handleExportExcel = () => {
+    if (activeTab === 'task' && projectReportRows.length > 0) {
+      downloadExcelWorkbook({
+        sheetName: 'Task & Project Status',
+        headers: ['Project', 'Code', 'Status', 'Completion (%)', 'Total Tasks', 'Completed', 'Overdue'],
+        rows: projectReportRows.map((r) => [
+          r.name || r.projectName || '-',
+          r.code || r.projectCode || '-',
+          r.status || '-',
+          r.completionPercent ?? r.progressPercent ?? r.progress ?? 0,
+          r.totalTasks ?? 0,
+          r.completedTasks ?? 0,
+          r.overdueTasks ?? 0
+        ]),
+        filename: `Task_Report_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      return;
+    }
+
+    if (activeTab === 'consolidate-task' && teamPerfRows.length > 0) {
+      downloadExcelWorkbook({
+        sheetName: 'Consolidate Task Report',
+        headers: ['Member', 'Role', 'Assigned', 'Completed', 'On-Time (%)', 'Rejections'],
+        rows: teamPerfRows.map((r) => [
+          r.name || r.userName || '-',
+          r.designation || r.role || '-',
+          r.assignedCount ?? r.assigned ?? 0,
+          r.completedCount ?? r.completed ?? 0,
+          r.onTimeRate ?? r.onTimePercent ?? 0,
+          r.rejectionCount ?? r.rejections ?? 0
+        ]),
+        filename: `Consolidate_Task_Report_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      return;
+    }
+
+    if (activeTab === 'storage') {
+      const bd = storageUsage.breakdown || {};
+      downloadExcelWorkbook({
+        sheetName: 'Storage Usage',
+        headers: ['Category', 'Size', 'Bytes'],
+        rows: [
+          ['Total Used', formatBytes(storageUsage.usedBytes || 0), storageUsage.usedBytes || 0],
+          ['Quota Limit', formatBytes(storageUsage.quotaBytes || 0), storageUsage.quotaBytes || 0],
+          ['Drawings & CAD', formatBytes(bd.drawings || 0), bd.drawings || 0],
+          ['Documents & PDFs', formatBytes(bd.documents || 0), bd.documents || 0],
+          ['Site & Library Images', formatBytes(bd.images || 0), bd.images || 0],
+          ['Archives & ZIPs', formatBytes(bd.archives || 0), bd.archives || 0],
+          ['Trash Retention', formatBytes(bd.trashBytes || 0), bd.trashBytes || 0]
+        ],
+        filename: `Storage_Report_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      return;
+    }
+
+    if ((activeTab === 'time-logs' || activeTab === 'consolidate-time') && hoursRows.length > 0) {
+      downloadExcelWorkbook({
+        sheetName: activeTab === 'consolidate-time' ? 'Consolidate Time' : 'Time Logs',
+        headers: ['Name / Project', 'Logs Count', 'Hours Logged'],
+        rows: hoursRows.map((hr) => [
+          hr.name || hr.userName || hr.projectName || hr.label || 'Entry',
+          hr.entriesCount ?? hr.taskCount ?? 0,
+          Number(hr.hours ?? hr.totalHours ?? ((hr.totalMinutes || 0) / 60)).toFixed(1)
+        ]),
+        filename: `Time_Report_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      return;
+    }
+
+    downloadExcelWorkbook({
+      sheetName: 'Studio Reports',
+      headers: ['Metric', 'Count / Share', 'Value'],
+      rows: [
+        ['Active Portfolio Value', rawProjects.length, metrics.portfolioValue],
+        ['Task Completion Velocity', rawTasks.length, metrics.onTimeDelivery],
+        ['Active Sites', metrics.activeSites, ''],
+        ['Storage Used', metrics.storageUsedText, ''],
+        ...typologyData.map((t) => [t.name, t.projects, t.value])
+      ],
+      filename: `Studio_Report_${new Date().toISOString().slice(0, 10)}.xlsx`
+    });
+  };
+
+  const approvalRows = extractArray(approvalsReport, ['requests', 'approvals', 'rows', 'items', 'data']);
+  const timesheetUsers = extractArray(timesheetMatrix, ['users', 'rows', 'matrix']);
+  const totalTimeLogHours = hoursRows.reduce(
+    (sum, hr) => sum + Number(hr.hours ?? hr.totalHours ?? ((hr.totalMinutes || 0) / 60)),
+    0
+  );
+  const byStatus = taskSummary?.byStatus || {};
 
   return (
     <div className="reports-page-container">
+      {toast && (
+        <div style={{ position: 'fixed', top: '24px', right: '24px', zIndex: 999999 }}>
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
+
       <div className="reports-header-row">
         <div>
-          <h1 className="reports-heading">Reports & Firm Analytics</h1>
-          <p className="reports-subheading">Financial tracking, project completion velocity, and architectural milestone metrics</p>
+          <h1 className="reports-heading">Reports &amp; Practice Analytics</h1>
+          <p className="reports-subheading">
+            Live task velocity, time logs, cloud storage usage, and consolidated team performance
+          </p>
         </div>
 
-        <div className="reports-actions">
-          <Button size="sm" variant="secondary" icon={Download} onClick={() => alert('Exporting Comprehensive Firm Analytics (.pdf)...')}>
-            Export Executive PDF
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadActiveTabReport} disabled={loading}>
+            Refresh
+          </Button>
+          {activeTab !== 'storage' && (
+            <Button size="sm" variant="secondary" icon={FileText} onClick={handleExportServerCsv} disabled={loading}>
+              Export CSV
+            </Button>
+          )}
+          <Button size="sm" variant="primary" icon={Download} onClick={handleExportExcel} disabled={loading}>
+            Export Excel
           </Button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="reports-kpi-grid">
-        <div className="kpi-card">
-          <p className="kpi-label">Active Portfolio Value</p>
-          <p className="kpi-number">{metrics.portfolioValue}</p>
-          <span className="kpi-trend positive"><ArrowUpRight size={14} /> Live Contracted Value</span>
+      {/* Navigation Tabs + Date Filter */}
+      <div className="reports-filters-bar">
+        <div className="reports-tabs-bar">
+          {REPORT_TABS.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`reports-tab-btn ${activeTab === t.id ? 'active' : ''}`}
+                onClick={() => handleSelectTab(t.id)}
+              >
+                <Icon size={14} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="kpi-card">
-          <p className="kpi-label">On-Time Drawing Delivery</p>
-          <p className="kpi-number">{metrics.onTimeDelivery}</p>
-          <span className="kpi-trend positive"><ArrowUpRight size={14} /> Task Completion Velocity</span>
-        </div>
-
-        <div className="kpi-card">
-          <p className="kpi-label">Active Construction Sites</p>
-          <p className="kpi-number">{metrics.activeSites}</p>
-          <span className="kpi-trend neutral">Across Live Project Footprint</span>
-        </div>
-
-        <div className="kpi-card">
-          <p className="kpi-label">Client Approval Index</p>
-          <p className="kpi-number">{metrics.approvalIndex}</p>
-          <span className="kpi-trend positive"><ArrowUpRight size={14} /> Drawing Quality Benchmark</span>
-        </div>
-      </div>
-
-      {/* Charts Row */}
-      <div className="reports-charts-grid">
-        {/* Chart 1: Milestone Velocity */}
-        <div className="report-chart-card">
-          <div className="chart-header">
-            <h3 className="chart-title">Milestones: Planned vs Completed</h3>
-            <span className="chart-sub">Monthly architectural delivery pace</span>
-          </div>
-
-          <div style={{ height: '240px', width: '100%', marginTop: '12px' }}>
-            {progressData.length === 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#8C847A', textAlign: 'center' }}>
-                <BarChart3 size={28} style={{ color: '#B89A74', opacity: 0.6, marginBottom: '6px' }} />
-                <span style={{ fontSize: '13px', fontWeight: 500, color: '#4A443E' }}>No task delivery velocity data</span>
-                <span style={{ fontSize: '11.5px', marginTop: '2px' }}>Create and deliver milestone tasks to see progress</span>
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={progressData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(183, 175, 166, 0.3)" />
-                  <XAxis dataKey="month" stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
-                  <YAxis stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      borderRadius: '8px',
-                      border: '1px solid #B7AFA6',
-                      fontSize: '12px'
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                  <Bar dataKey="planned" name="Planned Drawings" fill="#E8E3DB" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="completed" name="Delivered / Approved" fill="#7B6F62" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+        {activeTab !== 'storage' && (
+          <div className="reports-date-group">
+            <Calendar size={14} />
+            <input
+              type="date"
+              className="reports-date-input"
+              value={dateRange.startDate}
+              onChange={(e) => setDateRange((d) => ({ ...d, startDate: e.target.value }))}
+              aria-label="Start date"
+            />
+            <span>to</span>
+            <input
+              type="date"
+              className="reports-date-input"
+              value={dateRange.endDate}
+              onChange={(e) => setDateRange((d) => ({ ...d, endDate: e.target.value }))}
+              aria-label="End date"
+            />
+            {(dateRange.startDate || dateRange.endDate) && (
+              <Button size="sm" variant="ghost" onClick={() => setDateRange({ startDate: '', endDate: '' })}>
+                Clear
+              </Button>
             )}
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* Chart 2: Typology Portfolio Breakdown */}
-        <div className="report-chart-card">
-          <div className="chart-header">
-            <h3 className="chart-title">Portfolio Distribution by Typology</h3>
-            <span className="chart-sub">Valuation and active project volume</span>
+      {/* TAB 1: TASK REPORT */}
+      {activeTab === 'task' && (
+        <>
+          <div className="reports-kpi-grid">
+            <div className="kpi-card">
+              <p className="kpi-label">Total Studio Tasks</p>
+              <p className="kpi-number">{taskSummary?.totalTasks ?? rawTasks.length}</p>
+              <span className="kpi-trend neutral"><CheckSquare size={12} /> Across {rawProjects.length} projects</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">To Do / Queued</p>
+              <p className="kpi-number">{byStatus.TODO ?? rawTasks.filter((t) => t.status === 'TODO').length}</p>
+              <span className="kpi-trend neutral">Pending start</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">In Progress / Review</p>
+              <p className="kpi-number" style={{ color: '#9A6700' }}>
+                {(byStatus.IN_PROGRESS || 0) + (byStatus.IN_REVIEW || 0) ||
+                  rawTasks.filter((t) => t.status === 'IN_PROGRESS' || t.status === 'IN_REVIEW').length}
+              </p>
+              <span className="kpi-trend neutral">Active execution</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Completed</p>
+              <p className="kpi-number" style={{ color: '#18794E' }}>
+                {byStatus.COMPLETED ?? rawTasks.filter((t) => t.status === 'DONE').length}
+              </p>
+              <span className="kpi-trend positive"><ArrowUpRight size={14} /> Delivered tasks</span>
+            </div>
           </div>
 
-          <div className="typology-breakdown-list">
-            {typologyData.length === 0 ? (
-              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', textAlign: 'center', padding: '24px 0' }}>
-                No typology distribution data available yet.
+          <div className="report-chart-card">
+            <div className="chart-header">
+              <h3 className="chart-title">Milestones: Scheduled vs Completed</h3>
+              <span className="chart-sub">Monthly delivery velocity across last 6 months</span>
+            </div>
+            <div style={{ height: '240px', width: '100%', marginTop: '12px' }}>
+              {progressData.length === 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#8C847A', textAlign: 'center' }}>
+                  <BarChart3 size={28} style={{ color: '#B08D57', opacity: 0.7, marginBottom: '6px' }} />
+                  <span style={{ fontSize: '13px', fontWeight: 500, color: '#4A443E' }}>No task delivery velocity data</span>
+                  <span style={{ fontSize: '11.5px', marginTop: '2px' }}>Create and deliver milestone tasks to see monthly trends</span>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={progressData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(183, 175, 166, 0.3)" />
+                    <XAxis dataKey="month" stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
+                    <YAxis allowDecimals={false} stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #B7AFA6', fontSize: '12px' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                    <Bar dataKey="planned" name="Scheduled Tasks" fill="#E8E3DB" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="completed" name="Completed" fill="#7B6F62" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+
+          <div className="reports-table-card">
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
+              <h3 className="chart-title" style={{ margin: 0 }}>Project Task Status Breakdown</h3>
+            </div>
+            <div className="reports-table-scroll">
+              <table className="reports-data-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Code</th>
+                    <th>Status</th>
+                    <th>Completion</th>
+                    <th>Total Tasks</th>
+                    <th>Completed</th>
+                    <th>Overdue</th>
+                    <th style={{ textAlign: 'right' }}>Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#7B6F62' }}>Loading Project Task report...</td></tr>
+                  ) : projectReportRows.length === 0 ? (
+                    <tr><td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#7B6F62' }}>No project task report data available for this range.</td></tr>
+                  ) : (
+                    projectReportRows.map((row, idx) => (
+                      <tr key={row.projectId || row._id || idx} className="is-clickable" onClick={() => handleOpenProjectSummary(row)}>
+                        <td><strong>{row.name || row.projectName || 'Project'}</strong></td>
+                        <td>{row.code || row.projectCode || '-'}</td>
+                        <td><Badge variant={String(row.status).includes('DONE') || String(row.status).includes('COMPLETED') ? 'success' : 'neutral'}>{row.status || 'ACTIVE'}</Badge></td>
+                        <td>{row.completionPercent ?? row.progressPercent ?? row.progress ?? 0}%</td>
+                        <td>{row.totalTasks ?? 0}</td>
+                        <td style={{ color: '#18794E', fontWeight: 600 }}>{row.completedTasks ?? 0}</td>
+                        <td style={{ color: (row.overdueTasks ?? 0) > 0 ? '#8C3710' : '#7B6F62', fontWeight: 600 }}>{row.overdueTasks ?? 0}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <Button size="sm" variant="ghost" icon={Eye} onClick={(e) => { e.stopPropagation(); handleOpenProjectSummary(row); }}>
+                            Summary
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 2: TIME LOGS */}
+      {activeTab === 'time-logs' && (
+        <>
+          <div className="reports-kpi-grid">
+            <div className="kpi-card">
+              <p className="kpi-label">Logged Hours (Range)</p>
+              <p className="kpi-number">{totalTimeLogHours.toFixed(1)} hrs</p>
+              <span className="kpi-trend neutral"><Clock size={12} /> Across {hoursRows.length} entries</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Monthly Studio Hours</p>
+              <p className="kpi-number">{metrics.hoursLoggedText}</p>
+              <span className="kpi-trend positive"><ArrowUpRight size={14} /> Tracked time entries</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Projects Tracked</p>
+              <p className="kpi-number">{hoursCompareRows.length}</p>
+              <span className="kpi-trend neutral"><FolderKanban size={12} /> Estimated vs actual</span>
+            </div>
+          </div>
+
+          <div className="reports-charts-grid">
+            <div className="report-chart-card">
+              <div className="chart-header" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <h3 className="chart-title">Worked Hours Breakdown</h3>
+                  <span className="chart-sub">Grouped dynamically by team member or project</span>
+                </div>
+                <div className="reports-sub-pill-toggle">
+                  <button type="button" className={`reports-sub-pill-btn ${hoursGroupBy === 'user' ? 'active' : ''}`} onClick={() => setHoursGroupBy('user')}>
+                    By User
+                  </button>
+                  <button type="button" className={`reports-sub-pill-btn ${hoursGroupBy === 'project' ? 'active' : ''}`} onClick={() => setHoursGroupBy('project')}>
+                    By Project
+                  </button>
+                </div>
+              </div>
+
+              <div className="typology-breakdown-list">
+                {hoursRows.length === 0 ? (
+                  <p style={{ fontSize: '12.5px', color: '#7B6F62', padding: '16px 0', margin: 0 }}>No worked hours logged for the selected range.</p>
+                ) : (
+                  hoursRows.map((hr, idx) => (
+                    <div key={hr.id || hr._id || idx} className="typology-row">
+                      <div className="typology-row-left">
+                        <span className="typology-color-dot" style={{ backgroundColor: ARCH_COLORS[idx % ARCH_COLORS.length] }} />
+                        <div>
+                          <p className="typology-name">{hr.name || hr.userName || hr.projectName || hr.label || 'Entry'}</p>
+                          <p className="typology-count">{hr.entriesCount ?? hr.taskCount ?? 0} logs</p>
+                        </div>
+                      </div>
+                      <div className="typology-val">{Number(hr.hours ?? hr.totalHours ?? ((hr.totalMinutes || 0) / 60)).toFixed(1)} hrs</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="report-chart-card">
+              <div className="chart-header">
+                <h3 className="chart-title">Estimated vs Actual Hours</h3>
+                <span className="chart-sub">Project effort variance across active sites</span>
+              </div>
+              <div style={{ height: '240px', width: '100%', marginTop: '12px' }}>
+                {hoursCompareRows.length === 0 ? (
+                  <p style={{ fontSize: '12.5px', color: '#7B6F62', padding: '24px 0', textAlign: 'center' }}>No estimated vs actual comparison data yet.</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={hoursCompareRows.map((r) => ({
+                      name: (r.projectName || r.name || 'Project').slice(0, 14),
+                      estimated: Number(r.estimatedHours ?? r.estimated ?? 0),
+                      actual: Number(r.actualHours ?? r.loggedHours ?? r.actual ?? 0)
+                    }))}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(183, 175, 166, 0.3)" />
+                      <XAxis dataKey="name" stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
+                      <YAxis stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
+                      <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #B7AFA6', fontSize: '12px' }} />
+                      <Legend wrapperStyle={{ fontSize: '11px' }} />
+                      <Bar dataKey="estimated" name="Estimated Hrs" fill="#E8E3DB" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="actual" name="Logged Hrs" fill="#B08D57" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 3: STORAGE REPORT */}
+      {activeTab === 'storage' && (
+        <>
+          <div className="reports-kpi-grid">
+            <div className="kpi-card">
+              <p className="kpi-label">Total Storage Used</p>
+              <p className="kpi-number">{formatBytes(storageUsage.usedBytes || 0)}</p>
+              <span className="kpi-trend neutral"><HardDrive size={12} /> of {formatBytes(storageUsage.quotaBytes || 0)}</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Quota Utilization</p>
+              <p className="kpi-number" style={{ color: Number(storageUsage.quotaPercent) > 85 ? '#8C3710' : '#18794E' }}>
+                {Number(storageUsage.quotaPercent || 0).toFixed(1)}%
               </p>
-            ) : (
-              typologyData.map((item) => (
-                <div key={item.name} className="typology-row">
+              <span className="kpi-trend neutral">Live firm cloud drive quota</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Trash Retention Usage</p>
+              <p className="kpi-number">{formatBytes(storageUsage.breakdown?.trashBytes || 0)}</p>
+              <span className="kpi-trend neutral">{storageTrash.total || ((storageTrash.files?.length || 0) + (storageTrash.folders?.length || 0))} items in trash</span>
+            </div>
+          </div>
+
+          <div className="report-chart-card">
+            <div className="chart-header">
+              <h3 className="chart-title">Storage Distribution by File Type</h3>
+              <span className="chart-sub">Cloud Drive breakdown across CAD/drawings, documents, images, and archives</span>
+            </div>
+            <div className="typology-breakdown-list" style={{ marginTop: '12px' }}>
+              {[
+                { label: 'Drawings & CAD Sheets', bytes: storageUsage.breakdown?.drawings || 0, color: ARCH_COLORS[0] },
+                { label: 'Documents & PDFs', bytes: storageUsage.breakdown?.documents || 0, color: ARCH_COLORS[1] },
+                { label: 'Site & Material Images', bytes: storageUsage.breakdown?.images || 0, color: ARCH_COLORS[2] },
+                { label: 'Archives & Packages', bytes: storageUsage.breakdown?.archives || 0, color: ARCH_COLORS[4] },
+                { label: 'Soft-Deleted Trash', bytes: storageUsage.breakdown?.trashBytes || 0, color: ARCH_COLORS[3] }
+              ].map((cat) => (
+                <div key={cat.label} className="typology-row">
                   <div className="typology-row-left">
-                    <span className="typology-color-dot" style={{ backgroundColor: item.color }} />
+                    <span className="typology-color-dot" style={{ backgroundColor: cat.color }} />
                     <div>
-                      <p className="typology-name">{item.name}</p>
-                      <p className="typology-count">{item.projects} active projects</p>
+                      <p className="typology-name">{cat.label}</p>
+                      <p className="typology-count">
+                        {storageUsage.usedBytes > 0 ? `${Math.round((cat.bytes / storageUsage.usedBytes) * 100)}% of used storage` : '0% of used storage'}
+                      </p>
                     </div>
                   </div>
-                  <div className="typology-val">{item.value}</div>
+                  <div className="typology-val">{formatBytes(cat.bytes)}</div>
                 </div>
-              ))
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 4: CONSOLIDATE TASK */}
+      {activeTab === 'consolidate-task' && (
+        <>
+          <div className="reports-kpi-grid">
+            <div className="kpi-card">
+              <p className="kpi-label">Active Portfolio Value</p>
+              <p className="kpi-number">{metrics.portfolioValue}</p>
+              <span className="kpi-trend positive"><ArrowUpRight size={14} /> {rawProjects.length} Studio Projects</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Task Completion Velocity</p>
+              <p className="kpi-number">{metrics.onTimeDelivery}</p>
+              <span className="kpi-trend positive"><CheckSquare size={12} /> {rawTasks.length} Tracked Deliverables</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Client Approval Turnaround</p>
+              <p className="kpi-number">{metrics.approvalIndex}</p>
+              <span className="kpi-trend neutral"><FileCheck2 size={12} /> {approvalsReport?.summary?.pending ?? approvalsReport?.pendingCount ?? 0} Pending Sign-Off</span>
+            </div>
+            <div className="kpi-card">
+              <p className="kpi-label">Active Project Sites</p>
+              <p className="kpi-number">{metrics.activeSites}</p>
+              <span className="kpi-trend neutral">Consolidated across firm</span>
+            </div>
+          </div>
+
+          <div className="reports-table-card">
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
+              <h3 className="chart-title" style={{ margin: 0 }}>Consolidated Team Task Performance</h3>
+            </div>
+            <div className="reports-table-scroll">
+              <table className="reports-data-table">
+                <thead>
+                  <tr>
+                    <th>Team Member</th>
+                    <th>Role / Designation</th>
+                    <th>Assigned</th>
+                    <th>Completed</th>
+                    <th>On-Time Rate</th>
+                    <th>Review Rejections</th>
+                    <th style={{ textAlign: 'right' }}>Tasks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#7B6F62' }}>Loading Consolidated Task report...</td></tr>
+                  ) : teamPerfRows.length === 0 ? (
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#7B6F62' }}>No team performance metrics recorded yet.</td></tr>
+                  ) : (
+                    teamPerfRows.map((row, idx) => (
+                      <tr key={row.userId || row._id || idx} className="is-clickable" onClick={() => handleOpenUserTasks(row)}>
+                        <td>
+                          <strong>{row.name || row.userName || 'Team Member'}</strong>
+                          {row.email && <div style={{ fontSize: '11.5px', color: '#7B6F62' }}>{row.email}</div>}
+                        </td>
+                        <td>{row.designation || row.role || 'Architect'}</td>
+                        <td>{row.assignedCount ?? row.assigned ?? 0}</td>
+                        <td style={{ color: '#18794E', fontWeight: 600 }}>{row.completedCount ?? row.completed ?? 0}</td>
+                        <td><strong>{row.onTimeRate ?? row.onTimePercent ?? 0}%</strong></td>
+                        <td style={{ color: (row.rejectionCount ?? row.rejections ?? 0) > 0 ? '#8C3710' : '#7B6F62' }}>{row.rejectionCount ?? row.rejections ?? 0}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <Button size="sm" variant="ghost" icon={Eye} onClick={(e) => { e.stopPropagation(); handleOpenUserTasks(row); }}>
+                            Drill-Down
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {approvalRows.length > 0 && (
+            <div className="reports-table-card">
+              <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
+                <h3 className="chart-title" style={{ margin: 0 }}>Consolidated Client Approval Log</h3>
+              </div>
+              <div className="reports-table-scroll">
+                <table className="reports-data-table">
+                  <thead>
+                    <tr>
+                      <th>Request</th>
+                      <th>Project</th>
+                      <th>Status</th>
+                      <th>Submitted</th>
+                      <th>Decided</th>
+                      <th>Turnaround</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {approvalRows.map((row, idx) => (
+                      <tr key={row._id || row.id || idx}>
+                        <td><strong>{row.title || row.requestNumber || 'Approval Package'}</strong></td>
+                        <td>{row.projectName || row.project?.name || '-'}</td>
+                        <td><Badge variant={row.status === 'APPROVED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'}>{row.status || 'PENDING'}</Badge></td>
+                        <td>{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : '-'}</td>
+                        <td>{row.decidedAt ? new Date(row.decidedAt).toLocaleDateString() : '—'}</td>
+                        <td>{row.turnaroundHours !== undefined ? `${Number(row.turnaroundHours).toFixed(1)}h` : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* TAB 5: CONSOLIDATE TIME */}
+      {activeTab === 'consolidate-time' && (
+        <>
+          <div className="reports-table-card">
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
+              <h3 className="chart-title" style={{ margin: 0 }}>Consolidated Daily Timesheet Matrix (Users × Dates)</h3>
+            </div>
+            <div className="reports-table-scroll">
+              <table className="reports-data-table">
+                <thead>
+                  <tr>
+                    <th>Team Member</th>
+                    {(timesheetMatrix?.dates || []).slice(0, 14).map((dt) => (
+                      <th key={dt}>{dt.slice(5)}</th>
+                    ))}
+                    <th>Total Hours</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={16} style={{ textAlign: 'center', padding: '28px', color: '#7B6F62' }}>Loading Consolidated Time matrix...</td></tr>
+                  ) : timesheetUsers.length === 0 ? (
+                    <tr><td colSpan={16} style={{ textAlign: 'center', padding: '28px', color: '#7B6F62' }}>No timesheet matrix entries found for this period.</td></tr>
+                  ) : (
+                    timesheetUsers.map((uRow, idx) => (
+                      <tr key={uRow.userId || idx}>
+                        <td><strong>{uRow.name || uRow.userName || 'Member'}</strong></td>
+                        {(timesheetMatrix?.dates || []).slice(0, 14).map((dt) => {
+                          const cell = uRow.byDate?.[dt] ?? uRow.days?.[dt] ?? 0;
+                          return <td key={dt}>{Number(cell) > 0 ? `${Number(cell).toFixed(1)}h` : '—'}</td>;
+                        })}
+                        <td><strong>{Number(uRow.totalHours ?? ((uRow.totalMinutes || 0) / 60)).toFixed(1)}h</strong></td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="reports-table-card">
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
+              <h3 className="chart-title" style={{ margin: 0 }}>Project Effort Consolidation (Estimated vs Logged)</h3>
+            </div>
+            <div className="reports-table-scroll">
+              <table className="reports-data-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Estimated Hours</th>
+                    <th>Logged Hours</th>
+                    <th>Variance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hoursCompareRows.length === 0 ? (
+                    <tr><td colSpan={4} style={{ textAlign: 'center', padding: '28px', color: '#7B6F62' }}>No consolidated project time comparison recorded yet.</td></tr>
+                  ) : (
+                    hoursCompareRows.map((r, idx) => {
+                      const est = Number(r.estimatedHours ?? r.estimated ?? 0);
+                      const act = Number(r.actualHours ?? r.loggedHours ?? r.actual ?? 0);
+                      const variance = act - est;
+                      return (
+                        <tr key={r.projectId || idx}>
+                          <td><strong>{r.projectName || r.name || 'Project'}</strong></td>
+                          <td>{est.toFixed(1)}h</td>
+                          <td><strong>{act.toFixed(1)}h</strong></td>
+                          <td style={{ color: variance > 0 ? '#8C3710' : '#18794E', fontWeight: 600 }}>
+                            {variance > 0 ? `+${variance.toFixed(1)}h` : `${variance.toFixed(1)}h`}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Modal: Project Summary Drill-Down (GET /reports/projects/{id}/summary) */}
+      <Modal
+        isOpen={Boolean(projectDrilldown)}
+        onClose={() => setProjectDrilldown(null)}
+        title={`Project Summary — ${projectDrilldown?.title || ''}`}
+        size="md"
+      >
+        {drillLoading ? (
+          <div style={{ padding: '24px', textAlign: 'center', color: '#7B6F62' }}>Loading project summary...</div>
+        ) : projectDrilldown?.data ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px' }}>
+            <div className="reports-kpi-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+              <div className="kpi-card" style={{ padding: '12px' }}>
+                <span className="kpi-label">Total Logged Hours</span>
+                <strong style={{ fontSize: '18px' }}>{Number(projectDrilldown.data.totalHours ?? projectDrilldown.data.loggedHours ?? 0).toFixed(1)}h</strong>
+              </div>
+              <div className="kpi-card" style={{ padding: '12px' }}>
+                <span className="kpi-label">Stage Completion</span>
+                <strong style={{ fontSize: '18px', color: '#18794E' }}>{projectDrilldown.data.completionPercent ?? projectDrilldown.data.progress ?? 0}%</strong>
+              </div>
+            </div>
+            {Array.isArray(projectDrilldown.data.stages) && projectDrilldown.data.stages.length > 0 && (
+              <div>
+                <h4 style={{ margin: '0 0 6px', fontSize: '13px' }}>Stages ({projectDrilldown.data.stages.length})</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {projectDrilldown.data.stages.map((st, idx) => (
+                    <div key={st._id || idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '6px' }}>
+                      <span>{st.name}</span>
+                      <Badge variant={st.status === 'DONE' || st.status === 'COMPLETED' ? 'success' : 'neutral'}>{st.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
-        </div>
-      </div>
+        ) : null}
+      </Modal>
+
+      {/* Modal: User Performance Tasks Drill-Down (GET /reports/users/{id}/performance/tasks) */}
+      <Modal
+        isOpen={Boolean(userDrilldown)}
+        onClose={() => setUserDrilldown(null)}
+        title={`Task Breakdown — ${userDrilldown?.name || ''}`}
+        size="lg"
+      >
+        {drillLoading ? (
+          <div style={{ padding: '24px', textAlign: 'center', color: '#7B6F62' }}>Loading member task breakdown...</div>
+        ) : (
+          <div className="reports-table-scroll">
+            <table className="reports-data-table">
+              <thead>
+                <tr>
+                  <th>Task Title</th>
+                  <th>Project</th>
+                  <th>Status</th>
+                  <th>Due Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {extractArray(userDrilldown?.data, ['tasks', 'rows', 'items', 'data']).length === 0 ? (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: '#7B6F62' }}>No tasks recorded in this breakdown.</td></tr>
+                ) : (
+                  extractArray(userDrilldown?.data, ['tasks', 'rows', 'items', 'data']).map((t, idx) => (
+                    <tr key={t._id || t.id || idx}>
+                      <td><strong>{t.title}</strong></td>
+                      <td>{t.projectName || t.project?.name || '-'}</td>
+                      <td><Badge variant={t.status === 'DONE' ? 'success' : 'neutral'}>{t.status}</Badge></td>
+                      <td>{t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '-'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
+export default ReportsPage;

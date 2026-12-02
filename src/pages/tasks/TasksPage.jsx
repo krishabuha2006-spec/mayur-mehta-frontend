@@ -93,12 +93,19 @@ export function TasksPage() {
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const [viewMode, setViewMode] = useState('list'); // 'list' | 'kanban' | 'calendar' | 'trash'
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'kanban' | 'calendar' | 'gantt'
   const [tasks, setTasks] = useState([]);
   const [trashTasks, setTrashTasks] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState(tabParam || 'all'); // 'all' | 'in_progress' | 'today' | 'completed' | 'my' | 'templates' | 'trash'
+  // Separate scope ('user' | 'team' | 'templates') from status filter ('all' | 'todo' | 'in_progress' | 'review' | 'completed' | 'trash')
+  const deriveScope = (param) => {
+    if (param === 'my' || param === 'user') return 'user';
+    if (param === 'templates') return 'templates';
+    return 'team';
+  };
+  const [taskScope, setTaskScope] = useState(() => deriveScope(tabParam));
+  const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTasks, setSelectedTasks] = useState([]);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -107,7 +114,8 @@ export function TasksPage() {
 
   useEffect(() => {
     if (tabParam) {
-      setActiveTab(tabParam);
+      setTaskScope(deriveScope(tabParam));
+      setStatusFilter('all');
     }
   }, [tabParam]);
 
@@ -236,35 +244,38 @@ export function TasksPage() {
 
   // 2. Fetch Tasks (GET /tasks or GET /projects/{projectId}/tasks or GET /tasks/my)
   const fetchTasks = useCallback(async () => {
+    if (taskScope === 'templates') return;
     setLoading(true);
     try {
       let taskList = [];
 
-      if (activeTab === 'trash') {
-        // GET /tasks/trash
+      if (statusFilter === 'trash') {
         const res = await taskService.getTrashTasks();
         taskList = Array.isArray(res) ? res : (res?.data || []);
-        const formattedTrash = taskList.map((t, idx) => ({
-          id: t.id || t._id || `trash_${idx}`,
-          title: t.title || t.name || 'Untitled Task',
-          project: t.project?.name || t.project?.title || t.projectName || 'Studio Project',
-          projectId: t.project?.id || t.project?._id || t.projectId || null,
-          assignee: t.assignee?.name || t.assignees?.[0]?.name || 'Unassigned',
-          assigneeLetter: ((t.assignee?.name || t.assignees?.[0]?.name || 'U')[0] || 'U').toUpperCase(),
-          priority: String(t.priority || 'MEDIUM').toUpperCase(),
-          category: t.taskType?.name || t.category || 'Architectural Task',
-          dueDate: t.dueDate || null,
-          status: normalizeTaskStatus(t.status),
-          checklist: [],
-          comments: [],
-          loggedHours: 0
-        }));
+        const formattedTrash = taskList
+          .filter((t) => !Array.isArray(t?.tags) || !t.tags.includes('REGISTER'))
+          .map((t, idx) => ({
+            id: t.id || t._id || `trash_${idx}`,
+            title: t.title || t.name || 'Untitled Task',
+            project: t.project?.name || t.project?.title || t.projectName || 'Studio Project',
+            projectId: t.project?.id || t.project?._id || t.projectId || null,
+            assignee: t.assignee?.name || t.assignees?.[0]?.name || 'Unassigned',
+            assigneeLetter: ((t.assignee?.name || t.assignees?.[0]?.name || 'U')[0] || 'U').toUpperCase(),
+            priority: String(t.priority || 'MEDIUM').toUpperCase(),
+            category: t.taskType?.name || t.category || 'Architectural Task',
+            dueDate: t.dueDate || null,
+            status: normalizeTaskStatus(t.status),
+            reviewStatus: t.reviewStatus || t.review?.status || null,
+            checklist: [],
+            comments: [],
+            loggedHours: 0
+          }));
         setTrashTasks(formattedTrash);
         setLoading(false);
         return;
       }
 
-      if (activeTab === 'my') {
+      if (taskScope === 'user') {
         // GET /tasks/my
         const myData = await taskService.getMyTasks();
         if (Array.isArray(myData)) {
@@ -279,7 +290,7 @@ export function TasksPage() {
             }
             return [];
           };
-          const combined = [
+          taskList = [
             ...toArr(myData.overdue),
             ...toArr(myData.today),
             ...toArr(myData.thisWeek),
@@ -289,9 +300,15 @@ export function TasksPage() {
             ...toArr(myData.data),
             ...toArr(myData.items)
           ];
-          taskList = combined;
         } else {
           taskList = [];
+        }
+        // Apply project filter locally when in User scope
+        if (selectedProjectFilter) {
+          taskList = taskList.filter((t) => {
+            const pId = t.project?.id || t.project?._id || t.projectId || (typeof t.project === 'string' ? t.project : null);
+            return String(pId || '') === String(selectedProjectFilter);
+          });
         }
       } else if (selectedProjectFilter) {
         // GET /projects/{projectId}/tasks
@@ -303,8 +320,11 @@ export function TasksPage() {
         taskList = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.tasks) ? res.tasks : []));
       }
 
-      if (taskList.length > 0) {
-        const formatted = taskList.map((t, idx) => {
+      // Exclude internal Workspace Register records stored as REGISTER-tagged tasks
+      const regularTasks = taskList.filter((t) => !Array.isArray(t?.tags) || !t.tags.includes('REGISTER'));
+
+      if (regularTasks.length > 0) {
+        const formatted = regularTasks.map((t, idx) => {
           // Resolve assignee
           const rawAssigneeObj = (Array.isArray(t.assignees) && t.assignees[0]) || t.assignee;
           let assigneeName = '';
@@ -315,8 +335,8 @@ export function TasksPage() {
             const matchedUser = assigneeOptionsRef.current.find((u) => u.value === assigneeId || u.id === assigneeId || u._id === assigneeId);
             assigneeName = matchedUser?.label || matchedUser?.name || '';
           } else if (rawAssigneeObj && typeof rawAssigneeObj === 'object') {
-            assigneeId = rawAssigneeObj.id || rawAssigneeObj._id;
-            assigneeName = rawAssigneeObj.name || '';
+            assigneeId = rawAssigneeObj.id || rawAssigneeObj._id || rawAssigneeObj.userId;
+            assigneeName = rawAssigneeObj.name || [rawAssigneeObj.firstName, rawAssigneeObj.lastName].filter(Boolean).join(' ') || '';
             if (!assigneeName && assigneeId) {
               const matchedUser = assigneeOptionsRef.current.find((u) => u.value === assigneeId || u.id === assigneeId || u._id === assigneeId);
               assigneeName = matchedUser?.label || matchedUser?.name || '';
@@ -329,8 +349,9 @@ export function TasksPage() {
           const filterProj = selectedProjectFilter ? projectOptionsRef.current.find((p) => p.value === selectedProjectFilter) : null;
           const projName = t.project?.name || t.project?.title || matchedProj?.label || t.projectName || (filterProj ? filterProj.label : '') || 'Studio Project';
 
-          const isMine = !!(
-            (assigneeId && (assigneeId === user?.id || assigneeId === user?._id)) ||
+          const myUserId = user?.id || user?._id;
+          const isMine = taskScope === 'user' || !!(
+            (assigneeId && myUserId && String(assigneeId) === String(myUserId)) ||
             (user?.name && assigneeName && assigneeName.toLowerCase().includes(user.name.toLowerCase()))
           );
 
@@ -346,6 +367,7 @@ export function TasksPage() {
             category: t.taskType?.name || t.category || 'Architectural Task',
             dueDate: t.dueDate || null,
             status: normalizeTaskStatus(t.status),
+            reviewStatus: t.reviewStatus || t.review?.status || null,
             checklist: (t.checklist || []).map((c, cIdx) =>
               typeof c === 'string'
                 ? { id: `c_${cIdx}`, title: c, text: c, done: false }
@@ -357,7 +379,6 @@ export function TasksPage() {
         });
         setTasks(formatted);
       } else {
-        // Honest empty zero-state: no synthetic fake data
         setTasks([]);
       }
     } catch (err) {
@@ -366,7 +387,7 @@ export function TasksPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, selectedProjectFilter, user]);
+  }, [taskScope, statusFilter, selectedProjectFilter, user]);
 
   // Initial Metadata Load: Projects & Team Directory (strictly 1 time on mount)
   useEffect(() => {
@@ -418,12 +439,12 @@ export function TasksPage() {
     return () => { isMounted = false; };
   }, []);
 
-  // Fetch Tasks & Summary when Tab or Project Filter changes
+  // Fetch Tasks & Summary when Scope, Status Filter (for trash), or Project Filter changes
   useEffect(() => {
-    if (activeTab === 'templates') return;
+    if (taskScope === 'templates') return;
     fetchTasks();
     fetchTaskSummary();
-  }, [activeTab, selectedProjectFilter, fetchTasks, fetchTaskSummary]);
+  }, [taskScope, statusFilter, selectedProjectFilter, fetchTasks, fetchTaskSummary]);
 
   // Live Timer & Summary sync from backend (M2.2)
   const fetchTimeSummary = useCallback(async () => {
@@ -522,7 +543,15 @@ export function TasksPage() {
     }
 
     try {
-      await taskService.updateTaskStatus(taskId, normStatus);
+      if (normStatus === 'IN_REVIEW' && prevStatus !== 'IN_REVIEW') {
+        try {
+          await taskAdvancedService.submitForReview(taskId, 'Submitted for lead review', { silent: true });
+        } catch {
+          await taskService.updateTaskStatus(taskId, normStatus);
+        }
+      } else {
+        await taskService.updateTaskStatus(taskId, normStatus);
+      }
       showToast(`Moved to ${TASK_STATUS_CONFIG[normStatus]?.label || normStatus}`, 'success');
       fetchTaskSummary();
     } catch (err) {
@@ -554,8 +583,18 @@ export function TasksPage() {
 
     let moved = false;
     try {
-      await taskService.moveTask(taskId, { status: normStatus });
-      moved = true;
+      if (normStatus === 'IN_REVIEW' && prevStatus !== 'IN_REVIEW') {
+        try {
+          await taskAdvancedService.submitForReview(taskId, 'Submitted for lead review', { silent: true });
+          moved = true;
+        } catch {
+          await taskService.moveTask(taskId, { status: normStatus });
+          moved = true;
+        }
+      } else {
+        await taskService.moveTask(taskId, { status: normStatus });
+        moved = true;
+      }
     } catch (moveErr) {
       // If move failed (e.g. 404 Project not found or project-level ordering restriction), fallback to status update
       try {
@@ -598,12 +637,13 @@ export function TasksPage() {
 
   // 5. Checklist Operations (POST / PATCH / DELETE /tasks/{id}/checklist)
   const handleToggleChecklistItem = async (itemId) => {
-    if (!selectedTask) return;
-    const item = (selectedTask.checklist || []).find((c) => c.id === itemId);
-    const newDoneState = !item?.done;
+    if (!selectedTask || !itemId) return;
+    const getCid = (c) => c.id || c._id;
+    const item = (selectedTask.checklist || []).find((c) => getCid(c) === itemId);
+    const newDoneState = !Boolean(item?.done ?? item?.isCompleted ?? item?.completed);
 
     const updatedChecklist = (selectedTask.checklist || []).map((c) =>
-      c.id === itemId ? { ...c, done: newDoneState } : c
+      getCid(c) === itemId ? { ...c, done: newDoneState, isCompleted: newDoneState } : c
     );
     setSelectedTask((prev) => ({ ...prev, checklist: updatedChecklist }));
     setTasks((prev) =>
@@ -613,9 +653,8 @@ export function TasksPage() {
     try {
       await taskService.updateChecklistItem(selectedTask.id, itemId, { done: newDoneState });
     } catch (err) {
-      // Revert on error
       const reverted = (selectedTask.checklist || []).map((c) =>
-        c.id === itemId ? { ...c, done: !newDoneState } : c
+        getCid(c) === itemId ? { ...c, done: !newDoneState, isCompleted: !newDoneState } : c
       );
       setSelectedTask((prev) => ({ ...prev, checklist: reverted }));
       setTasks((prev) =>
@@ -633,18 +672,34 @@ export function TasksPage() {
 
     try {
       const res = await taskService.addChecklistItem(selectedTask.id, { title: itemTitle });
-      const serverItem = res?.data || res;
-      const newItem = {
-        id: serverItem?.id || serverItem?._id || `chk_${Date.now()}`,
-        title: serverItem?.title || itemTitle,
-        text: serverItem?.title || itemTitle,
-        done: !!serverItem?.done
-      };
-      const updated = [...(selectedTask.checklist || []), newItem];
-      setSelectedTask((prev) => ({ ...prev, checklist: updated }));
-      setTasks((prev) =>
-        prev.map((t) => (t.id === selectedTask.id ? { ...t, checklist: updated } : t))
-      );
+      const payload = res?.data || res;
+      if (Array.isArray(payload?.checklist)) {
+        const normalized = payload.checklist.map((c) => ({
+          id: c.id || c._id,
+          _id: c._id || c.id,
+          title: c.title || c.text || itemTitle,
+          text: c.title || c.text || itemTitle,
+          done: Boolean(c.done ?? c.isCompleted ?? c.completed)
+        }));
+        setSelectedTask((prev) => ({ ...prev, checklist: normalized }));
+        setTasks((prev) =>
+          prev.map((t) => (t.id === selectedTask.id ? { ...t, checklist: normalized } : t))
+        );
+      } else {
+        const serverItem = payload?.item || payload;
+        const newItem = {
+          id: serverItem?.id || serverItem?._id || `chk_${Date.now()}`,
+          _id: serverItem?._id || serverItem?.id,
+          title: serverItem?.title || serverItem?.text || itemTitle,
+          text: serverItem?.title || serverItem?.text || itemTitle,
+          done: Boolean(serverItem?.done ?? serverItem?.isCompleted)
+        };
+        const updated = [...(selectedTask.checklist || []), newItem];
+        setSelectedTask((prev) => ({ ...prev, checklist: updated }));
+        setTasks((prev) =>
+          prev.map((t) => (t.id === selectedTask.id ? { ...t, checklist: updated } : t))
+        );
+      }
       showToast('Subtask checklist item saved to backend', 'success');
     } catch (err) {
       showToast(extractErrorMessage(err) || 'Failed to add checklist item in backend', 'error');
@@ -652,18 +707,28 @@ export function TasksPage() {
   };
 
   const handleDeleteChecklistItem = async (itemId) => {
-    if (!selectedTask) return;
+    if (!selectedTask || !itemId) return;
     const previousChecklist = selectedTask.checklist || [];
-    const updated = previousChecklist.filter((c) => c.id !== itemId);
+    const updated = previousChecklist.filter((c) => (c.id || c._id) !== itemId);
     setSelectedTask((prev) => ({ ...prev, checklist: updated }));
     setTasks((prev) =>
       prev.map((t) => (t.id === selectedTask.id ? { ...t, checklist: updated } : t))
     );
 
+    if (String(itemId).startsWith('chk_')) {
+      showToast('Subtask removed', 'info');
+      return;
+    }
+
     try {
       await taskService.deleteChecklistItem(selectedTask.id, itemId);
       showToast('Subtask removed from backend', 'info');
     } catch (err) {
+      if (err?.response?.status === 404) {
+        // Item already absent on server; keep it removed from UI
+        showToast('Subtask removed', 'info');
+        return;
+      }
       setSelectedTask((prev) => ({ ...prev, checklist: previousChecklist }));
       setTasks((prev) =>
         prev.map((t) => (t.id === selectedTask.id ? { ...t, checklist: previousChecklist } : t))
@@ -936,13 +1001,29 @@ export function TasksPage() {
   };
 
   // Work Review Workflow Actions (M2.2 QA Gate)
+  const applyLocalTaskStatus = (taskId, nextStatus, nextReviewStatus = null) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: nextStatus, ...(nextReviewStatus ? { reviewStatus: nextReviewStatus } : {}) }
+          : t
+      )
+    );
+    setSelectedTask((prev) =>
+      prev && prev.id === taskId
+        ? { ...prev, status: nextStatus, ...(nextReviewStatus ? { reviewStatus: nextReviewStatus } : {}) }
+        : prev
+    );
+    fetchTaskSummary();
+  };
+
   const handleSubmitForReview = async () => {
     if (!selectedTask) return;
     try {
-      await taskAdvancedService.submitForReview(selectedTask.id, 'Work completed, submitted for review');
-      handleStatusChange(selectedTask.id, 'IN_REVIEW');
+      await taskAdvancedService.submitForReview(selectedTask.id, 'Work completed, submitted for review', { silent: true });
+      applyLocalTaskStatus(selectedTask.id, 'IN_REVIEW', 'PENDING');
       showToast('Task submitted for review', 'success');
-    } catch (err) {
+    } catch {
       handleStatusChange(selectedTask.id, 'IN_REVIEW');
     }
   };
@@ -951,10 +1032,10 @@ export function TasksPage() {
     if (!selectedTask) return;
     try {
       await taskAdvancedService.approveReview(selectedTask.id, 'Approved by lead');
-      handleStatusChange(selectedTask.id, 'DONE');
+      applyLocalTaskStatus(selectedTask.id, 'DONE', 'APPROVED');
       showToast('Task review approved and completed!', 'success');
     } catch (err) {
-      handleStatusChange(selectedTask.id, 'DONE');
+      showToast(extractErrorMessage(err, 'Failed to approve task'), 'error');
     }
   };
 
@@ -964,10 +1045,10 @@ export function TasksPage() {
     if (reason === null) return;
     try {
       await taskAdvancedService.rejectReview(selectedTask.id, reason || 'Revisions required');
-      handleStatusChange(selectedTask.id, 'IN_PROGRESS');
+      applyLocalTaskStatus(selectedTask.id, 'IN_PROGRESS', 'REJECTED');
       showToast('Task returned to In Progress for revision', 'info');
     } catch (err) {
-      handleStatusChange(selectedTask.id, 'IN_PROGRESS');
+      showToast(extractErrorMessage(err, 'Failed to return task for revision'), 'error');
     }
   };
 
@@ -988,23 +1069,25 @@ export function TasksPage() {
     }
   };
 
-  // Filtered Task List
+  // Filtered Task List (filters by search term & active statusFilter inside active User/Team scope)
   const filteredTasks = useMemo(() => {
-    const listToFilter = activeTab === 'trash' ? trashTasks : tasks;
+    const listToFilter = statusFilter === 'trash' ? trashTasks : tasks;
+    const q = searchTerm.trim().toLowerCase();
     return listToFilter.filter((t) => {
       const matchSearch =
-        (t.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (t.project || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (t.assignee || '').toLowerCase().includes(searchTerm.toLowerCase());
+        !q ||
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.project || '').toLowerCase().includes(q) ||
+        (t.assignee || '').toLowerCase().includes(q);
 
-      if (activeTab === 'today') return matchSearch && t.status !== 'DONE' && t.status !== 'CANCELLED';
-      if (activeTab === 'completed') return matchSearch && t.status === 'DONE';
-      if (activeTab === 'in_progress') return matchSearch && t.status === 'IN_PROGRESS';
-      if (activeTab === 'review') return matchSearch && (t.status === 'IN_REVIEW' || t.status === 'REVIEW' || t.reviewStatus === 'PENDING');
-      if (activeTab === 'my') return matchSearch && t.isMyTask;
-      return matchSearch;
+      if (!matchSearch) return false;
+      if (statusFilter === 'todo') return t.status === 'TODO';
+      if (statusFilter === 'in_progress') return t.status === 'IN_PROGRESS';
+      if (statusFilter === 'review') return t.status === 'IN_REVIEW' || t.status === 'REVIEW' || t.reviewStatus === 'PENDING';
+      if (statusFilter === 'completed') return t.status === 'DONE';
+      return true;
     });
-  }, [tasks, trashTasks, searchTerm, activeTab]);
+  }, [tasks, trashTasks, searchTerm, statusFilter]);
 
   // Pagination for tasks table view
   const [taskPage, setTaskPage] = useState(1);
@@ -1012,7 +1095,7 @@ export function TasksPage() {
 
   useEffect(() => {
     setTaskPage(1);
-  }, [searchTerm, activeTab, selectedProjectFilter]);
+  }, [searchTerm, taskScope, statusFilter, selectedProjectFilter]);
 
   const totalTaskPages = Math.max(1, Math.ceil(filteredTasks.length / TASKS_PER_PAGE));
   const safeTaskPage = Math.min(taskPage, totalTaskPages);
@@ -1212,47 +1295,88 @@ export function TasksPage() {
         </div>
       )}
 
-      {/* 1. Header Row with View Switcher */}
+      {/* 1. Header Row with User/Team Toggle & View Switcher */}
       <div className="tasks-title-row">
         <div>
-          <h1 className="tasks-heading">Task Manager</h1>
+          <h1 className="tasks-heading">
+            {taskScope === 'templates' ? 'Task Templates' : 'Master Task'}
+          </h1>
           <p className="tasks-subheading">
-            Track drawing deadlines, revisions, site milestones, checklists, and billable time.
+            {taskScope === 'templates'
+              ? 'Reusable architectural checklists and phase blueprints.'
+              : 'Track drawing deadlines, revisions, and team deliverables.'}
           </p>
         </div>
 
         <div className="tasks-header-actions">
-          {/* View Mode Switcher */}
-          <div className="tasks-view-toggle">
+          {/* User / Team Scope Toggle */}
+          <div className="tasks-scope-toggle">
             <button
               type="button"
-              className={`view-btn ${viewMode === 'list' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('list')}
+              className={`scope-btn ${taskScope === 'user' ? 'is-active' : ''}`}
+              onClick={() => {
+                setTaskScope('user');
+                setStatusFilter('all');
+                setSearchParams({ tab: 'my' });
+              }}
             >
-              <ListIcon size={14} /> <span>List</span>
+              User
             </button>
             <button
               type="button"
-              className={`view-btn ${viewMode === 'kanban' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('kanban')}
+              className={`scope-btn ${taskScope === 'team' ? 'is-active' : ''}`}
+              onClick={() => {
+                setTaskScope('team');
+                setStatusFilter('all');
+                setSearchParams({ tab: 'all' });
+              }}
             >
-              <KanbanIcon size={14} /> <span>Kanban</span>
-            </button>
-            <button
-              type="button"
-              className={`view-btn ${viewMode === 'calendar' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('calendar')}
-            >
-              <Calendar size={14} /> <span>Calendar</span>
-            </button>
-            <button
-              type="button"
-              className={`view-btn ${viewMode === 'gantt' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('gantt')}
-            >
-              <GitCommit size={14} /> <span>Gantt</span>
+              Team
             </button>
           </div>
+
+          {taskScope !== 'templates' && (
+            <div className="tasks-view-toggle">
+              <button
+                type="button"
+                className={`view-btn ${viewMode === 'list' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('list')}
+              >
+                <ListIcon size={14} /> <span>List</span>
+              </button>
+              <button
+                type="button"
+                className={`view-btn ${viewMode === 'kanban' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('kanban')}
+              >
+                <KanbanIcon size={14} /> <span>Kanban</span>
+              </button>
+              <button
+                type="button"
+                className={`view-btn ${viewMode === 'calendar' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('calendar')}
+              >
+                <Calendar size={14} /> <span>Calendar</span>
+              </button>
+              <button
+                type="button"
+                className={`view-btn ${viewMode === 'gantt' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('gantt')}
+              >
+                <GitCommit size={14} /> <span>Gantt</span>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="tasks-time-compact-btn"
+            onClick={() => handleOpenTimeReport('day')}
+            title={`Today: ${+((timeSummary?.todayHours ?? ((timeSummary?.todayMinutes || 0) / 60))).toFixed(1)}h • Week: ${+((timeSummary?.weekHours ?? timeSummary?.thisWeekHours ?? ((timeSummary?.weekMinutes || 0) / 60))).toFixed(1)}h`}
+          >
+            <Clock size={14} />
+            <span>{`${+((timeSummary?.todayHours ?? ((timeSummary?.todayMinutes || 0) / 60))).toFixed(1)}h`}</span>
+          </button>
 
           <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateModalOpen(true)}>
             New Task
@@ -1260,79 +1384,12 @@ export function TasksPage() {
         </div>
       </div>
 
-      {/* Time Tracking Overview Strip (Image 3) */}
-      <div className="tasks-time-summary-strip">
-        <div className="tasks-time-summary-left">
-          <Clock size={16} className="time-strip-clock-icon" />
-          <span className="time-strip-label">Time Tracking</span>
-          <span className="time-strip-metric">
-            Today: <strong>{+((timeSummary?.todayHours ?? ((timeSummary?.todayMinutes || 0) / 60))).toFixed(1)}h</strong>
-          </span>
-          <span className="time-strip-dot">•</span>
-          <span className="time-strip-metric">
-            This Week: <strong>{+((timeSummary?.weekHours ?? timeSummary?.thisWeekHours ?? ((timeSummary?.weekMinutes || 0) / 60))).toFixed(1)}h</strong>
-          </span>
-          <span className="time-strip-dot">•</span>
-          <span className="time-strip-metric">
-            This Month: <strong>{+((timeSummary?.monthHours ?? timeSummary?.thisMonthHours ?? ((timeSummary?.monthMinutes || 0) / 60))).toFixed(1)}h</strong>
-          </span>
-        </div>
-        <button
-          type="button"
-          className="tasks-time-breakdown-btn"
-          onClick={() => handleOpenTimeReport('day')}
-        >
-          <Clock size={13} />
-          <span>My Time Log Breakdown</span>
-        </button>
-      </div>
-
-      {/* 2. Status Segmented Tabs + Search + Project Filter */}
-      <div className="tasks-tabs-row" style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <div className="tasks-tabs-container">
-          {[
-            { id: 'all', label: 'All Tasks', count: summaryStats.total || tasks.length },
-            { id: 'my', label: 'My Tasks', count: tasks.filter((t) => t.isMyTask).length },
-            { id: 'templates', label: 'Templates' },
-            { id: 'in_progress', label: 'In Progress', count: summaryStats.inProgress || tasks.filter((t) => t.status === 'IN_PROGRESS').length },
-            { id: 'review', label: 'In Review', count: pendingReviewsCount || tasks.filter((t) => t.status === 'IN_REVIEW').length },
-            { id: 'today', label: 'Active', count: tasks.filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').length },
-            { id: 'completed', label: 'Completed', count: summaryStats.completed || tasks.filter((t) => t.status === 'DONE').length },
-            { id: 'trash', label: 'Trash', count: trashTasks.length }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`tasks-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSearchParams({ tab: tab.id });
-              }}
-            >
-              <span>{tab.label}</span>
-              <span className="tab-count-badge">{tab.count}</span>
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', flex: '1', justifyContent: 'flex-end' }}>
-          {projectOptions.length > 0 && activeTab !== 'templates' && (
-            <div style={{ minWidth: 210 }}>
-              <Select
-                value={selectedProjectFilter}
-                onChange={(e) => setSelectedProjectFilter(e.target.value)}
-                placeholder="All Accessible Projects"
-                options={[
-                  { value: '', label: 'All Accessible Projects' },
-                  ...projectOptions
-                ]}
-              />
-            </div>
-          )}
-
-          {activeTab !== 'templates' && (
-            <div className="tasks-search-pill" style={{ minWidth: 240, maxWidth: 360 }}>
-              <Search size={15} className="tasks-search-icon" />
+      {/* 2. Clean Single-Row Search, Project Filter & Status Pills */}
+      {taskScope !== 'templates' && (
+        <div className="tasks-filter-toolbar">
+          <div className="tasks-filter-left">
+            <div className="tasks-search-pill">
+              <Search size={14} className="tasks-search-icon" />
               <input
                 type="text"
                 placeholder="Search tasks..."
@@ -1341,12 +1398,49 @@ export function TasksPage() {
                 className="tasks-search-input"
               />
             </div>
-          )}
+
+            {projectOptions.length > 0 && (
+              <Select
+                size="sm"
+                id="tasks-project-filter"
+                value={selectedProjectFilter}
+                onChange={(e) => setSelectedProjectFilter(e.target.value)}
+                options={[
+                  { value: '', label: 'All Projects' },
+                  ...projectOptions
+                ]}
+                style={{ width: 'auto', minWidth: '175px' }}
+              />
+            )}
+          </div>
+
+          <div className="tasks-tabs-row">
+            <div className="tasks-tabs-container">
+              {[
+                { id: 'all', label: 'All', count: tasks.length },
+                { id: 'todo', label: 'To Do', count: tasks.filter((t) => t.status === 'TODO').length },
+                { id: 'in_progress', label: 'In Progress', count: tasks.filter((t) => t.status === 'IN_PROGRESS').length },
+                { id: 'review', label: 'In Review', count: tasks.filter((t) => t.status === 'IN_REVIEW').length },
+                { id: 'completed', label: 'Completed', count: tasks.filter((t) => t.status === 'DONE').length },
+                { id: 'trash', label: 'Trash', count: trashTasks.length }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`tasks-tab-pill ${statusFilter === tab.id ? 'active' : ''}`}
+                  onClick={() => setStatusFilter(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  <span className="tab-count-badge">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 2.5 ARCHITECTURAL MASTER TASK TEMPLATES (Module M2.2) */}
-      {activeTab === 'templates' && (
+      {taskScope === 'templates' && (
         <TaskTemplatesView
           projectOptions={projectOptions}
           onTemplateApplied={() => {
@@ -1357,7 +1451,7 @@ export function TasksPage() {
       )}
 
       {/* 3. VIEW 1: DATA TABLE (LIST VIEW) */}
-      {activeTab !== 'templates' && viewMode === 'list' && (
+      {taskScope !== 'templates' && viewMode === 'list' && (
         <div className="tasks-table-wrapper">
           <table className="tasks-data-table">
             <thead>
@@ -1390,10 +1484,10 @@ export function TasksPage() {
                     <div className="no-data-container">
                       <AlertCircle size={44} color="var(--primary)" strokeWidth={1.5} />
                       <h3 className="no-data-title">
-                        {activeTab === 'trash' ? 'Trash is Empty' : 'No Tasks Found'}
+                        {statusFilter === 'trash' ? 'Trash is Empty' : 'No Tasks Found'}
                       </h3>
                       <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-                        {activeTab === 'trash'
+                        {statusFilter === 'trash'
                           ? 'No soft-deleted tasks found.'
                           : 'There are currently no tasks matching your selected filters.'}
                       </p>
@@ -1461,7 +1555,7 @@ export function TasksPage() {
                     </td>
                     <td className="td-action" onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        {activeTab === 'trash' ? (
+                        {statusFilter === 'trash' ? (
                           <button
                             type="button"
                             className="row-btn"
@@ -1532,7 +1626,7 @@ export function TasksPage() {
       )}
 
       {/* 4. VIEW 2: KANBAN BOARD */}
-      {viewMode === 'kanban' && (
+      {taskScope !== 'templates' && viewMode === 'kanban' && (
         <div className="task-kanban-board">
           {KANBAN_COLUMNS.map((col) => {
             const colTasks = filteredTasks.filter((t) => {
@@ -1575,10 +1669,10 @@ export function TasksPage() {
                           <span className={`priority-badge priority-${t.priority.toLowerCase()}`}>
                             {t.priority}
                           </span>
-                          <span className="task-project-chip">{t.project}</span>
                         </div>
 
                         <h4 className="task-card-title">{t.title}</h4>
+                        {t.project && <div className="task-project-chip">{t.project}</div>}
 
                         <div className="task-card-meta">
                           <div className="assignee-pill">
@@ -1609,7 +1703,7 @@ export function TasksPage() {
       )}
 
       {/* 5. VIEW 3: FULL ARCHITECTURAL MONTH CALENDAR GRID */}
-      {viewMode === 'calendar' && (
+      {taskScope !== 'templates' && viewMode === 'calendar' && (
         <div className="task-calendar-view">
           {/* Calendar Header with Month Navigation */}
           <div className="calendar-grid-header">
@@ -1747,7 +1841,7 @@ export function TasksPage() {
       )}
 
       {/* 5. GANTT / TIMELINE VIEW */}
-      {viewMode === 'gantt' && activeTab !== 'templates' && (
+      {viewMode === 'gantt' && taskScope !== 'templates' && (
         <TaskGanttView
           selectedProjectId={selectedProjectFilter || projectOptions[0]?.value}
           projectOptions={projectOptions}
@@ -1791,29 +1885,17 @@ export function TasksPage() {
             </button>
 
             {assigneeOptions.length > 0 && (
-              <select
+              <Select
+                size="sm"
+                value=""
+                placeholder="Reassign All To..."
                 onChange={(e) => {
                   if (!e.target.value) return;
                   handleBulkReassign(e.target.value);
-                  e.target.value = '';
                 }}
-                defaultValue=""
-                style={{
-                  height: '32px',
-                  borderRadius: '6px',
-                  border: '1px solid #D1D5DB',
-                  background: '#FFFFFF',
-                  fontSize: '12px',
-                  padding: '0 8px',
-                  color: '#374151',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="" disabled>Reassign All To...</option>
-                {assigneeOptions.map((u) => (
-                  <option key={u.value} value={u.value}>{u.label}</option>
-                ))}
-              </select>
+                options={assigneeOptions}
+                style={{ width: 'auto', minWidth: '165px' }}
+              />
             )}
             <button
               type="button"
@@ -1831,7 +1913,15 @@ export function TasksPage() {
         isOpen={!!selectedTask}
         onClose={handleCloseDrawer}
         title={selectedTask?.title || 'Task Details'}
-        subtitle={`${selectedTask?.project || ''} • Assigned to ${selectedTask?.assignee || ''}`}
+        subtitle={`${
+          typeof selectedTask?.project === 'object'
+            ? (selectedTask.project?.name || selectedTask.project?.projectCode || 'Studio')
+            : (selectedTask?.project || 'Studio')
+        } • Assigned to ${
+          typeof selectedTask?.assignee === 'object'
+            ? (selectedTask.assignee?.name || 'Unassigned')
+            : (selectedTask?.assignee || 'Unassigned')
+        }`}
         width="540px"
       >
         {selectedTask && (
@@ -1865,15 +1955,16 @@ export function TasksPage() {
               display: 'flex',
               gap: '4px',
               padding: '4px',
-              borderRadius: '8px',
-              background: '#F3F4F6',
+              borderRadius: '10px',
+              background: '#F4F0EA',
+              border: '1px solid #E5DFD5',
               marginBottom: '16px'
             }}>
               {[
                 { id: 'overview', label: 'Overview', icon: FileText },
-                { id: 'time', label: 'Time Tracking', icon: Timer },
-                { id: 'links', label: 'Dependencies', icon: GitCommit },
-                { id: 'activity', label: 'Reviews & Activity', icon: MessageSquare }
+                { id: 'time', label: 'Time', icon: Timer },
+                { id: 'links', label: 'Links', icon: GitCommit },
+                { id: 'activity', label: 'Reviews', icon: MessageSquare }
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = drawerActiveTab === tab.id;
@@ -1888,19 +1979,20 @@ export function TasksPage() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '5px',
-                      padding: '7px 6px',
-                      borderRadius: '6px',
-                      border: 'none',
+                      padding: '8px 8px',
+                      borderRadius: '7px',
+                      border: isActive ? '1px solid #D9CFC1' : '1px solid transparent',
                       background: isActive ? '#FFFFFF' : 'transparent',
-                      color: isActive ? '#1F2937' : '#6B7280',
+                      color: isActive ? '#1E1A17' : '#7B6F62',
                       fontWeight: isActive ? 600 : 500,
-                      fontSize: '11.5px',
+                      fontSize: '12px',
+                      whiteSpace: 'nowrap',
                       cursor: 'pointer',
-                      boxShadow: isActive ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                      boxShadow: isActive ? '0 1px 3px rgba(30,26,23,0.06)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    <Icon size={13} style={{ color: isActive ? '#7A6A58' : 'inherit' }} />
+                    <Icon size={13} style={{ color: isActive ? '#B89A74' : 'inherit' }} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -1949,24 +2041,28 @@ export function TasksPage() {
                   </div>
 
                   <div className="checklist-items-list">
-                    {(selectedTask.checklist || []).map((item) => (
-                      <div key={item.id} className={`checklist-item-row ${item.done ? 'is-done' : ''}`}>
-                        <div className="checklist-left" onClick={() => handleToggleChecklistItem(item.id)}>
-                          <button type="button" className="check-box-btn">
-                            {item.done ? <CheckSquare size={16} /> : <Square size={16} />}
+                    {(selectedTask.checklist || []).map((item, idx) => {
+                      const isDone = Boolean(item.done ?? item.isCompleted ?? item.completed);
+                      const label = item.text || item.title || item.label || item.name || 'Subtask item';
+                      return (
+                        <div key={item.id || item._id || idx} className={`checklist-item-row ${isDone ? 'is-done' : ''}`}>
+                          <div className="checklist-left" onClick={() => handleToggleChecklistItem(item.id || item._id)}>
+                            <button type="button" className="check-box-btn">
+                              {isDone ? <CheckSquare size={16} /> : <Square size={16} />}
+                            </button>
+                            <span className="checklist-text">{label}</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="checklist-delete-btn"
+                            title="Delete subtask"
+                            onClick={() => handleDeleteChecklistItem(item.id || item._id)}
+                          >
+                            <Trash2 size={13} />
                           </button>
-                          <span className="checklist-text">{item.text}</span>
                         </div>
-                        <button
-                          type="button"
-                          className="checklist-delete-btn"
-                          title="Delete subtask"
-                          onClick={() => handleDeleteChecklistItem(item.id)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <form onSubmit={handleAddChecklistItem} className="add-checklist-form">

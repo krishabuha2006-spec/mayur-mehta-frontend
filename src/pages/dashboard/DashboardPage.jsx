@@ -6,12 +6,8 @@ import {
   Building2,
   CheckCircle2,
   Users,
-  CreditCard,
-  ArrowUpRight,
-  Plus,
-  Layers,
-  ShieldCheck,
-  TrendingUp
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useGreeting } from '../../hooks/useGreeting';
@@ -21,8 +17,8 @@ import { WidgetGrid } from '../../components/dashboard/WidgetGrid/WidgetGrid';
 import { WidgetPicker } from '../../components/dashboard/WidgetPicker/WidgetPicker';
 import { Skeleton } from '../../components/common/Skeleton/Skeleton';
 import { ErrorState } from '../../components/common/ErrorState/ErrorState';
-import { Badge } from '../../components/common/Badge/Badge';
 import { dashboardService } from '../../services/dashboardService';
+import { AVAILABLE_WIDGETS } from '../../constants/widgets';
 import { DASHBOARD_SCOPES } from '../../constants/enums';
 import { MESSAGES } from '../../constants/messages';
 import { ROUTES } from '../../constants/routes';
@@ -31,21 +27,27 @@ import './DashboardPage.css';
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { user, company, subscription, hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const greeting = useGreeting(user?.firstName || 'Principal');
 
   const [scope, setScope] = useState(DASHBOARD_SCOPES.USER);
   const [widgets, setWidgets] = useState([]);
   const [isLocked, setIsLocked] = useState(true);
-  const [availableCount, setAvailableCount] = useState(19);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Studio Real-Time Aggregate Metrics directly from live backend endpoints
   const [metrics, setMetrics] = useState({
+    projects: [],
+    tasks: [],
+    invoices: [],
     activeProjects: 0,
+    completedProjects: 0,
+    notStartedProjects: 0,
     totalProjects: 0,
     pendingTasks: 0,
+    completedTasks: 0,
+    inReviewTasks: 0,
     overdueTasks: 0,
     totalTasks: 0,
     seatsUsed: 1,
@@ -62,19 +64,24 @@ export function DashboardPage() {
     ...(canViewTeamScope ? [{ label: MESSAGES.DASHBOARD.TEAM_SCOPE, value: DASHBOARD_SCOPES.TEAM }] : [])
   ];
 
+  const availableCount = widgets.length > 0
+    ? dashboardService.computeAvailableCount(widgets)
+    : AVAILABLE_WIDGETS.length;
+
+  const currentUserId = user?.id || user?._id || null;
+
   const fetchLayoutAndMetrics = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const [layoutData, summaryData] = await Promise.allSettled([
         dashboardService.getWidgetsLayout(scope),
-        dashboardService.getSummaryMetrics()
+        dashboardService.getSummaryMetrics(scope, currentUserId)
       ]);
 
       if (layoutData.status === 'fulfilled' && layoutData.value) {
         setWidgets(layoutData.value.widgets || []);
         setIsLocked(layoutData.value.isLocked !== undefined ? layoutData.value.isLocked : true);
-        setAvailableCount(layoutData.value.availableCount || 19);
       }
 
       if (summaryData.status === 'fulfilled' && summaryData.value) {
@@ -85,13 +92,14 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [scope, currentUserId]);
 
   useEffect(() => {
     fetchLayoutAndMetrics();
 
     const handleEntityCreated = () => {
       fetchLayoutAndMetrics();
+      setRefreshTick((t) => t + 1);
     };
     window.addEventListener('mm:entity-created', handleEntityCreated);
 
@@ -100,8 +108,41 @@ export function DashboardPage() {
     };
   }, [fetchLayoutAndMetrics]);
 
-  const handleToggleLock = () => {
-    setIsLocked((prev) => !prev);
+  const handleManualRefresh = () => {
+    fetchLayoutAndMetrics();
+    setRefreshTick((t) => t + 1);
+  };
+
+  const handleToggleLock = async () => {
+    const nextLocked = !isLocked;
+    setIsLocked(nextLocked);
+    try {
+      await dashboardService.updateLayout({ scope, widgets, isLocked: nextLocked });
+    } catch {
+      // keep optimistic lock state
+    }
+  };
+
+  const handleReorderWidgets = async (sourceKey, targetKey) => {
+    if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+    const next = [...widgets].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    const srcIdx = next.findIndex((w) => w.key === sourceKey);
+    const tgtIdx = next.findIndex((w) => w.key === targetKey);
+    if (srcIdx < 0 || tgtIdx < 0) return;
+
+    // Swap slots so moving items swaps clean positional order without breaking neighboring rows
+    const swapped = [...next];
+    const temp = swapped[srcIdx];
+    swapped[srcIdx] = swapped[tgtIdx];
+    swapped[tgtIdx] = temp;
+
+    const normalized = swapped.map((w, idx) => ({ ...w, order: idx + 1 }));
+    setWidgets(normalized);
+    try {
+      await dashboardService.updateLayout({ scope, widgets: normalized, isLocked });
+    } catch {
+      // keep optimistic order
+    }
   };
 
   const handleHideWidget = async (widgetKey) => {
@@ -109,24 +150,22 @@ export function DashboardPage() {
       w.key === widgetKey ? { ...w, visible: false } : w
     );
     setWidgets(updated);
-    setAvailableCount((prev) => prev + 1);
 
     try {
       await dashboardService.updateLayout({ scope, widgets: updated });
     } catch {
-      // rollback or notify
+      // keep optimistic layout
     }
   };
 
   const handleRemoveWidget = async (widgetKey) => {
     const updated = widgets.filter((w) => w.key !== widgetKey);
     setWidgets(updated);
-    setAvailableCount((prev) => prev + 1);
 
     try {
       await dashboardService.updateLayout({ scope, widgets: updated });
     } catch {
-      // rollback or notify
+      // keep optimistic layout
     }
   };
 
@@ -154,27 +193,36 @@ export function DashboardPage() {
     }
 
     setWidgets(updated);
-    setAvailableCount((prev) => Math.max(prev - 1, 0));
 
     try {
       await dashboardService.updateLayout({ scope, widgets: updated });
     } catch {
-      // rollback or notify
+      // keep optimistic layout
     }
   };
 
+  const handleResetLayout = async () => {
+    const resetRes = await dashboardService.resetWidgetsLayout(scope);
+    if (resetRes?.widgets) {
+      setWidgets(resetRes.widgets);
+      setIsLocked(true);
+      setRefreshTick((t) => t + 1);
+    }
+  };
+
+  const visibleWidgetKeys = widgets.filter((w) => w.visible !== false).map((w) => w.key);
+
   return (
     <div className="dashboard-page">
-      {/* 1. Header Banner & Architectural Studio Identity */}
+      {/* 1. Header Banner & Control Bar */}
       <div className="dashboard-header-banner">
         <div className="dashboard-greeting-block">
           <h1 className="dashboard-greeting-text">{greeting}</h1>
           <p className="dashboard-greeting-sub">
-            Real-time architectural practice overview: project delivery pipeline, drawings approvals & team utilization.
+            Real-time architectural practice overview: project delivery pipeline, deliverables &amp; team capacity.
           </p>
         </div>
 
-        {/* 2. Control Row: Scope toggle (left), Lock & Widget Picker (right) */}
         <div className="dashboard-control-bar">
           <div className="control-left">
             <SegmentedToggle
@@ -187,6 +235,15 @@ export function DashboardPage() {
 
           <div className="control-right">
             <IconButton
+              icon={RefreshCw}
+              variant="warm"
+              size="md"
+              onClick={handleManualRefresh}
+              title="Refresh dashboard counts and charts"
+              ariaLabel="Refresh dashboard"
+            />
+
+            <IconButton
               icon={isLocked ? Lock : Unlock}
               variant="warm"
               size="md"
@@ -197,115 +254,134 @@ export function DashboardPage() {
 
             <WidgetPicker
               availableCount={availableCount}
+              activeKeys={visibleWidgetKeys}
               onAddWidget={handleAddWidget}
+              onResetLayout={handleResetLayout}
             />
           </div>
         </div>
       </div>
 
-      {/* 2. Executive Architectural Practice KPI Ribbon */}
-      <div className="dashboard-kpi-ribbon">
+      {/* 2. Simple Executive Practice KPI Cards (Icon + Label + Counting) */}
+      <div className="dash-kpi-ribbon">
         {/* KPI 1: Active Projects */}
-        <div className="kpi-card" onClick={() => navigate(ROUTES.PROJECTS)} role="button" tabIndex={0}>
-          <div className="kpi-card-header">
-            <div className="kpi-icon-box kpi-icon-projects">
-              <Building2 size={20} />
-            </div>
-            <ArrowUpRight size={16} className="kpi-arrow" />
+        <div
+          className="dash-kpi-card"
+          onClick={() => navigate(ROUTES.PROJECTS)}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="dash-kpi-icon dash-icon-gold">
+            <Building2 size={21} strokeWidth={1.85} />
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Active Studio Projects</span>
-            <div className="kpi-value-row">
-              <span className="kpi-value">{metrics.activeProjects}</span>
-              <span className="kpi-subvalue">/ {metrics.totalProjects} Total</span>
+          <div className="dash-kpi-body">
+            <span className="dash-kpi-label">
+              {scope === DASHBOARD_SCOPES.USER ? 'My Active Projects' : 'Active Studio Projects'}
+            </span>
+            <div className="dash-kpi-metric-row">
+              <span className="dash-kpi-value">{metrics.activeProjects}</span>
+              <span className="dash-kpi-denom">/ {metrics.totalProjects}</span>
             </div>
-          </div>
-          <div className="kpi-footer">
-            <span className="kpi-link-text">Browse Projects Pipeline →</span>
           </div>
         </div>
 
-        {/* KPI 2: Pending Tasks & Deliverables */}
-        <div className="kpi-card" onClick={() => navigate(ROUTES.TASKS)} role="button" tabIndex={0}>
-          <div className="kpi-card-header">
-            <div className="kpi-icon-box kpi-icon-tasks">
-              <CheckCircle2 size={20} />
-            </div>
-            <ArrowUpRight size={16} className="kpi-arrow" />
+        {/* KPI 2: Pending Deliverables */}
+        <div
+          className="dash-kpi-card"
+          onClick={() => navigate(scope === DASHBOARD_SCOPES.USER ? `${ROUTES.TASKS}?tab=my` : `${ROUTES.TASKS}?tab=all`)}
+          role="button"
+          tabIndex={0}
+        >
+          <div className={`dash-kpi-icon ${metrics.overdueTasks > 0 ? 'dash-icon-amber' : 'dash-icon-sage'}`}>
+            <CheckCircle2 size={21} strokeWidth={1.85} />
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Pending Deliverables</span>
-            <div className="kpi-value-row">
-              <span className="kpi-value">{metrics.pendingTasks}</span>
-              {metrics.overdueTasks > 0 ? (
-                <span className="kpi-alert-pill">{metrics.overdueTasks} Overdue</span>
-              ) : (
-                <span className="kpi-subvalue">On Track</span>
-              )}
+          <div className="dash-kpi-body">
+            <span className="dash-kpi-label">
+              {scope === DASHBOARD_SCOPES.USER ? 'My Deliverables' : 'Team Deliverables'}
+            </span>
+            <div className="dash-kpi-metric-row">
+              <span className="dash-kpi-value">{metrics.pendingTasks}</span>
+              <span className="dash-kpi-denom">/ {metrics.totalTasks}</span>
             </div>
-          </div>
-          <div className="kpi-footer">
-            <span className="kpi-link-text">Open Task Schedule →</span>
           </div>
         </div>
 
-        {/* KPI 3: Studio Team & Seat Capacity */}
-        <div className="kpi-card" onClick={() => navigate(ROUTES.TEAM)} role="button" tabIndex={0}>
-          <div className="kpi-card-header">
-            <div className="kpi-icon-box kpi-icon-team">
-              <Users size={20} />
-            </div>
-            <ArrowUpRight size={16} className="kpi-arrow" />
+        {/* KPI 3: Team & Seat Capacity */}
+        <div
+          className="dash-kpi-card"
+          onClick={() => navigate(ROUTES.TEAM)}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="dash-kpi-icon dash-icon-taupe">
+            <Users size={21} strokeWidth={1.85} />
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Team & Seat Capacity</span>
-            <div className="kpi-value-row">
-              <span className="kpi-value">{metrics.seatsUsed}</span>
-              <span className="kpi-subvalue">/ {metrics.seatLimit} Allocated</span>
+          <div className="dash-kpi-body">
+            <span className="dash-kpi-label">Team &amp; Seat Capacity</span>
+            <div className="dash-kpi-metric-row">
+              <span className="dash-kpi-value">{metrics.seatsUsed}</span>
+              <span className="dash-kpi-denom">/ {metrics.seatLimit}</span>
             </div>
-          </div>
-          <div className="kpi-footer">
-            <span className="kpi-link-text">Manage Team Directory →</span>
           </div>
         </div>
 
-        {/* KPI 4: Practice Plan & Subscription Tier */}
-        <div className="kpi-card" onClick={() => navigate(ROUTES.BILLING)} role="button" tabIndex={0}>
-          <div className="kpi-card-header">
-            <div className="kpi-icon-box kpi-icon-billing">
-              <CreditCard size={20} />
-            </div>
-            <ArrowUpRight size={16} className="kpi-arrow" />
+        {/* KPI 4: Attention / Overdue Deliverables */}
+        <div
+          className="dash-kpi-card"
+          onClick={() => navigate(scope === DASHBOARD_SCOPES.USER ? `${ROUTES.TASKS}?tab=my` : `${ROUTES.TASKS}?tab=all`)}
+          role="button"
+          tabIndex={0}
+        >
+          <div className={`dash-kpi-icon ${metrics.overdueTasks > 0 ? 'dash-icon-amber' : 'dash-icon-charcoal'}`}>
+            <AlertTriangle size={21} strokeWidth={1.85} />
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Subscription Tier</span>
-            <div className="kpi-value-row">
-              <span className="kpi-value" style={{ fontSize: '1.4rem', textTransform: 'capitalize' }}>
-                {metrics.plan === 'PAID' ? 'Pro Tier' : 'Free Tier'}
-              </span>
-              <Badge variant={metrics.plan === 'PAID' ? 'primary' : 'outline'} size="sm">
-                Active
-              </Badge>
+          <div className="dash-kpi-body">
+            <span className="dash-kpi-label">Overdue Deliverables</span>
+            <div className="dash-kpi-metric-row">
+              <span className="dash-kpi-value">{metrics.overdueTasks}</span>
+              <span className="dash-kpi-denom">needs action</span>
             </div>
-          </div>
-          <div className="kpi-footer">
-            <span className="kpi-link-text">View Plan & Invoices →</span>
           </div>
         </div>
       </div>
 
-      {/* 3. Architectural Practice Delivery Analytics & Quality Declaration */}
-      <TenantStudioAnalytics
-        projects={metrics.projects || []}
-        tasks={metrics.tasks || []}
-        projectsCount={metrics.activeProjects}
-        tasksCount={metrics.totalTasks}
-        teamCount={metrics.seatsUsed}
-        plan={metrics.plan === 'PAID' ? 'Pro Tier' : 'Free Tier'}
-      />
-
-      {/* 4. Main Dynamic Widget Grid Area */}
+      {/* 3. Operational Widget Grid (Projects, Approvals, Task Counters & 15-Day Trends) */}
       <div className="dashboard-grid-area">
+        {!isLocked && !loading && !error && (
+          <div
+            style={{
+              marginBottom: '12px',
+              padding: '8px 14px',
+              borderRadius: '10px',
+              background: '#F4F0E8',
+              border: '1px solid #DFD7CA',
+              fontSize: '12.5px',
+              color: '#5E4E3D',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px'
+            }}
+          >
+            <span>Layout unlocked — drag any widget card onto another to reorder, or hide cards from the top-right icons.</span>
+            <button
+              type="button"
+              onClick={handleToggleLock}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: '#7B6F62',
+                fontWeight: 700,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                fontSize: '12.5px'
+              }}
+            >
+              Done Editing
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="dashboard-skeleton-grid">
             <Skeleton variant="rect" height="340px" />
@@ -325,17 +401,26 @@ export function DashboardPage() {
             </div>
           </div>
         ) : error ? (
-          <ErrorState message={error} onRetry={fetchLayoutAndMetrics} />
+          <ErrorState message={error} onRetry={handleManualRefresh} />
         ) : (
           <WidgetGrid
             widgets={widgets}
             scope={scope}
+            refreshTick={refreshTick}
             isLocked={isLocked}
             onHideWidget={handleHideWidget}
             onRemoveWidget={handleRemoveWidget}
+            onReorderWidgets={handleReorderWidgets}
           />
         )}
       </div>
+
+      {/* 4. Studio Delivery & Practice Analytics (4 Balanced Dynamic Charts) */}
+      <TenantStudioAnalytics
+        projects={metrics.projects || []}
+        tasks={metrics.tasks || []}
+        invoices={metrics.invoices || []}
+      />
     </div>
   );
 }

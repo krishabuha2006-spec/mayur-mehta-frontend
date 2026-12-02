@@ -1,11 +1,11 @@
 .widget-card {
-  background-color: #FFFFFF;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCF9F4 100%);
   border-radius: 16px;
-  border: 1px solid #ECECEC;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.02);
+  border: 1px solid #E5DFD5;
+  box-shadow: 0 2px 8px rgba(30, 26, 23, 0.03);
   display: flex;
   flex-direction: column;
-  padding: 18px 20px;
+  padding: 16px 18px;
   position: relative;
   transition: all 0.2s ease;
   height: 100%;
@@ -14,8 +14,8 @@
 }
 
 .widget-card:hover {
-  border-color: #D8D8D8;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+  border-color: #CBBBA4;
+  box-shadow: 0 8px 20px rgba(30, 26, 23, 0.06);
 }
 
 .widget-card-compact {
@@ -35,6 +35,26 @@
 
 .widget-card-compact .widget-header {
   margin-bottom: 0;
+}
+
+.widget-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.widget-drag-handle {
+  display: none;
+  color: #8C8277;
+  cursor: grab;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.layout-edit-mode .widget-drag-handle {
+  display: inline-flex;
+  align-items: center;
 }
 
 .widget-title {

@@ -360,9 +360,12 @@ export const projectService = {
     try {
       const response = await apiClient.post(`/projects/${id}/archive`);
       return unwrapSingleItem(response);
-    } catch {
-      const response = await apiClient.put(`/projects/${id}/archive`);
-      return unwrapSingleItem(response);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const response = await apiClient.put(`/projects/${id}/archive`);
+        return unwrapSingleItem(response);
+      }
+      throw err;
     }
   },
 
@@ -373,9 +376,12 @@ export const projectService = {
     try {
       const response = await apiClient.post(`/projects/${id}/unarchive`);
       return unwrapSingleItem(response);
-    } catch {
-      const response = await apiClient.put(`/projects/${id}/unarchive`);
-      return unwrapSingleItem(response);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const response = await apiClient.put(`/projects/${id}/unarchive`);
+        return unwrapSingleItem(response);
+      }
+      throw err;
     }
   },
 

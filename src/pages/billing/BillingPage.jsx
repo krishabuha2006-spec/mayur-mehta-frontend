@@ -73,7 +73,7 @@ export function BillingPage() {
     currentPeriodEnd: authSubscription?.currentPeriodEnd || null,
     graceEndsAt: authSubscription?.graceEndsAt || null,
     storageQuotaGB: toNum(authSubscription?.storageQuotaGB, String(company?.plan).toUpperCase() === 'PAID' ? 100 : 5),
-    storageUsedGB: toNum(authSubscription?.storageUsedGB, 1.2)
+    storageUsedGB: toNum(authSubscription?.storageUsedGB, 0)
   }));
 
   // Plans & Quote Calculator State
@@ -136,7 +136,7 @@ export function BillingPage() {
         const parsedSeats = toNum(subData.seats?.limit ?? subData.seats ?? subData.seatLimit, 10);
         const parsedUsed = toNum(subData.seats?.used ?? subData.seatsUsed, 1);
         const parsedStorageLimit = toNum(subData.storageQuotaGB || (subData.storage?.limitBytes ? (subData.storage.limitBytes / (1024 ** 3)).toFixed(0) : 5), 5);
-        const parsedStorageUsed = toNum(subData.storageUsedGB || (subData.storage?.usedBytes ? (subData.storage.usedBytes / (1024 ** 3)).toFixed(1) : 1.2), 1.2);
+        const parsedStorageUsed = toNum(subData.storageUsedGB ?? (subData.storage?.usedBytes ? (subData.storage.usedBytes / (1024 ** 3)).toFixed(2) : 0), 0);
 
         setSubscription({
           plan: subData.plan || (subData.planCode ? subData.planCode.toUpperCase() : 'FREE'),
@@ -310,7 +310,7 @@ export function BillingPage() {
   const safeSeats = toNum(subscription.seats, 10);
   const safeSeatsUsed = toNum(subscription.seatsUsed, 1);
   const safeStorageQuota = toNum(subscription.storageQuotaGB, 5);
-  const safeStorageUsed = toNum(subscription.storageUsedGB, 1.2);
+  const safeStorageUsed = toNum(subscription.storageUsedGB, 0);
 
   const seatPercent = Math.min(Math.round((safeSeatsUsed / safeSeats) * 100), 100);
   const storagePercent = Math.min(Math.round((safeStorageUsed / safeStorageQuota) * 100), 100);
@@ -1386,15 +1386,6 @@ export function BillingPage() {
                             >
                               View
                             </Button>
-                            {req.status === 'PENDING' && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleCancelRequest(req._id || req.id)}
-                              >
-                                Cancel
-                              </Button>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -1730,18 +1721,6 @@ export function BillingPage() {
               )}
             </div>
             <div className="modal-actions-row" style={{ marginTop: '1.25rem' }}>
-              {selectedRequest.status === 'PENDING' && (
-                <Button
-                  variant="danger"
-                  onClick={() => {
-                    const id = selectedRequest._id || selectedRequest.id;
-                    setSelectedRequest(null);
-                    handleCancelRequest(id);
-                  }}
-                >
-                  Cancel Request
-                </Button>
-              )}
               <Button variant="secondary" onClick={() => setSelectedRequest(null)}>Close</Button>
             </div>
           </div>

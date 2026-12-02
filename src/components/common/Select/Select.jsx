@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 import './Select.css';
 
@@ -13,10 +14,15 @@ export function Select({
   disabled = false,
   required = false,
   error,
-  className = ''
+  size = 'md',
+  className = '',
+  style
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState(null);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
 
   // Normalize options to { value, label, sublabel }
   const normalizedOptions = options.map((opt) => {
@@ -25,17 +31,39 @@ export function Select({
     }
     return {
       value: opt.value,
-      label: opt.label || opt.name || String(opt.value),
+      label: opt.label ?? opt.name ?? String(opt.value),
       sublabel: opt.sublabel || opt.role || opt.category || null
     };
   });
 
   const selectedOption = normalizedOptions.find((opt) => String(opt.value) === String(value));
 
-  // Handle outside click to close
+  const updatePosition = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUpward = spaceBelow < 230 && spaceAbove > spaceBelow;
+
+    setPopoverCoords({
+      left: rect.left,
+      width: Math.max(rect.width, 160),
+      top: openUpward ? undefined : rect.bottom + 6,
+      bottom: openUpward ? window.innerHeight - rect.top + 6 : undefined,
+      openUpward
+    });
+  }, []);
+
   useEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+
     const handleOutsideClick = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target) &&
+        (!popoverRef.current || !popoverRef.current.contains(event.target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -46,22 +74,30 @@ export function Select({
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('mousedown', handleOutsideClick);
-      document.addEventListener('keydown', handleKeyDown);
-    }
+    const handleScrollOrResize = (event) => {
+      if (popoverRef.current && event?.target && popoverRef.current.contains(event.target)) {
+        return;
+      }
+      updatePosition();
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
 
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePosition]);
 
   const handleSelect = (optionValue) => {
     if (disabled) return;
     setIsOpen(false);
     if (onChange) {
-      // Support both direct value: onChange(val) and synthetic event: onChange({ target: { value: val } })
       onChange({ target: { value: optionValue, name: id } });
     }
   };
@@ -71,7 +107,11 @@ export function Select({
   const showRequired = required || hasAsterisk;
 
   return (
-    <div className={`custom-select-field ${className} ${disabled ? 'is-disabled' : ''} ${error ? 'has-error' : ''}`} ref={containerRef}>
+    <div
+      className={`custom-select-field ${size === 'sm' ? 'is-compact' : ''} ${className} ${disabled ? 'is-disabled' : ''} ${error ? 'has-error' : ''}`}
+      ref={containerRef}
+      style={style}
+    >
       {label && (
         <label className="custom-select-label" htmlFor={id} onClick={() => !disabled && setIsOpen((prev) => !prev)}>
           {displayLabel}
@@ -81,6 +121,7 @@ export function Select({
 
       <div className="custom-select-wrapper">
         <button
+          ref={triggerRef}
           type="button"
           id={id}
           className={`custom-select-trigger ${isOpen ? 'is-open' : ''} ${Icon ? 'with-icon' : ''}`}
@@ -91,7 +132,7 @@ export function Select({
         >
           {Icon && (
             <span className="custom-select-left-icon">
-              <Icon size={16} />
+              <Icon size={size === 'sm' ? 14 : 15} />
             </span>
           )}
 
@@ -100,12 +141,24 @@ export function Select({
           </span>
 
           <span className={`custom-select-arrow ${isOpen ? 'is-rotated' : ''}`}>
-            <ChevronDown size={16} />
+            <ChevronDown size={size === 'sm' ? 14 : 16} />
           </span>
         </button>
 
-        {isOpen && (
-          <div className="custom-select-popover" role="listbox">
+        {isOpen && popoverCoords && createPortal(
+          <div
+            ref={popoverRef}
+            className={`custom-select-popover ${popoverCoords.openUpward ? 'opens-up' : ''}`}
+            role="listbox"
+            style={{
+              position: 'fixed',
+              left: `${popoverCoords.left}px`,
+              width: `${popoverCoords.width}px`,
+              top: popoverCoords.top !== undefined ? `${popoverCoords.top}px` : undefined,
+              bottom: popoverCoords.bottom !== undefined ? `${popoverCoords.bottom}px` : undefined,
+              zIndex: 9999
+            }}
+          >
             <div className="custom-select-options-list">
               {normalizedOptions.length === 0 ? (
                 <div className="custom-select-empty">No options available</div>
@@ -137,7 +190,8 @@ export function Select({
                 })
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 

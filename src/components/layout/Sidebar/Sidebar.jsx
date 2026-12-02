@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
+  Home,
   LayoutGrid,
+  LayoutDashboard,
   Package,
   CheckSquare,
   FileCheck2,
@@ -9,19 +11,23 @@ import {
   Layers,
   HardDrive,
   BookUser,
+  StickyNote,
+  Bookmark,
   Users,
   CreditCard,
   TrendingUp,
   Settings2,
   MessageSquare,
-  ChevronDown,
+  ChevronLeft,
   X,
   HelpCircle,
   FolderKanban,
   Building2,
   ListTodo,
   Contact,
-  BarChart3
+  BarChart3,
+  BookOpen,
+  Ticket
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { MayurMehtaLogo } from '../../common/MayurMehtaLogo/MayurMehtaLogo';
@@ -34,10 +40,15 @@ import './Sidebar.css';
 // Unified 24x24 Outline Icons (Stroke Width 1.5, No Fill)
 const ICON_MAP = {
   // Primary Reference Outline Icons
+  Home,
   LayoutGrid,
+  LayoutDashboard,
   Package,
+  FolderKanban,
   CheckSquare,
   FileCheck2,
+  StickyNote,
+  Bookmark,
   ClipboardList,
   Layers,
   HardDrive,
@@ -45,13 +56,13 @@ const ICON_MAP = {
   Users,
   CreditCard,
   TrendingUp,
+  BookOpen,
+  Ticket,
   Settings2,
   MessageSquare,
 
   // Fallbacks & Aliases
-  LayoutDashboard: LayoutGrid,
-  Building2: Package,
-  FolderKanban: Package,
+  Building2: FolderKanban,
   ListTodo: CheckSquare,
   Contact: BookUser,
   BarChart3: TrendingUp,
@@ -59,9 +70,10 @@ const ICON_MAP = {
   HelpCircle
 };
 
-// Global in-memory cache to prevent spamming backend API on route changes
-let lastCountsFetchTime = 0;
-let cachedCounts = { userTasks: 0, teamTasks: 0, approvals: 0, revisions: 0 };
+// Scoped in-memory cache (keyed by userId:companyId) to prevent rate-limiting while isolating sessions
+const EMPTY_COUNTS = { userTasks: 0, teamTasks: 0, approvals: 0, revisions: 0 };
+const COUNTS_CACHE_TTL_MS = 10000;
+const countsCacheByScope = new Map();
 
 export function Sidebar({
   expanded = true,
@@ -69,7 +81,7 @@ export function Sidebar({
   mobileOpen = false,
   onCloseMobile
 }) {
-  const { user, navigation, hasPermission } = useAuth();
+  const { user, company, navigation, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [hoveredTooltip, setHoveredTooltip] = useState(null);
@@ -77,19 +89,24 @@ export function Sidebar({
   const [activeFlyout, setActiveFlyout] = useState(null);
 
   // Dynamic live counters from backend records
-  const [dynamicCounts, setDynamicCounts] = useState({
-    userTasks: 0,
-    teamTasks: 0,
-    approvals: 0,
-    revisions: 0
-  });
+  const [dynamicCounts, setDynamicCounts] = useState(EMPTY_COUNTS);
+
+  const userId = user?.id || user?._id || '';
+  const companyId = company?._id || company?.id || '';
+  const scopeKey = userId ? `${userId}:${companyId}` : '';
 
   useEffect(() => {
+    if (!scopeKey) {
+      setDynamicCounts(EMPTY_COUNTS);
+      return;
+    }
+
     let isMounted = true;
-    async function loadDynamicCounts() {
-      // If fetched within 10 seconds, reuse cached counts to avoid tripping rate limits
-      if (Date.now() - lastCountsFetchTime < 10000 && lastCountsFetchTime > 0) {
-        setDynamicCounts(cachedCounts);
+
+    async function loadDynamicCounts(forceRefresh = false) {
+      const cached = countsCacheByScope.get(scopeKey);
+      if (!forceRefresh && cached && (Date.now() - cached.timestamp < COUNTS_CACHE_TTL_MS)) {
+        if (isMounted) setDynamicCounts(cached.data);
         return;
       }
 
@@ -111,16 +128,29 @@ export function Sidebar({
 
           tCount = openCount;
           uCount = summary.assignedToMeOpen ?? 0;
-          appCount = byStatus.IN_REVIEW ?? 0;
         }
 
-        // Fetch company-wide pending reviews directly from Swagger endpoint (GET /company/review-tasks-pending)
+        // 2. Fetch live Client Approval summary directly from GET /approvals/summary
         try {
-          const pendingRev = await taskAdvancedService.getPendingReviewCount();
-          if (typeof pendingRev === 'number' && pendingRev >= 0) {
-            appCount = pendingRev;
+          const appSummary = await approvalService.getSummary();
+          if (appSummary && typeof appSummary === 'object') {
+            appCount = Number(appSummary.pending ?? appSummary.pendingCount ?? 0) || 0;
+            revCount = Number(
+              appSummary.changesRequested ??
+                appSummary.changesRequestedCount ??
+                appSummary.rejected ??
+                appSummary.rejectedCount ??
+                0
+            ) || 0;
+          } else {
+            const pendingRev = await taskAdvancedService.getPendingReviewCount();
+            if (typeof pendingRev === 'number' && pendingRev >= 0) {
+              appCount = pendingRev;
+            }
           }
-        } catch {}
+        } catch {
+          // Leave approval/revision counts at 0 on error rather than mixing task review counts
+        }
 
         if (isMounted) {
           const fresh = {
@@ -129,8 +159,7 @@ export function Sidebar({
             approvals: appCount,
             revisions: revCount
           };
-          cachedCounts = fresh;
-          lastCountsFetchTime = Date.now();
+          countsCacheByScope.set(scopeKey, { data: fresh, timestamp: Date.now() });
           setDynamicCounts(fresh);
         }
       } catch (err) {
@@ -138,22 +167,44 @@ export function Sidebar({
       }
     }
 
-    loadDynamicCounts();
+    loadDynamicCounts(false);
 
-    const handleEntityCreated = () => {
-      lastCountsFetchTime = 0;
-      loadDynamicCounts();
+    const handleCountsRefresh = () => {
+      countsCacheByScope.delete(scopeKey);
+      loadDynamicCounts(true);
     };
-    window.addEventListener('mm:entity-created', handleEntityCreated);
 
+    const handleLogoutReset = () => {
+      countsCacheByScope.clear();
+      if (isMounted) setDynamicCounts(EMPTY_COUNTS);
+    };
+
+    window.addEventListener('mm:entity-created', handleCountsRefresh);
+    window.addEventListener('mm:counts-updated', handleCountsRefresh);
+    window.addEventListener('auth:logout', handleLogoutReset);
     return () => {
       isMounted = false;
-      window.removeEventListener('mm:entity-created', handleEntityCreated);
+      window.removeEventListener('mm:entity-created', handleCountsRefresh);
+      window.removeEventListener('mm:counts-updated', handleCountsRefresh);
+      window.removeEventListener('auth:logout', handleLogoutReset);
     };
-  }, [user?.id, location.pathname]);
+  }, [scopeKey, location.pathname]);
 
-  // Merge navigation with default APP_NAVIGATION to guarantee sub-items and dynamic badges
-  const baseNav = (navigation && navigation.length > 0) ? navigation : APP_NAVIGATION;
+  // Merge navigation with default APP_NAVIGATION to guarantee sub-items, clean 7-item structure, and dynamic badges
+  const REMOVED_PROJECT_SIDEBAR_ROUTES = new Set([
+    ROUTES.LOGS,
+    ROUTES.STORAGE,
+    ROUTES.CHAT
+  ]);
+  const backendNav = (navigation && navigation.length > 0) ? navigation : [];
+  const baseNav = APP_NAVIGATION.map((defItem) => {
+    const matched = backendNav.find(
+      (b) => b.id === defItem.id || b.route === defItem.route || b.label === defItem.label
+    );
+    return matched
+      ? { ...matched, ...defItem, permission: matched.permission ?? defItem.permission }
+      : defItem;
+  });
   const mergedNav = baseNav.map((item) => {
     const defaultItem = APP_NAVIGATION.find(
       (d) => d.id === item.id || d.route === item.route || d.label === item.label
@@ -168,9 +219,9 @@ export function Sidebar({
             badge = dynamicCounts.userTasks > 0 ? { count: String(dynamicCounts.userTasks), variant: 'peach' } : null;
           } else if (c.id === 'nav-3-2' || c.label === 'Team - Task') {
             badge = dynamicCounts.teamTasks > 0 ? { count: String(dynamicCounts.teamTasks), variant: 'mint' } : null;
-          } else if (c.id === 'nav-4-1' || c.label === 'Approvals') {
+          } else if (c.id === 'nav-4-1' || c.label === 'Approval' || c.label === 'Approvals') {
             badge = dynamicCounts.approvals > 0 ? { count: String(dynamicCounts.approvals), variant: 'peach' } : null;
-          } else if (c.id === 'nav-4-2' || c.label === 'Revisions') {
+          } else if (c.id === 'nav-4-2' || c.label === 'Revision' || c.label === 'Revisions') {
             badge = dynamicCounts.revisions > 0 ? { count: String(dynamicCounts.revisions), variant: 'mint' } : null;
           }
           return { ...c, badge };
@@ -198,12 +249,13 @@ export function Sidebar({
   // Filter navigation items by role/permission and sort by order
   const filteredNav = mergedNav
     .filter((item) => hasPermission(item.permission))
-    .filter((item) => item.label !== 'Reports' && item.route !== ROUTES.REPORTS && item.id !== 'nav-11')
+    .filter((item) => !REMOVED_PROJECT_SIDEBAR_ROUTES.has(item.route))
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  // Separate main workflow items from bottom utilities (Settings)
-  const mainNav = filteredNav.filter((item) => !['Settings', 'Settings2'].includes(item.iconKey));
-  const bottomNav = filteredNav.filter((item) => ['Settings', 'Settings2'].includes(item.iconKey));
+  // Separate 7 core workflow items from bottom studio utilities (Team, Billing, Settings)
+  const BOTTOM_UTIL_ROUTES = new Set([ROUTES.TEAM, ROUTES.BILLING, ROUTES.SETTINGS]);
+  const mainNav = filteredNav.filter((item) => !BOTTOM_UTIL_ROUTES.has(item.route));
+  const bottomNav = filteredNav.filter((item) => BOTTOM_UTIL_ROUTES.has(item.route));
 
   // Auto-expand only the currently active section based on current route (Strict Accordion behavior)
   useEffect(() => {
@@ -226,7 +278,7 @@ export function Sidebar({
     } else {
       setOpenDropdowns({});
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, navigation?.length]);
 
   // Accordion toggle: close all other dropdowns, toggle this one
   const toggleDropdown = (itemId, isCurrentlyOpen, e) => {
@@ -320,11 +372,15 @@ export function Sidebar({
             tabIndex={0}
             aria-expanded={isOpen}
           >
-            <IconComponent size={20} strokeWidth={1.5} className="sidebar-nav-icon" />
+            <IconComponent
+              size={20}
+              strokeWidth={1.6}
+              className="sidebar-nav-icon"
+            />
             <span className="sidebar-nav-label">{item.label}</span>
 
-            {/* Badges on parent when collapsed or highlighted */}
-            {renderBadge(item.badge)}
+            {/* Show aggregate badge on parent only when submenu is collapsed */}
+            {!isOpen && renderBadge(item.badge)}
 
             <span
               className="sidebar-chevron-wrap"
@@ -333,9 +389,9 @@ export function Sidebar({
               tabIndex={0}
               aria-label={`Toggle ${item.label} submenu`}
             >
-              <ChevronDown
-                size={16}
-                strokeWidth={1.5}
+              <ChevronLeft
+                size={15}
+                strokeWidth={1.75}
                 className={`sidebar-dropdown-chevron ${isOpen ? 'chevron-rotated' : ''}`}
               />
             </span>
@@ -350,7 +406,9 @@ export function Sidebar({
                   (location.search === '' && child.route.endsWith('?view=list') && location.pathname === item.route) ||
                   (location.search === '' && child.route.endsWith('?tab=my') && location.pathname === item.route) ||
                   (location.search === '' && child.route.endsWith('?tab=all') && location.pathname === item.route) ||
-                  (location.search === '' && child.route.endsWith('?tab=pending') && location.pathname === item.route);
+                  (location.search === '' && child.route.endsWith('?tab=pending') && location.pathname === item.route) ||
+                  (location.search === '' && child.route.endsWith('?tab=task') && location.pathname === item.route) ||
+                  (location.search === '' && child.route.endsWith('?tab=partners') && location.pathname === item.route);
 
                 return (
                   <li key={child.id || child.route} className="sidebar-submenu-item">
@@ -392,7 +450,11 @@ export function Sidebar({
           }
           aria-label={item.label}
         >
-          <IconComponent size={20} strokeWidth={1.5} className="sidebar-nav-icon" />
+          <IconComponent
+            size={20}
+            strokeWidth={1.6}
+            className={`sidebar-nav-icon ${item.iconKey === 'BookOpen' ? 'is-knowledge' : ''}`}
+          />
           {expanded && <span className="sidebar-nav-label">{item.label}</span>}
           {expanded && renderBadge(item.badge)}
         </NavLink>
@@ -441,7 +503,14 @@ export function Sidebar({
         </div>
 
         {/* Dynamic Navigation Items */}
-        <nav className="sidebar-nav" aria-label="Main Navigation">
+        <nav
+          className="sidebar-nav"
+          aria-label="Main Navigation"
+          onMouseLeave={() => {
+            setHoveredTooltip(null);
+            setActiveFlyout(null);
+          }}
+        >
           <ul className="sidebar-nav-list primary-nav-list">
             {mainNav.map(renderNavItem)}
           </ul>
@@ -474,8 +543,12 @@ export function Sidebar({
       {!expanded && activeFlyout && (
         <div
           className="sidebar-rail-flyout"
-          style={{ top: `${Math.max(12, activeFlyout.top - 6)}px` }}
-          onMouseEnter={() => {}}
+          style={{
+            top: `${Math.min(
+              Math.max(12, activeFlyout.top - 6),
+              typeof window !== 'undefined' ? Math.max(12, window.innerHeight - 240) : activeFlyout.top
+            )}px`
+          }}
           onMouseLeave={handleFlyoutMouseLeave}
         >
           <div className="flyout-header">

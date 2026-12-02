@@ -195,3 +195,26 @@
   line-height: 1.6;
   margin: 0;
 }
+
+.logs-project-filter {
+  height: 36px;
+  padding: 0 32px 0 12px;
+  border-radius: 8px;
+  border: 1px solid #DFD8CE;
+  background-color: #FAF8F5;
+  color: #1E1A17;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .logs-title-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .logs-metrics-row {
+    grid-template-columns: 1fr;
+  }
+}

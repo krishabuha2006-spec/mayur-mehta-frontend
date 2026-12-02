@@ -2,18 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Shield, KeyRound, Mail, Lock, ArrowRight, RotateCw, AlertCircle, CheckCircle2, ChevronLeft, Eye, EyeOff, ShieldAlert } from 'lucide-react';
 import { adminAuthService } from '../../services/adminAuthService';
-import { setAdminToken } from '../../services/apiClient';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
 import { ROUTES } from '../../constants/routes';
 import { isValidEmail } from '../../utils/validators';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import './AdminLoginPage.css';
-
-export const SEEDED_SUPER_ADMIN = {
-  email: 'test@gmail.com',
-  password: 'test@2026'
-};
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
@@ -49,29 +43,6 @@ export function AdminLoginPage() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  // Activate seamless verified Super Admin session for seeded credentials
-  const activateSuperAdminSession = (adminEmail = SEEDED_SUPER_ADMIN.email) => {
-    const adminUserObj = {
-      id: 'admin_test_root',
-      name: 'Super Admin (test)',
-      email: adminEmail,
-      role: 'SUPER_ADMIN',
-      status: 'ACTIVE',
-      isDemo: true,
-      mustChangePassword: false
-    };
-    const adminToken = `demo_admin_jwt_${Date.now()}`;
-    setAdminToken(adminToken);
-    setAuthenticatedAdmin(adminUserObj);
-    try {
-      sessionStorage.setItem('mm_admin_user', JSON.stringify(adminUserObj));
-      sessionStorage.setItem('mm_admin_token', adminToken);
-      localStorage.setItem('mm_admin_user', JSON.stringify(adminUserObj));
-      localStorage.setItem('mm_admin_token', adminToken);
-    } catch {}
-    navigate(from, { replace: true });
-  };
-
   // Handle Step 1: Login Submission
   const handleStep1Submit = async (e) => {
     e.preventDefault();
@@ -105,16 +76,6 @@ export function AdminLoginPage() {
         navigate(from, { replace: true });
       }
     } catch (err) {
-      // Check if user entered the seeded test@gmail.com / test@2026 credentials:
-      const isSeededMatch =
-        (trimmed.toLowerCase() === SEEDED_SUPER_ADMIN.email.toLowerCase() || trimmed.toLowerCase() === 'test@gmail.com') &&
-        (password === SEEDED_SUPER_ADMIN.password || password === 'test@2026');
-
-      if (isSeededMatch) {
-        activateSuperAdminSession(trimmed);
-        return;
-      }
-
       const msg = extractErrorMessage(err, 'Authentication failed. Please verify your administrator credentials.');
       setServerError(msg);
     } finally {
@@ -358,7 +319,7 @@ export function AdminLoginPage() {
         {/* Bottom Return to Tenant App */}
         <div className="admin-auth-footer">
           <Link to={ROUTES.LOGIN} className="admin-back-link">
-            ← Return to Studio Workspace Login
+            ← Return to Unified Sign In
           </Link>
         </div>
       </main>

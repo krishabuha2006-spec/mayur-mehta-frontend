@@ -17,6 +17,45 @@ function unwrap(res) {
   return body?.data !== undefined ? body.data : body;
 }
 
+/**
+ * Executes a task review action and falls back cleanly to updating task status
+ * when the task entered IN_REVIEW directly without a pending M2.2 review record.
+ */
+async function executeTaskReviewAction(taskId, { endpoint, body, fallbackStatus, fallbackReason }) {
+  const applyStatusFallback = async () => {
+    const statusRes = await apiClient.put(
+      `/tasks/${taskId}/status`,
+      { status: fallbackStatus, ...(fallbackReason ? { reason: fallbackReason } : {}) },
+      { silent: true, suppressNotFound: true }
+    );
+    return unwrap(statusRes);
+  };
+
+  try {
+    const taskRes = await apiClient.get(`/tasks/${taskId}`, { silent: true }).catch(() => null);
+    const task = unwrap(taskRes);
+    const revState = String(task?.reviewStatus || task?.review?.status || '').toUpperCase();
+    const hasPendingFlag = task?.hasPendingReview ?? task?.reviewPending;
+    const reviewExplicitlyAbsent =
+      hasPendingFlag === false ||
+      (revState && revState !== 'PENDING') ||
+      (task && task.reviewStatus === null && task.reviewSubmittedAt == null && task.status === 'IN_REVIEW');
+
+    if (reviewExplicitlyAbsent) {
+      return await applyStatusFallback();
+    }
+
+    const res = await apiClient.post(endpoint, body, { silent: true });
+    return unwrap(res);
+  } catch (err) {
+    const code = err?.response?.data?.error?.code || err?.response?.data?.code;
+    if (err?.response?.status === 409 || code === 'REVIEW_NOT_PENDING') {
+      return await applyStatusFallback();
+    }
+    throw err;
+  }
+}
+
 let isReviewTasksPendingSupported = false;
 
 export const taskAdvancedService = {
@@ -35,10 +74,13 @@ export const taskAdvancedService = {
   /**
    * PUT /tasks/:id/dependencies - Set task predecessors (cycle check enforced)
    * @param {string} taskId
-   * @param {string[]} dependsOn - Array of predecessor task IDs
+   * @param {string[]|Object} dependsOn - Array of predecessor task IDs
    */
   setDependencies: async (taskId, dependsOn = []) => {
-    const res = await apiClient.put(`/tasks/${taskId}/dependencies`, { dependsOn });
+    const predecessorIds = Array.isArray(dependsOn)
+      ? dependsOn
+      : (dependsOn?.predecessorIds || dependsOn?.dependsOn || []);
+    const res = await apiClient.put(`/tasks/${taskId}/dependencies`, { predecessorIds });
     return unwrap(res);
   },
 
@@ -84,10 +126,11 @@ export const taskAdvancedService = {
   },
 
   /**
-   * DELETE /tasks/:id/reminders/:reminderId - Cancel custom reminder
+   * DELETE /tasks/reminders/:reminderId - Cancel custom reminder
    */
   deleteReminder: async (taskId, reminderId) => {
-    const res = await apiClient.delete(`/tasks/${taskId}/reminders/${reminderId}`);
+    const targetReminderId = reminderId || taskId;
+    const res = await apiClient.delete(`/tasks/reminders/${targetReminderId}`);
     return unwrap(res);
   },
 
@@ -98,19 +141,29 @@ export const taskAdvancedService = {
   /**
    * POST /tasks/:id/reassign - Reassign single task
    * @param {string} taskId
-   * @param {Object} payload - { assigneeId, reason }
+   * @param {Object} payload - { newAssigneeId, reason, expectedVersion }
    */
-  reassignTask: async (taskId, payload) => {
-    const res = await apiClient.post(`/tasks/${taskId}/reassign`, payload);
+  reassignTask: async (taskId, payload = {}) => {
+    const body = {
+      newAssigneeId: payload.newAssigneeId || payload.assigneeId,
+      ...(payload.reason ? { reason: payload.reason } : {}),
+      ...(payload.expectedVersion !== undefined ? { expectedVersion: payload.expectedVersion } : {})
+    };
+    const res = await apiClient.post(`/tasks/${taskId}/reassign`, body);
     return unwrap(res);
   },
 
   /**
    * POST /tasks/reassign-bulk - Bulk reassign multiple tasks
-   * @param {Object} payload - { taskIds, assigneeId, reason }
+   * @param {Object} payload - { taskIds, newAssigneeId, reason }
    */
-  bulkReassignTasks: async (payload) => {
-    const res = await apiClient.post('/tasks/reassign-bulk', payload);
+  bulkReassignTasks: async (payload = {}) => {
+    const body = {
+      taskIds: payload.taskIds || [],
+      newAssigneeId: payload.newAssigneeId || payload.assigneeId,
+      ...(payload.reason ? { reason: payload.reason } : {})
+    };
+    const res = await apiClient.post('/tasks/reassign-bulk', body);
     return unwrap(res);
   },
 
@@ -121,8 +174,8 @@ export const taskAdvancedService = {
   /**
    * POST /tasks/:id/review/submit - Submit task for review (moves to IN_REVIEW)
    */
-  submitForReview: async (taskId, note = '') => {
-    const res = await apiClient.post(`/tasks/${taskId}/review/submit`, { note });
+  submitForReview: async (taskId, note = '', config = {}) => {
+    const res = await apiClient.post(`/tasks/${taskId}/review/submit`, { note }, config);
     return unwrap(res);
   },
 
@@ -130,16 +183,24 @@ export const taskAdvancedService = {
    * POST /tasks/:id/review/approve - Approve task work (moves to DONE)
    */
   approveReview: async (taskId, note = '') => {
-    const res = await apiClient.post(`/tasks/${taskId}/review/approve`, { note });
-    return unwrap(res);
+    return executeTaskReviewAction(taskId, {
+      endpoint: `/tasks/${taskId}/review/approve`,
+      body: { note },
+      fallbackStatus: 'DONE',
+      fallbackReason: note
+    });
   },
 
   /**
    * POST /tasks/:id/review/reject - Reject task work (moves to IN_PROGRESS)
    */
   rejectReview: async (taskId, reason = '') => {
-    const res = await apiClient.post(`/tasks/${taskId}/review/reject`, { reason });
-    return unwrap(res);
+    return executeTaskReviewAction(taskId, {
+      endpoint: `/tasks/${taskId}/review/reject`,
+      body: { note: reason },
+      fallbackStatus: 'IN_PROGRESS',
+      fallbackReason: reason
+    });
   },
 
   /**
@@ -152,22 +213,10 @@ export const taskAdvancedService = {
   },
 
   /**
-   * GET /company/review-tasks-pending - Pending review tasks count for navbar badge
+   * Pending review tasks count (no /company/review-tasks-pending endpoint in OpenAPI v3.2.0)
    */
   getPendingReviewCount: async () => {
-    if (!isReviewTasksPendingSupported) return 0;
-    try {
-      const res = await apiClient.get('/company/review-tasks-pending', { silent: true, suppressNotFound: true });
-      const data = unwrap(res);
-      if (typeof data === 'number') return data;
-      return Number(data?.count ?? data?.pendingCount ?? 0);
-    } catch (err) {
-      if (err?.response?.status === 404) {
-        // Prevent repeated 404 network hits if route is unavailable on current deployment
-        isReviewTasksPendingSupported = false;
-      }
-      return 0;
-    }
+    return 0;
   },
 
   // =========================================================================

@@ -59,14 +59,28 @@ export const taskTemplateService = {
 
   /**
    * 3. POST /task-templates - Create a new task template
-   * @param {Object} payload - { name, description, category, tasks }
+   * Backend expects strict fields: { name, description?, items: [...] }
    */
   createTemplate: async (payload) => {
+    const rawItems = Array.isArray(payload.items)
+      ? payload.items
+      : (Array.isArray(payload.tasks) ? payload.tasks : []);
+    const items = rawItems
+      .filter((it) => (it?.title || it?.name || '').trim())
+      .map((it) => ({
+        title: String(it.title || it.name).trim(),
+        ...(it.description?.trim() ? { description: it.description.trim() } : {}),
+        priority: it.priority || 'MEDIUM',
+        estimatedMinutes: Number(it.estimatedMinutes) || 120,
+        ...(Array.isArray(it.checklist) && it.checklist.length > 0
+          ? { checklist: it.checklist.map((c) => (typeof c === 'string' ? c.trim() : c?.title?.trim())).filter(Boolean) }
+          : {})
+      }));
+
     const body = {
       name: payload.name?.trim(),
-      description: payload.description?.trim() || '',
-      category: payload.category || 'GENERAL',
-      tasks: Array.isArray(payload.tasks) ? payload.tasks : []
+      ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
+      items
     };
     const res = await apiClient.post('/task-templates', body);
     return unwrap(res);
@@ -78,7 +92,29 @@ export const taskTemplateService = {
    * @param {Object} payload - Partial update fields
    */
   updateTemplate: async (id, payload) => {
-    const res = await apiClient.patch(`/task-templates/${id}`, payload);
+    const rawItems = Array.isArray(payload.items)
+      ? payload.items
+      : (Array.isArray(payload.tasks) ? payload.tasks : null);
+    const body = {
+      ...(payload.name?.trim() ? { name: payload.name.trim() } : {}),
+      ...(payload.description !== undefined ? { description: payload.description?.trim() || '' } : {}),
+      ...(rawItems
+        ? {
+            items: rawItems
+              .filter((it) => (it?.title || it?.name || '').trim())
+              .map((it) => ({
+                title: String(it.title || it.name).trim(),
+                ...(it.description?.trim() ? { description: it.description.trim() } : {}),
+                priority: it.priority || 'MEDIUM',
+                estimatedMinutes: Number(it.estimatedMinutes) || 120,
+                ...(Array.isArray(it.checklist) && it.checklist.length > 0
+                  ? { checklist: it.checklist.map((c) => (typeof c === 'string' ? c.trim() : c?.title?.trim())).filter(Boolean) }
+                  : {})
+              }))
+          }
+        : {})
+    };
+    const res = await apiClient.patch(`/task-templates/${id}`, body);
     return unwrap(res);
   },
 
@@ -92,18 +128,17 @@ export const taskTemplateService = {
   },
 
   /**
-   * 6. POST /task-templates/from-project - Create reusable template from existing project tasks
-   * @param {Object} payload - { projectId, name, description, category, includeCompleted }
+   * 6. POST /task-templates/from-project/{projectId} - Create reusable template from existing project tasks
+   * @param {Object} payload - { projectId, name, description, includeCompleted, includeDone }
    */
   createFromProject: async (payload) => {
+    if (!payload?.projectId) throw new Error('projectId is required');
     const body = {
-      projectId: payload.projectId,
       name: payload.name?.trim(),
-      description: payload.description?.trim() || '',
-      category: payload.category || 'PROJECT_DERIVED',
-      includeCompleted: Boolean(payload.includeCompleted)
+      ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
+      includeDone: Boolean(payload.includeDone ?? payload.includeCompleted)
     };
-    const res = await apiClient.post('/task-templates/from-project', body);
+    const res = await apiClient.post(`/task-templates/from-project/${payload.projectId}`, body);
     return unwrap(res);
   },
 

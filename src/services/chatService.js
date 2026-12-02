@@ -156,6 +156,76 @@ export const chatService = {
     });
     const data = unwrapData(res);
     return Array.isArray(data) ? data : data?.messages || [];
+  },
+
+  // =========================================================================
+  // 9. FIRM <-> CLIENT PORTAL CHAT (6 Swagger Endpoints)
+  // =========================================================================
+
+  /** GET /client-chat/unread - Unread client chat counts across all projects */
+  getClientChatUnread: async () => {
+    try {
+      const res = await apiClient.get('/client-chat/unread', { silent: true });
+      return unwrapData(res);
+    } catch {
+      return null;
+    }
+  },
+
+  /** GET /projects/{projectId}/client-chat - Firm <-> Client chat thread metadata */
+  getProjectClientChat: async (projectId) => {
+    if (!projectId) return null;
+    try {
+      const res = await apiClient.get(`/projects/${projectId}/client-chat`, { silent: true });
+      return unwrapData(res);
+    } catch {
+      return null;
+    }
+  },
+
+  /** GET /projects/{projectId}/client-chat/messages - List client-firm messages */
+  getProjectClientMessages: async (projectId, params = {}) => {
+    if (!projectId) return [];
+    try {
+      const res = await apiClient.get(`/projects/${projectId}/client-chat/messages`, { params, silent: true });
+      const data = unwrapData(res);
+      return Array.isArray(data) ? data : (data?.messages || data?.items || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /** POST /projects/{projectId}/client-chat/messages - Send message from firm staff to client chat */
+  sendProjectClientMessage: async (projectId, messageText) => {
+    if (!projectId) return null;
+    const text = typeof messageText === 'string'
+      ? messageText.trim()
+      : (messageText?.text || messageText?.body || messageText?.content || '').trim();
+    const res = await apiClient.post(`/projects/${projectId}/client-chat/messages`, {
+      text,
+      body: text,
+      content: text,
+      message: text
+    });
+    return unwrapData(res);
+  },
+
+  /** PUT /projects/{projectId}/client-chat/read - Mark project client chat messages as read by firm staff */
+  markProjectClientChatRead: async (projectId) => {
+    if (!projectId) return null;
+    try {
+      const res = await apiClient.put(`/projects/${projectId}/client-chat/read`);
+      return unwrapData(res);
+    } catch {
+      return null;
+    }
+  },
+
+  /** DELETE /projects/{projectId}/client-chat/messages/{messageId} - Delete firm client-chat message */
+  deleteProjectClientMessage: async (projectId, messageId) => {
+    if (!projectId || !messageId) return null;
+    const res = await apiClient.delete(`/projects/${projectId}/client-chat/messages/${messageId}`);
+    return unwrapData(res);
   }
 };
 

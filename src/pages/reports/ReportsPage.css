@@ -149,3 +149,143 @@
     grid-template-columns: 1fr;
   }
 }
+
+.reports-tabs-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: #F4F0EA;
+  border: 1px solid #E5DFD5;
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.reports-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #7B6F62;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.reports-tab-btn:hover {
+  color: #1E1A17;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.reports-tab-btn.active {
+  background: #FFFFFF;
+  color: #1E1A17;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(30, 26, 23, 0.08);
+}
+
+.reports-filters-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E5DFD5;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+
+.reports-date-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #7B6F62;
+}
+
+.reports-date-input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #E5DFD5;
+  background: #FAF8F5;
+  color: #1E1A17;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.reports-table-card {
+  background: #FFFFFF;
+  border: 1px solid #E5DFD5;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.reports-table-scroll {
+  overflow-x: auto;
+}
+
+.reports-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.reports-data-table th {
+  text-align: left;
+  padding: 11px 14px;
+  background: #F6F3ED;
+  color: #5A524A;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #E5DFD5;
+  white-space: nowrap;
+}
+
+.reports-data-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #F1EDE6;
+  color: #1E1A17;
+}
+
+.reports-data-table tbody tr:hover {
+  background: #FAF8F5;
+}
+
+.reports-data-table tbody tr.is-clickable {
+  cursor: pointer;
+}
+
+.reports-sub-pill-toggle {
+  display: inline-flex;
+  background: #FAF8F5;
+  border: 1px solid #E5DFD5;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.reports-sub-pill-btn {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7B6F62;
+  cursor: pointer;
+}
+
+.reports-sub-pill-btn.active {
+  background: #7B6F62;
+  color: #FFFFFF;
+}

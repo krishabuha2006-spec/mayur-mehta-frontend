@@ -185,9 +185,6 @@ export const driveService = {
    */
   uploadFiles: async (formData, onProgress = null) => {
     const res = await apiClient.post('/drive/files', formData, {
-      headers: {
-        'Content-Type': undefined
-      },
       onUploadProgress: (progressEvent) => {
         if (onProgress && progressEvent.total) {
           const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
@@ -307,10 +304,13 @@ export const driveService = {
       const res = await apiClient.put(`/drive/files/${fileId}/client-sharing`, { sharedWithClient: !!sharedWithClient });
       const result = res?.data || res;
       return result?.data || result;
-    } catch {
-      const res = await apiClient.patch(`/drive/files/${fileId}`, { sharedWithClient: !!sharedWithClient });
-      const result = res?.data || res;
-      return result?.data || result;
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const res = await apiClient.patch(`/drive/files/${fileId}`, { sharedWithClient: !!sharedWithClient });
+        const result = res?.data || res;
+        return result?.data || result;
+      }
+      throw err;
     }
   },
 
@@ -322,10 +322,13 @@ export const driveService = {
       const res = await apiClient.put(`/drive/folders/${folderId}/client-sharing`, { sharedWithClient: !!sharedWithClient });
       const result = res?.data || res;
       return result?.data || result;
-    } catch {
-      const res = await apiClient.patch(`/drive/folders/${folderId}`, { sharedWithClient: !!sharedWithClient });
-      const result = res?.data || res;
-      return result?.data || result;
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const res = await apiClient.patch(`/drive/folders/${folderId}`, { sharedWithClient: !!sharedWithClient });
+        const result = res?.data || res;
+        return result?.data || result;
+      }
+      throw err;
     }
   },
 

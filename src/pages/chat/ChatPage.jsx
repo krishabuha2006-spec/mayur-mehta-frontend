@@ -89,10 +89,11 @@ export function ChatPage() {
   // 1. Fetch live channels: Merges threads from /chat/threads with available projects and tasks from database
   const loadAllChannels = useCallback(async (preferredTarget = null) => {
     try {
-      const [threadsRes, projsRes, tasksRes] = await Promise.allSettled([
+      const [threadsRes, projsRes, tasksRes, clientUnreadRes] = await Promise.allSettled([
         chatService.getThreads({ limit: 50 }),
         projectService.getProjects({ limit: 50 }),
-        taskService.getTasks({ limit: 50 })
+        taskService.getTasks({ limit: 50 }),
+        chatService.getClientChatUnread()
       ]);
 
       const backendThreads = threadsRes.status === 'fulfilled'
@@ -106,6 +107,26 @@ export function ChatPage() {
       const rawTasks = tasksRes.status === 'fulfilled'
         ? (Array.isArray(tasksRes.value?.data) ? tasksRes.value.data : (Array.isArray(tasksRes.value) ? tasksRes.value : []))
         : [];
+
+      const clientUnreadMap = new Map();
+      const rawUnread = clientUnreadRes.status === 'fulfilled' ? clientUnreadRes.value : null;
+      if (rawUnread && !Array.isArray(rawUnread) && typeof rawUnread === 'object') {
+        const mapObj = rawUnread.byProject || rawUnread.counts || null;
+        if (mapObj && typeof mapObj === 'object' && !Array.isArray(mapObj)) {
+          Object.entries(mapObj).forEach(([pid, cnt]) => {
+            clientUnreadMap.set(String(pid), Number(cnt || 0));
+          });
+        }
+      }
+      const unreadList = Array.isArray(rawUnread)
+        ? rawUnread
+        : (rawUnread?.projects || rawUnread?.threads || rawUnread?.items || []);
+      if (Array.isArray(unreadList)) {
+        unreadList.forEach((u) => {
+          const pid = String(u.projectId?._id || u.projectId || u._id || u.id || '');
+          if (pid) clientUnreadMap.set(pid, Number(u.unreadCount ?? u.unread ?? u.count ?? 0));
+        });
+      }
 
       setProjectsList(rawProjects);
       setTasksList(rawTasks);
@@ -157,6 +178,21 @@ export function ChatPage() {
           const existing = channelsMap.get(key);
           if (p.name && !existing.title) existing.title = p.name;
           if (p.code && !existing.code) existing.code = p.code;
+        }
+
+        // Also register Firm <-> Client Portal channel for each project
+        const cKey = `client_${pId}`;
+        if (!channelsMap.has(cKey)) {
+          channelsMap.set(cKey, {
+            scopeType: 'client',
+            scopeId: pId,
+            title: `${p.name || p.title || 'Project'} — Client Portal`,
+            code: p.code,
+            snippet: p.client?.name ? `Client: ${p.client.name}` : 'External Client ↔ Firm thread',
+            time: p.updatedAt || p.createdAt,
+            unreadCount: clientUnreadMap.get(String(pId)) || 0,
+            isMuted: false
+          });
         }
       });
 
@@ -219,6 +255,33 @@ export function ChatPage() {
     if (!thread?.scopeType || !thread?.scopeId) return;
     setMessagesLoading(true);
     try {
+      if (thread.scopeType === 'client') {
+        const [meta, msgs] = await Promise.all([
+          chatService.getProjectClientChat(thread.scopeId),
+          chatService.getProjectClientMessages(thread.scopeId, { limit: 50 })
+        ]);
+        const msgList = Array.isArray(msgs) ? msgs : [];
+        msgList.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+        setMessages(msgList);
+        chatService.markProjectClientChatRead(thread.scopeId).catch(() => {});
+        setChannels((prev) =>
+          prev.map((c) => {
+            if (c.scopeType !== 'client' || String(c.scopeId) !== String(thread.scopeId)) return c;
+            const lastMsg = msgList[msgList.length - 1];
+            const dynamicSnippet =
+              lastMsg?.text || lastMsg?.body || lastMsg?.content ||
+              (meta?.clientName ? `Client: ${meta.clientName}` : c.snippet);
+            return {
+              ...c,
+              unreadCount: 0,
+              snippet: dynamicSnippet,
+              ...(meta?.lastMessageAt ? { time: meta.lastMessageAt } : {})
+            };
+          })
+        );
+        return;
+      }
+
       const res = await chatService.getMessages(thread.scopeType, thread.scopeId, { limit: 50 });
       const msgList = Array.isArray(res) ? res : res?.messages || res?.items || [];
       msgList.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
@@ -249,12 +312,26 @@ export function ChatPage() {
     return () => clearTimeout(t);
   }, [messages.length, activeThread]);
 
-  // 3. Periodic Background Sync (GET /chat/{scopeType}/{scopeId}/sync)
+  // 3. Periodic Background Sync (Internal Sync / Client Chat Polling)
   useEffect(() => {
     if (!activeThread?.scopeType || !activeThread?.scopeId) return;
 
     const interval = setInterval(async () => {
       try {
+        if (activeThread.scopeType === 'client') {
+          const res = await chatService.getProjectClientMessages(activeThread.scopeId, { limit: 50 });
+          const msgList = Array.isArray(res) ? res : res?.messages || res?.items || [];
+          msgList.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((m) => String(m._id || m.id)));
+            const toAdd = msgList.filter((m) => !existingIds.has(String(m._id || m.id)));
+            if (toAdd.length === 0) return prev;
+            chatService.markProjectClientChatRead(activeThread.scopeId).catch(() => {});
+            return [...prev, ...toAdd];
+          });
+          return;
+        }
+
         const currentMsgs = messagesRef.current;
         if (currentMsgs.length === 0) return;
         const lastMsg = currentMsgs[currentMsgs.length - 1];
@@ -292,10 +369,12 @@ export function ChatPage() {
     const clientMessageId = `cmsg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
     try {
-      const sent = await chatService.sendMessage(activeThread.scopeType, activeThread.scopeId, {
-        body: text,
-        clientMessageId
-      });
+      const sent = activeThread.scopeType === 'client'
+        ? await chatService.sendProjectClientMessage(activeThread.scopeId, text)
+        : await chatService.sendMessage(activeThread.scopeType, activeThread.scopeId, {
+            body: text,
+            clientMessageId
+          });
 
       const serverMsg = sent?.message || sent?.data || sent;
       const createdMsg = (serverMsg && (serverMsg._id || serverMsg.id)) ? serverMsg : {
@@ -357,7 +436,11 @@ export function ChatPage() {
     if (!confirmed) return;
 
     try {
-      await chatService.deleteMessage(msgId);
+      if (activeThread?.scopeType === 'client') {
+        await chatService.deleteProjectClientMessage(activeThread.scopeId, msgId);
+      } else {
+        await chatService.deleteMessage(msgId);
+      }
       setMessages((prev) => prev.filter((m) => (m._id || m.id) !== msgId));
       showToast('Message deleted from database', 'info');
     } catch (err) {
@@ -426,7 +509,8 @@ export function ChatPage() {
     const matchesFilter =
       filterType === 'ALL' ||
       (filterType === 'PROJECT' && c.scopeType === 'project') ||
-      (filterType === 'TASK' && c.scopeType === 'task');
+      (filterType === 'TASK' && c.scopeType === 'task') ||
+      (filterType === 'CLIENT' && c.scopeType === 'client');
 
     const matchesSearch =
       !searchQuery.trim() ||
@@ -506,6 +590,13 @@ export function ChatPage() {
             onClick={() => setFilterType('TASK')}
           >
             Tasks
+          </button>
+          <button
+            type="button"
+            className={`filter-pill ${filterType === 'CLIENT' ? 'active' : ''}`}
+            onClick={() => setFilterType('CLIENT')}
+          >
+            Client Chat
           </button>
         </div>
 
@@ -598,25 +689,25 @@ export function ChatPage() {
                 <div>
                   <div className="chat-header-title-flex">
                     <h3 className="chat-active-title">
-                      {activeThread.title || (activeThread.scopeType === 'project' ? 'Project Discussion' : 'Task Discussion')}
+                      {activeThread.title || (activeThread.scopeType === 'client' ? 'Client Portal Chat' : activeThread.scopeType === 'project' ? 'Project Discussion' : 'Task Discussion')}
                     </h3>
-                    <Badge variant={activeThread.scopeType === 'project' ? 'primary' : 'warning'}>
-                      {activeThread.scopeType === 'project' ? 'Project Channel' : 'Task Thread'}
+                    <Badge variant={activeThread.scopeType === 'client' ? 'success' : activeThread.scopeType === 'project' ? 'primary' : 'warning'}>
+                      {activeThread.scopeType === 'client' ? 'Client Portal' : activeThread.scopeType === 'project' ? 'Project Channel' : 'Task Thread'}
                     </Badge>
                   </div>
                   <span className="chat-header-meta">
-                    Connected live to MongoDB • {activeThread.scopeType === 'project' ? 'Project Scope' : 'Task Scope'}
+                    Connected live to MongoDB • {activeThread.scopeType === 'client' ? 'External Client Thread' : activeThread.scopeType === 'project' ? 'Project Scope' : 'Task Scope'}
                   </span>
                 </div>
               </div>
 
               <div className="chat-header-actions">
-                {activeThread.scopeType === 'project' ? (
+                {activeThread.scopeType === 'project' || activeThread.scopeType === 'client' ? (
                   <Button
                     variant="secondary"
                     size="sm"
                     icon={ArrowUpRight}
-                    onClick={() => navigate(`/projects?view=list&projectId=${activeThread.scopeId}`)}
+                    onClick={() => navigate(`/projects/${activeThread.scopeId}?tab=chat`)}
                   >
                     View Project
                   </Button>
@@ -631,14 +722,16 @@ export function ChatPage() {
                   </Button>
                 )}
 
-                <button
-                  type="button"
-                  className={`chat-header-icon-btn ${activeThread.isMuted ? 'muted' : ''}`}
-                  onClick={handleToggleMute}
-                  title={activeThread.isMuted ? 'Unmute Notifications' : 'Mute Notifications'}
-                >
-                  {activeThread.isMuted ? <BellOff size={16} /> : <Bell size={16} />}
-                </button>
+                {activeThread.scopeType !== 'client' && (
+                  <button
+                    type="button"
+                    className={`chat-header-icon-btn ${activeThread.isMuted ? 'muted' : ''}`}
+                    onClick={handleToggleMute}
+                    title={activeThread.isMuted ? 'Unmute Notifications' : 'Mute Notifications'}
+                  >
+                    {activeThread.isMuted ? <BellOff size={16} /> : <Bell size={16} />}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -672,7 +765,7 @@ export function ChatPage() {
                   const isMe = (m.senderId && (m.senderId === user?.id || m.senderId === user?._id)) || m.isMe;
                   const senderName = isMe ? 'You' : m.senderName || m.user?.name || m.author?.name || 'Studio Member';
                   const initials = senderName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
-                  const bodyText = m.body || m.content || '';
+                  const bodyText = m.body || m.content || m.text || m.message || '';
 
                   return (
                     <div key={m._id || m.id || idx} className={`chat-message-row ${isMe ? 'mine' : 'theirs'}`}>

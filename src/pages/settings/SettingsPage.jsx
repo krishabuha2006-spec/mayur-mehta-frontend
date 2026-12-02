@@ -14,6 +14,14 @@ import { teamService } from '../../services/teamService';
 import { notificationService } from '../../services/notificationService';
 import { projectService } from '../../services/projectService';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import {
+  extractPhoneDigits10,
+  sanitizePhoneInput,
+  formatPhoneE164India,
+  validatePhone,
+  validateGSTIN,
+  validatePincode
+} from '../../utils/validators';
 import { useConfirm } from '../../context/ConfirmationContext';
 import {
   Building2,
@@ -38,7 +46,8 @@ import {
   UserCheck,
   Bell,
   VolumeX,
-  Mail
+  Mail,
+  Search
 } from 'lucide-react';
 import './SettingsPage.css';
 
@@ -63,6 +72,7 @@ export function SettingsPage() {
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [profileErrors, setProfileErrors] = useState({});
   const [profileForm, setProfileForm] = useState({
     legalName: '',
     phone: '',
@@ -124,7 +134,7 @@ export function SettingsPage() {
         setSupportAccessEnabled(!!data.supportAccessEnabled);
         setProfileForm({
           legalName: data.legalName || '',
-          phone: data.phone || '',
+          phone: extractPhoneDigits10(data.phone || ''),
           gstNumber: data.gstNumber || '',
           timezone: data.timezone || 'Asia/Kolkata',
           address: {
@@ -136,6 +146,7 @@ export function SettingsPage() {
             country: data.address?.country || 'India'
           }
         });
+        setProfileErrors({});
       }
     } catch (err) {
       console.warn('Company profile fetch notice:', err.message);
@@ -147,37 +158,30 @@ export function SettingsPage() {
   const handleSaveProfile = async (e) => {
     if (e) e.preventDefault();
 
-    if (profileForm.phone?.trim()) {
-      const cleanPhone = profileForm.phone.trim().replace(/\D/g, '');
-      if (cleanPhone.length !== 10) {
-        showNotice('Primary studio phone must be exactly 10 digits.', 'error');
-        return;
-      }
-    }
+    const errs = {};
+    const phoneErr = validatePhone(profileForm.phone, { label: 'Primary studio phone' });
+    if (phoneErr) errs.phone = phoneErr;
 
-    if (profileForm.address?.pincode?.trim()) {
-      const cleanPin = profileForm.address.pincode.trim().replace(/\D/g, '');
-      if (cleanPin.length !== 6) {
-        showNotice('Pincode must be exactly 6 digits.', 'error');
-        return;
-      }
-    }
+    const pinErr = validatePincode(profileForm.address?.pincode);
+    if (pinErr) errs.pincode = pinErr;
 
-    if (profileForm.gstNumber?.trim()) {
-      const cleanGst = profileForm.gstNumber.trim().toUpperCase();
-      if (cleanGst.length !== 15) {
-        showNotice('GSTIN must be a 15-character alphanumeric identification number.', 'error');
-        return;
-      }
+    const gstErr = validateGSTIN(profileForm.gstNumber);
+    if (gstErr) errs.gstNumber = gstErr;
+
+    if (Object.keys(errs).length > 0) {
+      setProfileErrors(errs);
+      showNotice(Object.values(errs)[0], 'error');
+      return;
     }
+    setProfileErrors({});
 
     setProfileSaving(true);
     try {
-      const cleanPhone = profileForm.phone?.trim() ? profileForm.phone.trim().replace(/\D/g, '') : '';
+      const formattedPhone = formatPhoneE164India(profileForm.phone);
       const payload = {
         ...profileForm,
         legalName: profileForm.legalName?.trim() || undefined,
-        phone: cleanPhone ? (cleanPhone.length === 10 ? `+91${cleanPhone}` : cleanPhone) : undefined,
+        phone: formattedPhone,
         gstNumber: profileForm.gstNumber?.trim() ? profileForm.gstNumber.trim().toUpperCase() : undefined,
         address: {
           ...profileForm.address,
@@ -324,17 +328,30 @@ export function SettingsPage() {
   const [selectedType, setSelectedType] = useState(null);
   const [masterItems, setMasterItems] = useState([]);
   const [masterLoading, setMasterLoading] = useState(false);
+  const [masterSearch, setMasterSearch] = useState('');
+  const [masterStatusFilter, setMasterStatusFilter] = useState('all');
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [itemForm, setItemForm] = useState({ name: '', code: '', color: '#7B6F62' });
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
   const [itemSaving, setItemSaving] = useState(false);
+
+  const getMasterItemId = (item) => item?.id || item?._id;
+
+  const suggestMasterCode = (label) => {
+    const words = String(label || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return '';
+    if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+    return words.map((w) => w[0]).join('').slice(0, 4).toUpperCase();
+  };
 
   const fetchMasterTypes = async () => {
     try {
       const types = await masterService.getMasterTypes();
-      setMasterTypes(types || []);
-      if (types?.length > 0 && !selectedType) {
-        setSelectedType(types[0]);
+      const list = Array.isArray(types) ? types : [];
+      setMasterTypes(list);
+      if (list.length > 0) {
+        setSelectedType((prev) => list.find((t) => t.key === prev?.key) || list[0]);
       }
     } catch (err) {
       console.warn('Master types fetch notice:', err.message);
@@ -345,10 +362,11 @@ export function SettingsPage() {
     if (!typeKey) return;
     setMasterLoading(true);
     try {
-      const items = await masterService.getItemsByType(typeKey);
-      setMasterItems(items || []);
+      const items = await masterService.getItemsByType(typeKey, { includeInactive: true });
+      setMasterItems(Array.isArray(items) ? items : []);
     } catch (err) {
       console.warn('Master items fetch notice:', err.message);
+      setMasterItems([]);
     } finally {
       setMasterLoading(false);
     }
@@ -356,12 +374,14 @@ export function SettingsPage() {
 
   const handleOpenCreateItem = () => {
     setEditingItem(null);
+    setCodeManuallyEdited(false);
     setItemForm({ name: '', code: '', color: '#7B6F62' });
     setItemModalOpen(true);
   };
 
   const handleOpenEditItem = (item) => {
     setEditingItem(item);
+    setCodeManuallyEdited(true);
     setItemForm({
       name: item.name || '',
       code: item.code || '',
@@ -378,16 +398,16 @@ export function SettingsPage() {
     }
     setItemSaving(true);
     try {
-      if (editingItem) {
-        await masterService.updateItem(selectedType.key, editingItem.id, itemForm);
-        showNotice(`Updated "${itemForm.name}" successfully.`);
+      const editId = getMasterItemId(editingItem);
+      if (editingItem && editId) {
+        await masterService.updateItem(selectedType.key, editId, itemForm);
+        showNotice(`Updated "${itemForm.name.trim()}" successfully.`);
       } else {
         await masterService.createItem(selectedType.key, itemForm);
-        showNotice(`Created "${itemForm.name}" successfully.`);
+        showNotice(`Created "${itemForm.name.trim()}" successfully.`);
       }
       setItemModalOpen(false);
-      fetchMasterItems(selectedType.key);
-      fetchMasterTypes();
+      await Promise.all([fetchMasterItems(selectedType.key), fetchMasterTypes()]);
     } catch (err) {
       showNotice(extractErrorMessage(err, 'Failed to save item'), 'error');
     } finally {
@@ -396,6 +416,8 @@ export function SettingsPage() {
   };
 
   const handleDeleteItem = async (item) => {
+    const itemId = getMasterItemId(item);
+    if (!itemId) return;
     const ok = await confirm({
       title: 'Delete Item?',
       message: `Are you sure you want to delete "${item.name}"?`,
@@ -406,26 +428,26 @@ export function SettingsPage() {
     if (!ok) return;
 
     try {
-      await masterService.deleteItem(selectedType.key, item.id);
+      await masterService.deleteItem(selectedType.key, itemId);
       showNotice(`Deleted "${item.name}".`);
-      fetchMasterItems(selectedType.key);
-      fetchMasterTypes();
+      await Promise.all([fetchMasterItems(selectedType.key), fetchMasterTypes()]);
     } catch (err) {
       showNotice(extractErrorMessage(err, 'Failed to delete item'), 'error');
     }
   };
 
   const handleToggleActiveItem = async (item) => {
+    const itemId = getMasterItemId(item);
+    if (!itemId) return;
     try {
       if (item.isActive) {
-        await masterService.deactivateItem(selectedType.key, item.id);
+        await masterService.deactivateItem(selectedType.key, itemId);
         showNotice(`Deactivated "${item.name}".`);
       } else {
-        await masterService.activateItem(selectedType.key, item.id);
+        await masterService.activateItem(selectedType.key, itemId);
         showNotice(`Activated "${item.name}".`);
       }
-      fetchMasterItems(selectedType.key);
-      fetchMasterTypes();
+      await Promise.all([fetchMasterItems(selectedType.key), fetchMasterTypes()]);
     } catch (err) {
       showNotice(extractErrorMessage(err, 'Failed to update item status'), 'error');
     }
@@ -444,8 +466,7 @@ export function SettingsPage() {
     try {
       await masterService.restoreDefaults(selectedType.key);
       showNotice(`Default items restored for ${selectedType.label}.`);
-      fetchMasterItems(selectedType.key);
-      fetchMasterTypes();
+      await Promise.all([fetchMasterItems(selectedType.key), fetchMasterTypes()]);
     } catch (err) {
       showNotice(extractErrorMessage(err, 'Failed to restore default items'), 'error');
     }
@@ -461,7 +482,7 @@ export function SettingsPage() {
     setMasterItems(newItems);
 
     try {
-      const orderedIds = newItems.map((item) => item.id);
+      const orderedIds = newItems.map((item) => getMasterItemId(item)).filter(Boolean);
       await masterService.reorderItems(selectedType.key, orderedIds);
       showNotice('Order updated.');
     } catch (err) {
@@ -680,10 +701,12 @@ export function SettingsPage() {
   }, [activeTab]);
 
   useEffect(() => {
-    if (selectedType) {
+    if (selectedType?.key) {
+      setMasterSearch('');
+      setMasterStatusFilter('all');
       fetchMasterItems(selectedType.key);
     }
-  }, [selectedType]);
+  }, [selectedType?.key]);
 
   useEffect(() => {
     const uid = selectedUser?.id || selectedUser?._id;
@@ -881,7 +904,7 @@ export function SettingsPage() {
             <div className="settings-divider" />
 
             {/* Profile Form */}
-            <form onSubmit={handleSaveProfile} className="studio-profile-form">
+            <form onSubmit={handleSaveProfile} noValidate className="studio-profile-form">
               <div className="settings-section-title">Studio Credentials & Tax Details</div>
               
               <div className="settings-form-grid">
@@ -912,7 +935,7 @@ export function SettingsPage() {
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
-                    className="settings-input"
+                    className={`settings-input ${profileErrors.phone ? 'has-error' : ''}`}
                     placeholder="Enter 10-digit phone number"
                     value={profileForm.phone}
                     onKeyDown={(e) => {
@@ -920,8 +943,12 @@ export function SettingsPage() {
                       if (allowed.includes(e.key) || e.ctrlKey || e.metaKey) return;
                       if (!/^\d$/.test(e.key)) e.preventDefault();
                     }}
-                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                    onChange={(e) => {
+                      setProfileForm({ ...profileForm, phone: sanitizePhoneInput(e.target.value, 10) });
+                      if (profileErrors.phone) setProfileErrors((prev) => ({ ...prev, phone: '' }));
+                    }}
                   />
+                  {profileErrors.phone && <span className="settings-field-error">{profileErrors.phone}</span>}
                 </div>
 
                 <div className="settings-form-group">
@@ -929,11 +956,15 @@ export function SettingsPage() {
                   <input
                     type="text"
                     maxLength={15}
-                    className="settings-input"
+                    className={`settings-input ${profileErrors.gstNumber ? 'has-error' : ''}`}
                     placeholder="24AAAAA0000A1Z5"
                     value={profileForm.gstNumber}
-                    onChange={(e) => setProfileForm({ ...profileForm, gstNumber: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 15) })}
+                    onChange={(e) => {
+                      setProfileForm({ ...profileForm, gstNumber: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 15) });
+                      if (profileErrors.gstNumber) setProfileErrors((prev) => ({ ...prev, gstNumber: '' }));
+                    }}
                   />
+                  {profileErrors.gstNumber && <span className="settings-field-error">{profileErrors.gstNumber}</span>}
                 </div>
 
                 <div className="settings-form-group">
@@ -1009,7 +1040,7 @@ export function SettingsPage() {
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    className="settings-input"
+                    className={`settings-input ${profileErrors.pincode ? 'has-error' : ''}`}
                     placeholder="Enter 6-digit pincode"
                     value={profileForm.address.pincode}
                     onKeyDown={(e) => {
@@ -1017,11 +1048,15 @@ export function SettingsPage() {
                       if (allowed.includes(e.key) || e.ctrlKey || e.metaKey) return;
                       if (!/^\d$/.test(e.key)) e.preventDefault();
                     }}
-                    onChange={(e) => setProfileForm({
-                      ...profileForm,
-                      address: { ...profileForm.address, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }
-                    })}
+                    onChange={(e) => {
+                      setProfileForm({
+                        ...profileForm,
+                        address: { ...profileForm.address, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }
+                      });
+                      if (profileErrors.pincode) setProfileErrors((prev) => ({ ...prev, pincode: '' }));
+                    }}
                   />
+                  {profileErrors.pincode && <span className="settings-field-error">{profileErrors.pincode}</span>}
                 </div>
 
                 <div className="settings-form-group">
@@ -1220,150 +1255,214 @@ export function SettingsPage() {
 
             {/* Main Items Listing */}
             <div className="settings-card flex-1">
-              {selectedType ? (
-                <>
-                  <div className="settings-card-header">
-                    <div>
-                      <h3 className="settings-card-title">
-                        <Layers size={18} color="var(--color-primary)" />
-                        {selectedType.label}
-                      </h3>
-                      <p className="settings-card-desc">
-                        Manage available project options and tags.
-                      </p>
+              {selectedType ? (() => {
+                const mq = masterSearch.trim().toLowerCase();
+                const isFiltered = Boolean(mq || masterStatusFilter !== 'all');
+                const activeCount = masterItems.filter((i) => i.isActive).length;
+                const inactiveCount = masterItems.length - activeCount;
+                const visibleMasterItems = masterItems.filter((item) => {
+                  const matchesText =
+                    !mq ||
+                    String(item.name || '').toLowerCase().includes(mq) ||
+                    String(item.code || '').toLowerCase().includes(mq);
+                  if (!matchesText) return false;
+                  if (masterStatusFilter === 'active') return Boolean(item.isActive);
+                  if (masterStatusFilter === 'inactive') return !item.isActive;
+                  return true;
+                });
+
+                return (
+                  <>
+                    <div className="settings-card-header">
+                      <div>
+                        <h3 className="settings-card-title">
+                          <Layers size={18} color="var(--color-primary)" />
+                          {selectedType.label}
+                          <span className="master-summary-pill">
+                            {activeCount} Active{inactiveCount > 0 ? ` • ${inactiveCount} Inactive` : ''}
+                          </span>
+                        </h3>
+                        <p className="settings-card-desc">
+                          Configure live {selectedType.label?.toLowerCase()} options synced across projects and directory.
+                        </p>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleRestoreDefaults}
+                          title="Restore system default entries"
+                        >
+                          <RotateCcw size={14} />
+                          Restore Defaults
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={handleOpenCreateItem}
+                        >
+                          <Plus size={14} />
+                          Add Item
+                        </Button>
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleRestoreDefaults}
-                        title="Restore system default entries"
-                      >
-                        <RotateCcw size={14} />
-                        Restore Defaults
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={handleOpenCreateItem}
-                      >
-                        <Plus size={14} />
-                        Add Item
-                      </Button>
-                    </div>
-                  </div>
+                    {masterItems.length > 0 && (
+                      <div className="master-filter-toolbar">
+                        <div className="master-search-box">
+                          <Search size={14} color="#7B6F62" />
+                          <input
+                            type="text"
+                            placeholder={`Search ${selectedType.label}...`}
+                            value={masterSearch}
+                            onChange={(e) => setMasterSearch(e.target.value)}
+                            className="master-search-input"
+                          />
+                        </div>
 
-                  {masterLoading ? (
-                    <div className="settings-loading-state">
-                      <RefreshCw size={22} className="spin" />
-                      <span>Loading items...</span>
-                    </div>
-                  ) : masterItems.length === 0 ? (
-                    <div className="settings-empty-state">
-                      <p>No items found for this category.</p>
-                      <Button variant="outline" size="sm" onClick={handleRestoreDefaults} style={{ marginTop: '8px' }}>
-                        Load Defaults
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="settings-table-wrapper">
-                      <table className="settings-table">
-                        <thead>
-                          <tr>
-                            <th style={{ width: '40px' }}>Color</th>
-                            {selectedType.allowCode && <th style={{ width: '90px' }}>Code</th>}
-                            <th>Item Name</th>
-                            <th style={{ width: '80px' }}>Origin</th>
-                            <th style={{ width: '85px' }}>Status</th>
-                            <th style={{ width: '120px', textAlign: 'right' }}>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {masterItems.map((item, index) => (
-                            <tr key={item.id}>
-                              <td>
-                                {selectedType.allowColor ? (
-                                  <span
-                                    className="master-color-dot"
-                                    style={{ backgroundColor: item.color || '#7B6F62' }}
-                                  />
-                                ) : (
-                                  <span style={{ color: 'var(--color-text-muted)' }}>—</span>
-                                )}
-                              </td>
-                              {selectedType.allowCode && (
-                                <td>
-                                  <span className="master-code-tag">
-                                    {item.code || '—'}
-                                  </span>
-                                </td>
-                              )}
-                              <td>
-                                <span className="master-item-name">{item.name}</span>
-                              </td>
-                              <td>
-                                {item.isDefault ? (
-                                  <span className="badge-system">System</span>
-                                ) : (
-                                  <span className="badge-custom">Custom</span>
-                                )}
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleActiveItem(item)}
-                                  className={`btn-status-pill ${item.isActive ? 'active' : 'inactive'}`}
-                                >
-                                  {item.isActive ? 'Active' : 'Inactive'}
-                                </button>
-                              </td>
-                              <td style={{ textAlign: 'right' }}>
-                                <div className="master-item-actions">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReorderItem(index, 'up')}
-                                    disabled={index === 0}
-                                    title="Move Up"
-                                    className="btn-icon-action"
-                                  >
-                                    <ChevronUp size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReorderItem(index, 'down')}
-                                    disabled={index === masterItems.length - 1}
-                                    title="Move Down"
-                                    className="btn-icon-action"
-                                  >
-                                    <ChevronDown size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEditItem(item)}
-                                    title="Edit item"
-                                    className="btn-icon-action"
-                                  >
-                                    <Edit2 size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteItem(item)}
-                                    title="Delete item"
-                                    className="btn-icon-action btn-danger"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
+                        <div className="master-status-segmented">
+                          {[
+                            { id: 'all', label: `All (${masterItems.length})` },
+                            { id: 'active', label: `Active (${activeCount})` },
+                            { id: 'inactive', label: `Inactive (${inactiveCount})` }
+                          ].map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              className={`master-seg-btn ${masterStatusFilter === st.id ? 'is-active' : ''}`}
+                              onClick={() => setMasterStatusFilter(st.id)}
+                            >
+                              {st.label}
+                            </button>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </>
-              ) : (
+                        </div>
+                      </div>
+                    )}
+
+                    {masterLoading ? (
+                      <div className="settings-loading-state">
+                        <RefreshCw size={22} className="spin" />
+                        <span>Loading items...</span>
+                      </div>
+                    ) : visibleMasterItems.length === 0 ? (
+                      <div className="settings-empty-state">
+                        <p>
+                          {masterItems.length === 0
+                            ? 'No items found for this category.'
+                            : 'No items match your current search or status filter.'}
+                        </p>
+                        {masterItems.length === 0 && (
+                          <Button variant="outline" size="sm" onClick={handleRestoreDefaults} style={{ marginTop: '8px' }}>
+                            Load Defaults
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="settings-table-wrapper">
+                        <table className="settings-table">
+                          <thead>
+                            <tr>
+                              <th style={{ width: '48px' }}>#</th>
+                              {selectedType.allowColor && <th style={{ width: '56px' }}>Color</th>}
+                              {selectedType.allowCode && <th style={{ width: '96px' }}>Code</th>}
+                              <th>Item Name</th>
+                              <th style={{ width: '90px' }}>Origin</th>
+                              <th style={{ width: '95px' }}>Status</th>
+                              <th style={{ width: '132px', textAlign: 'right' }}>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleMasterItems.map((item, index) => {
+                              const itemId = getMasterItemId(item);
+                              return (
+                                <tr key={itemId || index} className={!item.isActive ? 'master-row-inactive' : ''}>
+                                  <td style={{ color: '#9A8F83', fontSize: '12px', fontWeight: 600 }}>
+                                    {index + 1}
+                                  </td>
+                                  {selectedType.allowColor && (
+                                    <td>
+                                      <span
+                                        className="master-color-dot"
+                                        style={{ backgroundColor: item.color || '#7B6F62' }}
+                                      />
+                                    </td>
+                                  )}
+                                  {selectedType.allowCode && (
+                                    <td>
+                                      <span className="master-code-tag">
+                                        {item.code || '—'}
+                                      </span>
+                                    </td>
+                                  )}
+                                  <td>
+                                    <span className="master-item-name">{item.name}</span>
+                                  </td>
+                                  <td>
+                                    {item.isDefault ? (
+                                      <span className="badge-system">System</span>
+                                    ) : (
+                                      <span className="badge-custom">Custom</span>
+                                    )}
+                                  </td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleActiveItem(item)}
+                                      className={`btn-status-pill ${item.isActive ? 'active' : 'inactive'}`}
+                                      title={item.isActive ? 'Click to deactivate' : 'Click to activate'}
+                                    >
+                                      {item.isActive ? 'Active' : 'Inactive'}
+                                    </button>
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <div className="master-item-actions">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleReorderItem(index, 'up')}
+                                        disabled={isFiltered || index === 0}
+                                        title={isFiltered ? 'Clear search/filter to reorder' : 'Move Up'}
+                                        className="btn-icon-action"
+                                      >
+                                        <ChevronUp size={14} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleReorderItem(index, 'down')}
+                                        disabled={isFiltered || index === visibleMasterItems.length - 1}
+                                        title={isFiltered ? 'Clear search/filter to reorder' : 'Move Down'}
+                                        className="btn-icon-action"
+                                      >
+                                        <ChevronDown size={14} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenEditItem(item)}
+                                        title="Edit item"
+                                        className="btn-icon-action"
+                                      >
+                                        <Edit2 size={14} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteItem(item)}
+                                        title="Delete item"
+                                        className="btn-icon-action btn-danger"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                );
+              })() : (
                 <div className="settings-empty-state">
                   Select a category from the left sidebar.
                 </div>
@@ -1379,6 +1478,7 @@ export function SettingsPage() {
           isOpen={itemModalOpen}
           onClose={() => setItemModalOpen(false)}
           title={editingItem ? `Edit ${selectedType?.label}` : `Add to ${selectedType?.label}`}
+          size="sm"
         >
           <form onSubmit={handleSaveItem} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <Input
@@ -1387,7 +1487,14 @@ export function SettingsPage() {
               placeholder="e.g. Commercial Studio"
               value={itemForm.name}
               required
-              onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setItemForm((prev) => ({
+                  ...prev,
+                  name: nextName,
+                  ...(selectedType?.allowCode && !codeManuallyEdited ? { code: suggestMasterCode(nextName) } : {})
+                }));
+              }}
             />
 
             {selectedType?.allowCode && (
@@ -1396,7 +1503,10 @@ export function SettingsPage() {
                 id="master-item-code"
                 placeholder="e.g. COMM"
                 value={itemForm.code}
-                onChange={(e) => setItemForm({ ...itemForm, code: e.target.value.toUpperCase() })}
+                onChange={(e) => {
+                  setCodeManuallyEdited(true);
+                  setItemForm({ ...itemForm, code: e.target.value.toUpperCase() });
+                }}
               />
             )}
 

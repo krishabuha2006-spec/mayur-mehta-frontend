@@ -96,8 +96,7 @@ export function SuperAdminEmailOutbox({ onNotification }) {
         params.status = statusFilter;
       }
       if (searchTerm.trim()) {
-        params.search = searchTerm.trim();
-        params.recipient = searchTerm.trim();
+        params.toEmail = searchTerm.trim();
       }
 
       const res = await adminService.getEmailOutbox(params);

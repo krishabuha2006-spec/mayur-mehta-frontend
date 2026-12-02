@@ -12,13 +12,22 @@ import {
   Layers,
   FileSignature,
   FileEdit,
-  FolderGit2
+  FolderGit2,
+  Bell,
+  Ban,
+  RotateCcw,
+  Send,
+  History,
+  MoreVertical
 } from 'lucide-react';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Dropdown } from '../../components/common/Dropdown/Dropdown';
 import { Modal } from '../../components/common/Modal/Modal';
-import { Input } from '../../components/common/Input/Input';
+import { Select } from '../../components/common/Select/Select';
 import { EmptyState } from '../../components/common/EmptyState/EmptyState';
+import { Toast } from '../../components/common/Toast/Toast';
+import { extractErrorMessage } from '../../utils/errorHandler';
 import { formatDate } from '../../utils/formatDate';
 import { approvalService } from '../../services/approvalService';
 import { projectService } from '../../services/projectService';
@@ -30,6 +39,8 @@ export function ApprovalsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [approvals, setApprovals] = useState([]);
+  const [summaryStats, setSummaryStats] = useState(null);
+  const [selectedProjectFilter, setSelectedProjectFilter] = useState('ALL');
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState(tabParam === 'approvals' ? 'pending' : (tabParam || 'pending'));
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
@@ -38,6 +49,18 @@ export function ApprovalsPage() {
   const [revisionNotes, setRevisionNotes] = useState('');
   const [projectsList, setProjectsList] = useState([]);
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailApproval, setDetailApproval] = useState(null);
+  const [detailEvents, setDetailEvents] = useState([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [staffCommentInputs, setStaffCommentInputs] = useState({});
+  const [behalfRemarks, setBehalfRemarks] = useState({});
+  const [toast, setToast] = useState(null);
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
 
   // New Request Form State
   const [newRequestForm, setNewRequestForm] = useState({
@@ -48,6 +71,7 @@ export function ApprovalsPage() {
     version: 'R1',
     type: 'CLIENT_APPROVAL',
     clientName: '',
+    dueDate: '',
     notes: ''
   });
 
@@ -61,15 +85,20 @@ export function ApprovalsPage() {
     if (authLoading || !isAuthenticated) return;
     setLoading(true);
     try {
-      const list = await approvalService.getApprovals();
+      const params = selectedProjectFilter !== 'ALL' ? { projectId: selectedProjectFilter } : {};
+      const [list, summary] = await Promise.all([
+        approvalService.getApprovals(params),
+        approvalService.getSummary(params)
+      ]);
       setApprovals(Array.isArray(list) ? list : []);
+      if (summary) setSummaryStats(summary);
     } catch (err) {
       console.warn('Approvals fetch error:', err?.message);
       setApprovals([]);
     } finally {
       setLoading(false);
     }
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, selectedProjectFilter]);
 
   useEffect(() => {
     fetchApprovals();
@@ -102,19 +131,95 @@ export function ApprovalsPage() {
   const filtered = approvals.filter((item) => {
     const status = item.status || '';
     if (activeTab === 'pending') return status.includes('Pending') || status.includes('Review');
-    if (activeTab === 'revisions') return status.includes('Revision');
+    if (activeTab === 'revisions') return status.includes('Revision') || status.includes('Changes');
     if (activeTab === 'approved') return status.includes('Approved');
     return true;
   });
 
+  const handleOpenDetail = async (item) => {
+    setDetailApproval(item);
+    setDetailEvents([]);
+    setDetailModalOpen(true);
+    if (!item?.isClientApproval || !item?.approvalId) return;
+    setDetailLoading(true);
+    try {
+      const [fresh, events] = await Promise.all([
+        approvalService.getApprovalById(item.approvalId).catch(() => item),
+        approvalService.getApprovalEvents(item.approvalId).catch(() => [])
+      ]);
+      if (fresh) setDetailApproval(fresh);
+      setDetailEvents(Array.isArray(events) ? events : []);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleRemindClient = async (item) => {
+    if (!item?.approvalId) return;
+    try {
+      await approvalService.remindApproval(item.approvalId);
+      showToast(`Reminder sent to client for ${item.drawingNo || item.title}.`);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to send client reminder'), 'error');
+    }
+  };
+
+  const handleWithdraw = async (item) => {
+    if (!item?.approvalId) return;
+    if (!window.confirm(`Withdraw approval request "${item.title}"?`)) return;
+    try {
+      await approvalService.withdrawApproval(item.approvalId, 'Withdrawn by firm team');
+      showToast('Approval request withdrawn.');
+      fetchApprovals();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to withdraw request'), 'error');
+    }
+  };
+
+  const handleDecisionOnBehalf = async (itemId, decision) => {
+    if (!detailApproval?.approvalId || !itemId) return;
+    try {
+      const comment = behalfRemarks[itemId] || '';
+      await approvalService.decisionOnBehalf(detailApproval.approvalId, itemId, { decision, comment });
+      setBehalfRemarks((p) => ({ ...p, [itemId]: '' }));
+      showToast(`Recorded "${decision}" on behalf of client.`);
+      await Promise.all([handleOpenDetail(detailApproval), fetchApprovals()]);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to record client decision'), 'error');
+    }
+  };
+
+  const handleReopenItem = async (itemId) => {
+    if (!detailApproval?.approvalId || !itemId) return;
+    try {
+      await approvalService.reopenApprovalItem(detailApproval.approvalId, itemId);
+      showToast('Approval item reopened for review.');
+      await Promise.all([handleOpenDetail(detailApproval), fetchApprovals()]);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to reopen approval item'), 'error');
+    }
+  };
+
+  const handleAddStaffComment = async (itemId) => {
+    const text = (staffCommentInputs[itemId] || '').trim();
+    if (!detailApproval?.approvalId || !itemId || !text) return;
+    try {
+      await approvalService.addStaffComment(detailApproval.approvalId, itemId, text);
+      setStaffCommentInputs((p) => ({ ...p, [itemId]: '' }));
+      showToast('Staff comment added.');
+      await handleOpenDetail(detailApproval);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to post staff comment'), 'error');
+    }
+  };
+
   const handleApprove = async (item) => {
     try {
       await approvalService.approveDrawing(item);
-      setApprovals((prev) =>
-        prev.map((a) => (a.id === item.id ? { ...a, status: 'Approved & Sealed' } : a))
-      );
+      showToast(`${item.drawingNo || 'Drawing'} approved and sealed.`);
+      await fetchApprovals();
     } catch (err) {
-      console.warn('Approve drawing error:', err?.message);
+      showToast(extractErrorMessage(err, 'Failed to approve drawing'), 'error');
     }
   };
 
@@ -128,21 +233,25 @@ export function ApprovalsPage() {
     if (!selectedApp) return;
     try {
       await approvalService.requestRevision(selectedApp, revisionNotes);
-      setApprovals((prev) =>
-        prev.map((a) =>
-          a.id === selectedApp.id ? { ...a, status: 'Revision Requested' } : a
-        )
-      );
+      showToast(`Revision requested for ${selectedApp.drawingNo || 'drawing'}.`);
+      setRevisionModalOpen(false);
+      setRevisionNotes('');
+      await fetchApprovals();
     } catch (err) {
-      console.warn('Revision submit error:', err?.message);
+      showToast(extractErrorMessage(err, 'Failed to request revision'), 'error');
     }
-    setRevisionModalOpen(false);
-    setRevisionNotes('');
   };
 
   const handleNewRequestSubmit = async (e) => {
     e.preventDefault();
-    if (!newRequestForm.title.trim()) return;
+    if (!newRequestForm.projectId) {
+      showToast('Please select an architectural project.', 'error');
+      return;
+    }
+    if (!newRequestForm.title.trim()) {
+      showToast('Please enter a Drawing Sheet Title.', 'error');
+      return;
+    }
     setSubmitLoading(true);
     try {
       const selectedProj = projectsList.find((p) => (p.id || p._id) === newRequestForm.projectId);
@@ -150,7 +259,7 @@ export function ApprovalsPage() {
       const created = await approvalService.createApprovalRequest({
         ...newRequestForm,
         projectName: selectedProj?.name || selectedProj?.title || newRequestForm.projectName,
-        clientName: selectedProj?.client?.name || selectedProj?.clientName || newRequestForm.clientName || 'Client',
+        clientName: newRequestForm.clientName.trim() || selectedProj?.client?.name || selectedProj?.clientName || 'Client',
         submittedBy: user?.displayName || user?.name || 'Studio Architect',
         isRevision
       });
@@ -165,6 +274,7 @@ export function ApprovalsPage() {
         version: 'R1',
         type: 'CLIENT_APPROVAL',
         clientName: projectsList[0]?.client?.name || projectsList[0]?.clientName || '',
+        dueDate: '',
         notes: ''
       });
       if (isRevision) {
@@ -174,8 +284,9 @@ export function ApprovalsPage() {
         setActiveTab('pending');
         setSearchParams({ tab: 'pending' });
       }
+      showToast(`${isRevision ? 'Revision' : 'Approval'} request submitted to database.`);
     } catch (err) {
-      console.warn('Create approval request error:', err?.message);
+      showToast(extractErrorMessage(err, 'Failed to submit approval request'), 'error');
     } finally {
       setSubmitLoading(false);
     }
@@ -218,43 +329,79 @@ export function ApprovalsPage() {
 
   return (
     <div className="approvals-page-container">
+      {toast && (
+        <div style={{ position: 'fixed', top: '24px', right: '24px', zIndex: 999999 }}>
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
       <div className="approvals-header-row">
         <div>
-          <h1 className="approvals-heading">Pending Requests & Approvals</h1>
+          <h1 className="approvals-heading">Pending Requests &amp; Approvals</h1>
           <p className="approvals-subheading">Manage client sign-offs, drawing revisions, and municipal clearances</p>
         </div>
 
-        <div className="approvals-header-actions">
-          <div className="tasks-tabs-container">
-            {[
-              { id: 'pending', label: 'Approvals', count: approvals.filter((a) => (a.status || '').includes('Pending')).length },
-              { id: 'revisions', label: 'Revisions', count: approvals.filter((a) => (a.status || '').includes('Revision')).length },
-              { id: 'all', label: 'All Requests', count: approvals.length },
-              { id: 'approved', label: 'Approved & Sealed', count: approvals.filter((a) => (a.status || '').includes('Approved')).length }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`tasks-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setSearchParams({ tab: tab.id });
-                }}
-              >
-                <span>{tab.label}</span>
-                <span className="tab-count-badge">{tab.count}</span>
-              </button>
-            ))}
-          </div>
+        <Button
+          variant="primary"
+          icon={Plus}
+          onClick={() => setNewRequestModalOpen(true)}
+          size="sm"
+        >
+          New Request
+        </Button>
+      </div>
 
-          <Button
-            variant="primary"
-            icon={Plus}
-            onClick={() => setNewRequestModalOpen(true)}
-            size="sm"
-          >
-            New Request
-          </Button>
+      {/* Dedicated Single-Row Toolbar: Filter Tabs + Project Filter + Overdue indicator */}
+      <div className="approvals-toolbar-row">
+        <div className="approvals-tabs-container">
+          {[
+            { id: 'pending', label: 'Approvals', count: approvals.filter((a) => (a.status || '').includes('Pending') || (a.status || '').includes('Review')).length },
+            { id: 'revisions', label: 'Revisions', count: approvals.filter((a) => (a.status || '').includes('Revision')).length },
+            { id: 'all', label: 'All Requests', count: approvals.length },
+            { id: 'approved', label: 'Approved & Sealed', count: approvals.filter((a) => (a.status || '').includes('Approved')).length }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`approvals-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setSearchParams({ tab: tab.id });
+              }}
+            >
+              <span>{tab.label}</span>
+              <span className="approvals-tab-count">{tab.count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="approvals-toolbar-right">
+          {(summaryStats?.overdue ?? summaryStats?.overdueCount ?? 0) > 0 && (
+            <button
+              type="button"
+              className="approvals-overdue-chip"
+              onClick={() => { setActiveTab('all'); setSearchParams({ tab: 'all' }); }}
+              title="View overdue requests"
+            >
+              <AlertTriangle size={13} />
+              <span>{summaryStats?.overdue ?? summaryStats?.overdueCount} Overdue</span>
+            </button>
+          )}
+          {projectsList.length > 0 && (
+            <Select
+              size="sm"
+              id="approvals-project-filter"
+              value={selectedProjectFilter}
+              onChange={(e) => setSelectedProjectFilter(e.target.value)}
+              options={[
+                { value: 'ALL', label: 'All Projects' },
+                ...projectsList.map((p) => ({
+                  value: p.id || p._id,
+                  label: p.name || p.title
+                }))
+              ]}
+              style={{ width: 'auto', minWidth: '185px' }}
+            />
+          )}
         </div>
       </div>
 
@@ -302,8 +449,8 @@ export function ApprovalsPage() {
                     item.status === 'Approved & Sealed' || item.status === 'Approved'
                       ? 'success'
                       : item.status.includes('Revision')
-                      ? 'danger'
-                      : 'warning'
+                        ? 'danger'
+                        : 'warning'
                   }
                 >
                   {item.status}
@@ -335,32 +482,81 @@ export function ApprovalsPage() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  icon={Download}
-                  onClick={() => approvalService.downloadDrawingPdf(item)}
+                  icon={Eye}
+                  onClick={() => handleOpenDetail(item)}
                 >
-                  Download PDF
+                  Inspect
                 </Button>
 
-                {item.status !== 'Approved' && item.status !== 'Approved & Sealed' && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={MessageSquare}
+                {item.status !== 'Approved' && item.status !== 'Approved & Sealed' && item.status !== 'Withdrawn' && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={CheckCircle}
+                    onClick={() => handleApprove(item)}
+                  >
+                    Approve
+                  </Button>
+                )}
+
+                <Dropdown
+                  align="right"
+                  trigger={
+                    <button
+                      type="button"
+                      className="approval-more-btn"
+                      title="More actions"
+                      aria-label="More approval actions"
+                    >
+                      <MoreVertical size={15} />
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    onClick={async () => {
+                      try {
+                        await approvalService.downloadDrawingPdf(item);
+                      } catch (err) {
+                        console.warn('Download PDF notice:', err?.message);
+                      }
+                    }}
+                  >
+                    <Download size={14} className="dropdown-item-icon" />
+                    <span>Download PDF</span>
+                  </button>
+                  {item.status !== 'Approved' && item.status !== 'Approved & Sealed' && item.status !== 'Withdrawn' && (
+                    <button
+                      type="button"
+                      className="dropdown-item"
                       onClick={() => openRevisionModal(item)}
                     >
-                      Request Revision
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      icon={CheckCircle}
-                      onClick={() => handleApprove(item)}
-                    >
-                      Approve Drawing
-                    </Button>
-                  </>
-                )}
+                      <MessageSquare size={14} className="dropdown-item-icon" />
+                      <span>Request Revision</span>
+                    </button>
+                  )}
+                  {item.isClientApproval && !['Approved & Sealed', 'Withdrawn'].includes(item.status) && (
+                    <>
+                      <button
+                        type="button"
+                        className="dropdown-item"
+                        onClick={() => handleRemindClient(item)}
+                      >
+                        <Bell size={14} className="dropdown-item-icon" />
+                        <span>Send Reminder</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dropdown-item"
+                        onClick={() => handleWithdraw(item)}
+                      >
+                        <Ban size={14} className="dropdown-item-icon" />
+                        <span>Withdraw Request</span>
+                      </button>
+                    </>
+                  )}
+                </Dropdown>
               </div>
             </div>
           ))}
@@ -372,7 +568,7 @@ export function ApprovalsPage() {
         isOpen={revisionModalOpen}
         onClose={() => setRevisionModalOpen(false)}
         title={`Request Revision for ${selectedApp?.drawingNo || 'Drawing'}`}
-        maxWidth="540px"
+        size="md"
       >
         <form onSubmit={handleRevisionSubmit} className="approval-modal-form">
           <p style={{ fontSize: '13px', color: '#7B6F62', margin: 0, lineHeight: 1.5 }}>
@@ -407,49 +603,41 @@ export function ApprovalsPage() {
         isOpen={newRequestModalOpen}
         onClose={() => setNewRequestModalOpen(false)}
         title="Submit Drawing Approval / Revision Request"
-        maxWidth="580px"
+        size="md"
       >
         <form onSubmit={handleNewRequestSubmit} className="approval-modal-form">
-          <div className="approval-form-group">
-            <label className="approval-form-label" htmlFor="req-project">
-              Associated Architectural Project <span className="required">*</span>
-            </label>
-            <select
-              id="req-project"
-              className="approval-form-select"
-              value={newRequestForm.projectId}
-              onChange={(e) => {
-                const pId = e.target.value;
-                const p = projectsList.find((item) => (item.id || item._id) === pId);
-                setNewRequestForm((prev) => ({
-                  ...prev,
-                  projectId: pId,
-                  projectName: p?.name || p?.title || '',
-                  clientName: p?.client?.name || p?.clientName || ''
-                }));
-              }}
-              required
-            >
-              {projectsList.length === 0 ? (
-                <option value="">No active projects found</option>
-              ) : (
-                projectsList.map((p) => (
-                  <option key={p.id || p._id} value={p.id || p._id}>
-                    {p.name || p.title} ({p.code || 'PRJ'})
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
+          <Select
+            label="Associated Architectural Project *"
+            id="req-project"
+            value={newRequestForm.projectId}
+            onChange={(e) => {
+              const pId = e.target.value;
+              const p = projectsList.find((item) => (item.id || item._id) === pId);
+              setNewRequestForm((prev) => ({
+                ...prev,
+                projectId: pId,
+                projectName: p?.name || p?.title || '',
+                clientName: p?.client?.name || p?.clientName || ''
+              }));
+            }}
+            placeholder={projectsList.length === 0 ? 'No active projects found' : 'Select architectural project'}
+            options={projectsList.map((p) => ({
+              value: p.id || p._id,
+              label: `${p.name || p.title} (${p.projectCode || p.code || 'PRJ'})`
+            }))}
+            required
+          />
 
           <div className="approval-form-row-title-no">
             <div className="approval-form-group">
               <label className="approval-form-label" htmlFor="req-title">
                 Drawing Sheet Title <span className="required">*</span>
               </label>
-              <Input
+              <input
                 id="req-title"
-                placeholder="e.g. 2nd Floor Structural Reinforcement Layout"
+                type="text"
+                className="approval-form-input"
+                placeholder="e.g. Ground Floor Structural Layout"
                 value={newRequestForm.title}
                 onChange={(e) => setNewRequestForm({ ...newRequestForm, title: e.target.value })}
                 required
@@ -459,9 +647,11 @@ export function ApprovalsPage() {
               <label className="approval-form-label" htmlFor="req-dwg-no">
                 Drawing Number
               </label>
-              <Input
+              <input
                 id="req-dwg-no"
-                placeholder="MMD-S02"
+                type="text"
+                className="approval-form-input"
+                placeholder="e.g. MMD-S02"
                 value={newRequestForm.drawingNo}
                 onChange={(e) => setNewRequestForm({ ...newRequestForm, drawingNo: e.target.value })}
               />
@@ -469,36 +659,56 @@ export function ApprovalsPage() {
           </div>
 
           <div className="approval-form-row-2">
+            <Select
+              label="Request Category"
+              id="req-type"
+              value={newRequestForm.type}
+              onChange={(e) => setNewRequestForm({ ...newRequestForm, type: e.target.value })}
+              options={[
+                { value: 'CLIENT_APPROVAL', label: 'Client Sign-Off & Approval' },
+                { value: 'REVISION', label: 'Drawing Revision / Markup' },
+                { value: 'MUNICIPAL_CLEARANCE', label: 'Municipal & Structural Clearance' }
+              ]}
+            />
+            <Select
+              label="Sheet Revision Code"
+              id="req-version"
+              value={newRequestForm.version}
+              onChange={(e) => setNewRequestForm({ ...newRequestForm, version: e.target.value })}
+              options={[
+                { value: 'R0', label: 'R0 (Initial Concept Release)' },
+                { value: 'R1', label: 'R1 (Working Drawing Release)' },
+                { value: 'R2', label: 'R2 (Structural Amendment)' },
+                { value: 'R3', label: 'R3 (Site Execution Final)' }
+              ]}
+            />
+          </div>
+
+          <div className="approval-form-row-2">
             <div className="approval-form-group">
-              <label className="approval-form-label" htmlFor="req-type">
-                Request Category
+              <label className="approval-form-label" htmlFor="req-client">
+                Client / Reviewer
               </label>
-              <select
-                id="req-type"
-                className="approval-form-select"
-                value={newRequestForm.type}
-                onChange={(e) => setNewRequestForm({ ...newRequestForm, type: e.target.value })}
-              >
-                <option value="CLIENT_APPROVAL">Client Sign-Off &amp; Approval</option>
-                <option value="REVISION">Drawing Revision / Markup</option>
-                <option value="MUNICIPAL_CLEARANCE">Municipal &amp; Structural Clearance</option>
-              </select>
+              <input
+                id="req-client"
+                type="text"
+                className="approval-form-input"
+                placeholder="Auto-filled from project or custom"
+                value={newRequestForm.clientName}
+                onChange={(e) => setNewRequestForm({ ...newRequestForm, clientName: e.target.value })}
+              />
             </div>
             <div className="approval-form-group">
-              <label className="approval-form-label" htmlFor="req-version">
-                Sheet Revision Code
+              <label className="approval-form-label" htmlFor="req-due-date">
+                Target Review Date
               </label>
-              <select
-                id="req-version"
-                className="approval-form-select"
-                value={newRequestForm.version}
-                onChange={(e) => setNewRequestForm({ ...newRequestForm, version: e.target.value })}
-              >
-                <option value="R0">R0 (Initial Concept Release)</option>
-                <option value="R1">R1 (Working Drawing Release)</option>
-                <option value="R2">R2 (Structural Amendment)</option>
-                <option value="R3">R3 (Site Execution Final)</option>
-              </select>
+              <input
+                id="req-due-date"
+                type="date"
+                className="approval-form-input"
+                value={newRequestForm.dueDate}
+                onChange={(e) => setNewRequestForm({ ...newRequestForm, dueDate: e.target.value })}
+              />
             </div>
           </div>
 
@@ -509,7 +719,7 @@ export function ApprovalsPage() {
             <textarea
               id="req-notes"
               className="approval-form-textarea"
-              placeholder="Provide notes regarding structural changes, MEP coordinates, or client requests..."
+              placeholder="Add notes on structural changes, MEP coordination, or client requests..."
               value={newRequestForm.notes}
               onChange={(e) => setNewRequestForm({ ...newRequestForm, notes: e.target.value })}
             />
@@ -524,6 +734,143 @@ export function ApprovalsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Detail, Decisions on Behalf, Staff Comments & Audit Timeline Modal */}
+      <Modal
+        isOpen={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        title={detailApproval ? `${detailApproval.drawingNo} — ${detailApproval.title}` : 'Approval Details'}
+        size="lg"
+      >
+        {detailApproval && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ fontSize: '13px', color: '#7B6F62' }}>
+                Project: <strong style={{ color: '#1E1A17' }}>{detailApproval.project}</strong> • Client: <strong style={{ color: '#1E1A17' }}>{detailApproval.client}</strong>
+              </div>
+              <Badge variant={detailApproval.status.includes('Approved') ? 'success' : detailApproval.status.includes('Revision') || detailApproval.status === 'Rejected' ? 'danger' : 'warning'}>
+                {detailApproval.status}
+              </Badge>
+            </div>
+
+            {detailApproval.notes && (
+              <p style={{ margin: 0, fontSize: '13px', color: '#4A443E', background: '#FAF8F5', padding: '10px 12px', borderRadius: '8px', border: '1px solid #E8E3DB' }}>
+                {detailApproval.notes}
+              </p>
+            )}
+
+            {detailLoading ? (
+              <div style={{ padding: '20px', textAlign: 'center', color: '#7B6F62' }}>Loading approval items &amp; audit timeline...</div>
+            ) : (
+              <>
+                {detailApproval.isClientApproval && (
+                  <div className="approval-detail-section">
+                    <h4 style={{ margin: 0, fontSize: '13.5px', color: '#1E1A17' }}>
+                      Approval Items &amp; Decisions ({(detailApproval.items?.length ? detailApproval.items : [detailApproval]).length})
+                    </h4>
+                    {(detailApproval.items?.length ? detailApproval.items : [detailApproval]).map((it, idx) => {
+                      const itId = it._id || it.id || detailApproval.approvalId;
+                      const dec = String(it.decision || it.status || detailApproval.rawStatus || 'PENDING').toUpperCase();
+                      const isDecided = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'].includes(dec);
+                      return (
+                        <div key={itId || idx} style={{ background: '#FFFFFF', border: '1px solid #E8E3DB', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: '13.5px', color: '#1E1A17' }}>
+                              {it.title || it.drawingNo || `Item ${idx + 1}`} {it.version ? `(${it.version})` : ''}
+                            </strong>
+                            <Badge variant={dec === 'APPROVED' ? 'success' : dec === 'REJECTED' ? 'danger' : 'warning'}>
+                              {dec.replace('_', ' ')}
+                            </Badge>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              className="approval-form-input"
+                              style={{ flex: 1, minWidth: '180px', height: '34px' }}
+                              placeholder="Remark / reason for client decision on behalf..."
+                              value={behalfRemarks[itId] || ''}
+                              onChange={(e) => setBehalfRemarks((p) => ({ ...p, [itId]: e.target.value }))}
+                            />
+                            <Button size="sm" variant="primary" icon={CheckCircle} onClick={() => handleDecisionOnBehalf(itId, 'APPROVED')}>
+                              Approve (Behalf)
+                            </Button>
+                            <Button size="sm" variant="secondary" icon={RotateCcw} onClick={() => handleDecisionOnBehalf(itId, 'CHANGES_REQUESTED')}>
+                              Changes
+                            </Button>
+                            {isDecided && (
+                              <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => handleReopenItem(itId)}>
+                                Reopen Item
+                              </Button>
+                            )}
+                          </div>
+
+                          {Array.isArray(it.comments) && it.comments.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              {it.comments.map((c, cIdx) => (
+                                <div key={c._id || cIdx} style={{ fontSize: '12px', color: '#4A443E', background: '#FAF8F5', padding: '6px 8px', borderRadius: '6px' }}>
+                                  <strong>{c.authorName || c.author?.name || 'Staff'}:</strong> {c.comment || c.text}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <input
+                              type="text"
+                              className="approval-form-input"
+                              style={{ flex: 1, height: '34px' }}
+                              placeholder="Add internal/client-visible staff comment..."
+                              value={staffCommentInputs[itId] || ''}
+                              onChange={(e) => setStaffCommentInputs((p) => ({ ...p, [itId]: e.target.value }))}
+                            />
+                            <Button size="sm" variant="secondary" icon={Send} disabled={!(staffCommentInputs[itId] || '').trim()} onClick={() => handleAddStaffComment(itId)}>
+                              Comment
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="approval-detail-section">
+                  <h4 style={{ margin: 0, fontSize: '13.5px', color: '#1E1A17', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <History size={14} /> Audit Timeline ({detailEvents.length})
+                  </h4>
+                  {detailEvents.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: '12px', color: '#7B6F62' }}>
+                      Submitted on {formatDate(detailApproval.date)} by {detailApproval.submittedBy || 'Studio Lead'}.
+                    </p>
+                  ) : (
+                    <div className="approval-timeline-list">
+                      {detailEvents.map((ev, eIdx) => (
+                        <div key={ev._id || eIdx} className="approval-timeline-event">
+                          <div>
+                            <div style={{ fontWeight: 600, color: '#1E1A17' }}>
+                              {ev.action || ev.type || 'Event'} — {ev.actorName || ev.actor?.name || 'User'}
+                            </div>
+                            {ev.note && <div style={{ color: '#5A524A' }}>{ev.note}</div>}
+                            <div style={{ fontSize: '11px', color: '#8C7F70' }}>
+                              {ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            <div className="approval-modal-actions">
+              <Button type="button" variant="secondary" onClick={() => setDetailModalOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

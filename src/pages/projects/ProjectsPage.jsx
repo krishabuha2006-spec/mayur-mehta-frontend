@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Filter,
   Search,
@@ -54,6 +54,8 @@ import { directoryService } from '../../services/directoryService';
 import { masterService } from '../../services/masterService';
 import { teamService } from '../../services/teamService';
 import { logService } from '../../services/logService';
+import { driveService } from '../../services/driveService';
+import { normalizeFileForUpload } from '../../utils/fileSignature';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { useAuth } from '../../hooks/useAuth';
@@ -64,7 +66,16 @@ import { Dropdown } from '../../components/common/Dropdown/Dropdown';
 import { ProjectModal } from '../../components/projects/ProjectModal/ProjectModal';
 import './ProjectsPage.css';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import {
+  extractPhoneDigits10,
+  formatPhoneE164India,
+  validatePhone,
+  validateEmail,
+  validatePincode,
+  validateGSTIN
+} from '../../utils/validators';
 import { useConfirm } from '../../context/ConfirmationContext';
+import { buildExcelCsv, downloadCsvString, downloadExcelWorkbook } from '../../utils/csvExport';
 
 // Helper to extract clean rupee value from any project object representation or numeric value
 const extractBudgetRupees = (projOrVal) => {
@@ -277,7 +288,7 @@ export function ProjectsPage() {
   const [trashCount, setTrashCount] = useState(0);
 
   // Authentication state check
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
@@ -292,7 +303,14 @@ export function ProjectsPage() {
 
   // Sub-navigation view: 'list' | 'visit-logs' | 'photos'
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const currentView = searchParams.get('view') || 'list';
+
+  // Site Reports (Visit Logs & Photos) Filter State
+  const [siteReportScope, setSiteReportScope] = useState('user'); // 'user' | 'project'
+  const [siteReportUser, setSiteReportUser] = useState('ALL');
+  const [siteReportFrom, setSiteReportFrom] = useState('');
+  const [siteReportTo, setSiteReportTo] = useState('');
 
   // Site Visit Logs State
   const [siteLogs, setSiteLogs] = useState([]);
@@ -302,7 +320,7 @@ export function ProjectsPage() {
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [newLogForm, setNewLogForm] = useState({
     project: '',
-    engineer: 'Mayur Mehta',
+    engineer: user?.name || 'Studio Architect',
     weather: 'Sunny (32°C)',
     laborCount: 16,
     hoursWorked: 8,
@@ -310,54 +328,107 @@ export function ProjectsPage() {
     tradeBreakdown: 'Civil, Masons & Structural'
   });
 
-  // Project Photos State
-  const [projectPhotos, setProjectPhotos] = useState([
-    {
-      id: 'photo-1',
-      project: 'Aarohi Villa Residence',
-      title: 'Foundation RCC Setting & Reinforcement',
-      category: 'Foundation',
-      date: '2026-10-24',
-      imageUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-      photographer: 'Mayur Mehta (Lead Architect)'
-    },
-    {
-      id: 'photo-2',
-      project: 'Monolith Design Corporate Office',
-      title: 'Glass Facade & Double-Glazing Framing',
-      category: 'Facade',
-      date: '2026-10-28',
-      imageUrl: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-      photographer: 'Site Project Engineer'
-    },
-    {
-      id: 'photo-3',
-      project: 'Khyati Heights Penthouse',
-      title: 'Terrace Cantilever Slab Casting Inspection',
-      category: 'Structural',
-      date: '2026-10-30',
-      imageUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-      photographer: 'Structural Consultant'
-    },
-    {
-      id: 'photo-4',
-      project: 'Aarohi Villa Residence',
-      title: 'Courtyard Water Feature Level Verification',
-      category: 'Landscape',
-      date: '2026-10-31',
-      imageUrl: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
-      photographer: 'Landscape Designer'
-    }
-  ]);
+  // Project Photos State (100% live from Backend Drive API)
+  const [projectPhotos, setProjectPhotos] = useState([]);
+  const [photosLoading, setPhotosLoading] = useState(false);
   const [photoFilterProject, setPhotoFilterProject] = useState('ALL');
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [newPhotoForm, setNewPhotoForm] = useState({
-    project: '',
+    projectId: '',
     title: '',
     category: 'Site Progress',
-    imageUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80'
+    file: null
   });
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const loadSeqRef = useRef(0);
+
+  const loadSitePhotos = useCallback(async (knownProjects = []) => {
+    setPhotosLoading(true);
+    try {
+      const rawFiles = [];
+      if (knownProjects.length > 0) {
+        const browseResults = await Promise.allSettled(
+          knownProjects.slice(0, 20).map((p) => driveService.browse({ space: 'PROJECT', projectId: p._id || p.id }))
+        );
+        const siteFolderLookups = [];
+        browseResults.forEach((br, idx) => {
+          if (br.status !== 'fulfilled' || !br.value) return;
+          const proj = knownProjects[idx];
+          const pId = proj._id || proj.id;
+          const rootFiles = Array.isArray(br.value.files) ? br.value.files : [];
+          rootFiles.forEach((f) => {
+            rawFiles.push({ ...f, projectId: f.projectId || pId });
+          });
+          const mediaFolders = (br.value.folders || []).filter((fld) =>
+            /(site|photo|progress|media|gallery)/i.test(fld.name || '')
+          );
+          mediaFolders.forEach((siteFolder) => {
+            const sfId = siteFolder._id || siteFolder.id;
+            if (sfId) {
+              siteFolderLookups.push(
+                driveService.browse({ space: 'PROJECT', projectId: pId, folderId: sfId })
+                  .then((sub) => ({ pId, folderName: siteFolder.name, files: sub?.files || [] }))
+                  .catch(() => ({ pId, folderName: siteFolder.name, files: [] }))
+              );
+            }
+          });
+        });
+        if (siteFolderLookups.length > 0) {
+          const siteSubs = await Promise.allSettled(siteFolderLookups);
+          siteSubs.forEach((sr) => {
+            if (sr.status === 'fulfilled' && Array.isArray(sr.value?.files)) {
+              sr.value.files.forEach((f) => {
+                rawFiles.push({
+                  ...f,
+                  projectId: f.projectId || sr.value.pId,
+                  folderName: f.folderName || sr.value.folderName || 'Site'
+                });
+              });
+            }
+          });
+        }
+      }
+
+      const imageFiles = rawFiles.filter(
+        (f) => f && (/\.(png|jpe?g|webp|gif)$/i.test(f.name || '') || String(f.mimeType || '').startsWith('image/'))
+      );
+
+      const projNameMap = new Map();
+      knownProjects.forEach((p) => {
+        const id = p?._id || p?.id;
+        if (id) projNameMap.set(String(id), p.name || p.title || 'Project');
+      });
+
+      const mapped = await Promise.all(
+        imageFiles.slice(0, 40).map(async (f) => {
+          const fid = f._id || f.id;
+          const pid = f.projectId?._id || f.projectId?.id || f.projectId;
+          let previewUrl = '';
+          if (fid) {
+            previewUrl = await driveService.getPreviewUrl(fid).catch(() => '');
+          }
+          return {
+            id: fid,
+            projectId: pid,
+            project: f.projectName || f.project?.name || (pid && projNameMap.get(String(pid))) || 'Studio Drive',
+            title: f.name || 'Site Photo',
+            category: f.folderName || 'Site Media',
+            date: (f.createdAt || f.updatedAt || '').slice(0, 10) || '—',
+            imageUrl: previewUrl,
+            photographer: f.uploadedBy?.name || f.createdBy?.name || 'Studio Team'
+          };
+        })
+      );
+
+      setProjectPhotos(mapped);
+    } catch {
+      setProjectPhotos([]);
+    } finally {
+      setPhotosLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     logService.getLogs().then((res) => {
@@ -517,8 +588,9 @@ export function ProjectsPage() {
     return 'Unassigned';
   };
 
-  // 1. Fetch Projects Flow (GET /projects)
+  // 1. Fetch Projects Flow (GET /projects + full GET /projects/:id hydration)
   const loadProjects = async (page = 1) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const res = await projectService.getProjects({
@@ -527,65 +599,73 @@ export function ProjectsPage() {
         search: searchTerm || undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
-        categoryId: categoryFilter !== 'all' ? categoryFilter : undefined
+        projectCategoryId: categoryFilter !== 'all' ? categoryFilter : undefined
       });
-      if (res && res.data) {
-        setProjects(res.data);
-        if (res.pagination) {
-          setPagination(res.pagination);
-        }
+      if (seq !== loadSeqRef.current) return;
 
-        // Background project details enrichment:
-        // If backend GET /projects list query omitted budget, area, or typology fields,
-        // fetch single project records in parallel for current page items to display 100% accurate dynamic details
+      if (res && res.data) {
+        let finalProjects = res.data;
+
         const needsEnrichment = res.data.some(
           (p) => p && (!p.area || !p.projectTypeId || extractBudgetRupees(p) === 0) && (p._id || p.id)
         );
 
         if (needsEnrichment) {
-          Promise.allSettled(
+          const results = await Promise.allSettled(
             res.data.map((p) => {
               const id = p._id || p.id;
               return id ? projectService.getProjectById(id) : Promise.reject();
             })
-          ).then((results) => {
-            const enrichedMap = new Map();
-            results.forEach((r) => {
-              if (r.status === 'fulfilled' && r.value) {
-                const fullProj = r.value;
-                const id = fullProj._id || fullProj.id;
-                if (id) enrichedMap.set(id, fullProj);
-              }
-            });
+          );
+          if (seq !== loadSeqRef.current) return;
 
-            if (enrichedMap.size > 0) {
-              setProjects((prevProjects) =>
-                prevProjects.map((p) => {
-                  const id = p._id || p.id;
-                  const full = enrichedMap.get(id);
-                  if (!full) return p;
-                  return {
-                    ...p,
-                    ...full,
-                    budgetPaise: full.budgetPaise ?? p.budgetPaise,
-                    area: full.area || p.area,
-                    projectCategoryId: full.projectCategoryId || p.projectCategoryId,
-                    projectTypeId: full.projectTypeId || p.projectTypeId,
-                    client: full.client || p.client,
-                    site: full.site || p.site,
-                    description: full.description || p.description,
-                    tags: full.tags || p.tags
-                  };
-                })
-              );
+          const enrichedMap = new Map();
+          results.forEach((r) => {
+            if (r.status === 'fulfilled' && r.value) {
+              const fullProj = r.value;
+              const id = fullProj._id || fullProj.id;
+              if (id) enrichedMap.set(id, fullProj);
             }
-          }).catch(() => {});
+          });
+
+          if (enrichedMap.size > 0) {
+            finalProjects = res.data.map((p) => {
+              const id = p._id || p.id;
+              const full = enrichedMap.get(id);
+              if (!full) return p;
+              return {
+                ...p,
+                ...full,
+                budgetPaise: full.budgetPaise ?? p.budgetPaise,
+                budgetRupees: full.budgetRupees ?? p.budgetRupees,
+                area: full.area || p.area,
+                projectCategoryId: full.projectCategoryId || p.projectCategoryId,
+                projectTypeId: full.projectTypeId || p.projectTypeId,
+                client: full.client || p.client,
+                site: full.site || p.site,
+                manager: full.manager || p.manager,
+                managerId: full.managerId || p.managerId,
+                members: full.members || p.members,
+                progress: full.progress || p.progress,
+                description: full.description || p.description,
+                tags: full.tags || p.tags
+              };
+            });
+          }
+        }
+
+        if (seq !== loadSeqRef.current) return;
+        setProjects(finalProjects);
+        if (res.pagination) {
+          setPagination(res.pagination);
         }
       }
     } catch (err) {
       console.error('Failed to load projects:', err);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -770,6 +850,13 @@ export function ProjectsPage() {
     return () => clearTimeout(timer);
   }, [authLoading, isAuthenticated, searchTerm, statusFilter, priorityFilter, categoryFilter]);
 
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    if (currentView === 'photos') {
+      loadSitePhotos(projects);
+    }
+  }, [authLoading, isAuthenticated, currentView, projects, loadSitePhotos]);
+
   const loadProjectActivity = async (projId) => {
     if (!projId) return;
     setActivityLoading(true);
@@ -899,19 +986,27 @@ export function ProjectsPage() {
     if (!formData.clientName?.trim()) {
       errors.clientName = 'Client name is required';
     }
-    if (formData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      errors.email = 'Please enter a valid client email';
-    }
-    if (formData.phone?.trim()) {
-      const cleanPhone = formData.phone.trim().replace(/\D/g, '');
-      if (cleanPhone.length !== 10) {
-        errors.phone = 'Phone number must be exactly 10 digits';
+    const emailErr = validateEmail(formData.email, { label: 'Client email' });
+    if (emailErr) errors.email = emailErr;
+
+    const phoneErr = validatePhone(formData.phone, { label: 'Client phone number' });
+    if (phoneErr) errors.phone = phoneErr;
+
+    const pinErr = validatePincode(formData.pincode);
+    if (pinErr) errors.pincode = pinErr;
+
+    const gstErr = validateGSTIN(formData.clientGst);
+    if (gstErr) errors.clientGst = gstErr;
+
+    if (formData.plannedStartDate && formData.plannedEndDate) {
+      if (new Date(formData.plannedEndDate) < new Date(formData.plannedStartDate)) {
+        errors.plannedEndDate = 'Handover date cannot be earlier than start date';
       }
     }
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
-      showToast('Please fill all required fields correctly', 'error', 'Validation Notice');
+      showToast(Object.values(errors)[0], 'error', 'Validation Notice');
       return;
     }
     setFormErrors({});
@@ -927,15 +1022,11 @@ export function ProjectsPage() {
       name: formData.clientName?.trim() || 'Private Client'
     };
     if (formData.phone?.trim()) {
-      const cleanPhone = formData.phone.trim().replace(/\D/g, '');
-      if (cleanPhone.length === 10) {
-        clientData.phone = `+91${cleanPhone}`;
-      } else if (/^\+?[1-9]\d{9,14}$/.test(formData.phone.trim())) {
-        clientData.phone = formData.phone.trim();
-      }
+      const formatted = formatPhoneE164India(formData.phone);
+      if (formatted) clientData.phone = formatted;
     }
-    if (formData.email?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      clientData.email = formData.email.trim();
+    if (formData.email?.trim()) {
+      clientData.email = formData.email.trim().toLowerCase();
     }
     payload.client = clientData;
 
@@ -984,28 +1075,24 @@ export function ProjectsPage() {
       };
     }
 
-    // Combine Description, Contact Person, Site Address, Handover, and Category/Typology
+    // Combine Description, Contact Person, Site Address, Handover, and Category/Typology without duplicating on re-save
+    const rawDesc = formData.description?.trim() || '';
     const notes = [];
-    if (formData.description?.trim()) {
-      notes.push(formData.description.trim());
-    }
-    if (formData.contactPerson?.trim()) {
-      notes.push(`Contact: ${formData.contactPerson.trim()}`);
-    }
-    if (formData.address?.trim()) {
-      notes.push(`Site Address: ${formData.address.trim()}`);
-    }
-    if (formData.plannedEndDate) {
-      notes.push(`Target Handover: ${formData.plannedEndDate}`);
-    }
+    if (rawDesc) notes.push(rawDesc);
+    const appendNoteIfMissing = (prefix, value) => {
+      if (!value) return;
+      const token = `${prefix}: ${value}`;
+      if (!rawDesc.toLowerCase().includes(`${prefix.toLowerCase()}:`)) {
+        notes.push(token);
+      }
+    };
+    appendNoteIfMissing('Contact', formData.contactPerson?.trim());
+    appendNoteIfMissing('Site Address', formData.address?.trim());
+    appendNoteIfMissing('Target Handover', formData.plannedEndDate);
     const selectedCat = categoryOptions.find((c) => c.value === formData.projectCategoryId || c.id === formData.projectCategoryId);
-    if (selectedCat) {
-      notes.push(`Category: ${selectedCat.label || selectedCat.name}`);
-    }
+    if (selectedCat) appendNoteIfMissing('Category', selectedCat.label || selectedCat.name);
     const selectedType = typeOptions.find((t) => t.value === formData.projectTypeId || t.id === formData.projectTypeId);
-    if (selectedType) {
-      notes.push(`Typology: ${selectedType.label || selectedType.name}`);
-    }
+    if (selectedType) appendNoteIfMissing('Typology', selectedType.label || selectedType.name);
     if (notes.length > 0) {
       payload.description = notes.join(' | ').slice(0, 2000);
     }
@@ -1158,7 +1245,7 @@ export function ProjectsPage() {
       clientName: proj.client?.name || '',
       contactPerson: proj.client?.contactPerson || extractContact(proj) || '',
       email: proj.client?.email || '',
-      phone: proj.client?.phone || '',
+      phone: extractPhoneDigits10(proj.client?.phone || ''),
       clientGst: proj.client?.gstNumber || '',
       address: proj.site?.address || extractSiteAddress(proj) || '',
       city: proj.site?.city || 'Ahmedabad',
@@ -1202,14 +1289,14 @@ export function ProjectsPage() {
   const handleRestoreProject = async (id) => {
     try {
       await projectService.restoreProject(id);
-      showToast(`Project restored successfully!`);
+      showToast(`Project restored successfully!`, 'success');
       const updatedTrash = await projectService.getTrashedProjects();
       setTrashedProjects(updatedTrash);
       setTrashCount(updatedTrash.length);
       loadProjects(pagination.page);
       loadSummary();
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Restore failed'));
+      showToast(extractErrorMessage(err, 'Restore failed'), 'error');
     }
   };
 
@@ -1221,7 +1308,7 @@ export function ProjectsPage() {
       setTrashCount(list.length);
       setTrashModalOpen(true);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to open trash bin'));
+      showToast(extractErrorMessage(err, 'Failed to open trash bin'), 'error');
     }
   };
 
@@ -1248,16 +1335,16 @@ export function ProjectsPage() {
     try {
       if (project.isArchived) {
         await projectService.unarchiveProject(projId);
-        showToast('Project unarchived.');
+        showToast('Project unarchived.', 'success');
       } else {
         await projectService.archiveProject(projId);
-        showToast('Project moved to archive.');
+        showToast('Project moved to archive.', 'success');
       }
       loadProjects(pagination.page);
       loadSummary();
       if (viewModalProject) setViewModalProject(null);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Archive operation failed'));
+      showToast(extractErrorMessage(err, 'Archive operation failed'), 'error');
     }
   };
 
@@ -1267,7 +1354,7 @@ export function ProjectsPage() {
     if (!statusModalProject) return;
 
     if ((targetStatus === 'ON_HOLD' || targetStatus === 'CANCELLED') && !statusReason.trim()) {
-      showToast(`Reason is mandatory when transitioning to ${targetStatus}`);
+      showToast(`Reason is mandatory when transitioning to ${targetStatus}`, 'error');
       return;
     }
 
@@ -1280,7 +1367,7 @@ export function ProjectsPage() {
           confirmOpenStages
         }
       );
-      showToast(`Status updated to ${targetStatus}`);
+      showToast(`Status updated to ${targetStatus}`, 'success');
       setStatusModalProject(null);
       setStatusReason('');
       setConfirmOpenStages(false);
@@ -1293,31 +1380,133 @@ export function ProjectsPage() {
       if (err?.response?.data?.error?.code === 'OPEN_STAGES_REMAIN') {
         setConfirmOpenStages(true);
       }
-      showToast(extractErrorMessage(err, 'Status transition failed'));
+      showToast(extractErrorMessage(err, 'Status transition failed'), 'error');
     }
   };
 
-  // Export CSV Flow (GET /projects/export)
+  // Export Excel-ready UTF-8 CSV (all filtered projects or selected rows, hydrated from DB)
   const handleExportCsv = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
     try {
-      showToast('Generating sanitized UTF-8 CSV export...');
-      const blob = await projectService.exportProjectsCsv({
-        search: searchTerm || undefined,
-        status: statusFilter !== 'all' ? statusFilter : undefined,
-        priority: priorityFilter !== 'all' ? priorityFilter : undefined
+      showToast('Preparing Excel CSV export...');
+
+      const loadedById = new Map(
+        projects.map((p) => [String(p._id || p.id), p])
+      );
+
+      let sourceList = [];
+      if (selectedProjects.length > 0) {
+        const selectedSet = new Set(selectedProjects.map(String));
+        sourceList = projects.filter((p) => selectedSet.has(String(p._id || p.id)));
+      } else {
+        const res = await projectService.getProjects({
+          limit: 500,
+          page: 1,
+          search: searchTerm.trim() || undefined,
+          status: statusFilter !== 'all' ? statusFilter : undefined,
+          priority: priorityFilter !== 'all' ? priorityFilter : undefined,
+          projectCategoryId: categoryFilter !== 'all' ? categoryFilter : undefined
+        }).catch(() => null);
+
+        const rawItems = Array.isArray(res) ? res : (res?.items || res?.data || []);
+        sourceList = rawItems.length > 0 ? rawItems : projects;
+      }
+
+      if (sourceList.length === 0) {
+        showToast('No projects match the current filters to export.', 'info');
+        return;
+      }
+
+      const hydrated = await Promise.all(
+        sourceList.map(async (item) => {
+          const id = String(item._id || item.id || '');
+          const cached = loadedById.get(id);
+          const candidate = cached || item;
+          if (candidate.budgetPaise !== undefined && candidate.site !== undefined && candidate.client !== undefined) {
+            return candidate;
+          }
+          if (!id) return candidate;
+          const detail = await projectService.getProjectById(id).catch(() => null);
+          return detail ? { ...candidate, ...detail } : candidate;
+        })
+      );
+
+      const toCsvDate = (raw) => {
+        if (!raw) return '';
+        const d = new Date(raw);
+        return Number.isNaN(d.getTime()) ? String(raw) : d.toISOString().slice(0, 10);
+      };
+
+      const headers = [
+        'Sr. No.',
+        'Project Code',
+        'Project Name',
+        'Client Name',
+        'Contact Person',
+        'Client Phone',
+        'Client Email',
+        'Category',
+        'Typology',
+        'Budget (INR)',
+        'Budget Formatted',
+        'Built-up Area',
+        'Priority',
+        'Status',
+        'Progress (%)',
+        'Manager',
+        'Site Address',
+        'City',
+        'State',
+        'Start Date',
+        'Target Handover Date',
+        'Tags'
+      ];
+
+      const rows = hydrated.map((p, idx) => {
+        const budgetNum = extractBudgetRupees(p);
+        const budgetFmt = formatBudget(p) || '';
+        const startRaw = p.startDate || p.plannedStartDate || '';
+        const endRaw = extractTargetDateRaw(p) || p.expectedEndDate || p.plannedEndDate || p.targetDate || '';
+        const siteAddr = [p.site?.line1, p.site?.line2, extractSiteAddress(p)].filter(Boolean).join(', ');
+        return [
+          idx + 1,
+          p.projectCode || p.code || '',
+          p.name || p.title || '',
+          p.client?.name || '',
+          extractContact(p) || '',
+          p.client?.phone || '',
+          p.client?.email || '',
+          resolveCategory(p) || '',
+          resolveTypology(p) || '',
+          budgetNum > 0 ? Math.round(budgetNum) : '',
+          budgetFmt,
+          extractArea(p) || '',
+          p.priority || 'MEDIUM',
+          (p.status || 'NOT_STARTED').replace(/_/g, ' '),
+          Number(p.progress?.percent ?? 0),
+          resolveManager(p) || '',
+          siteAddr,
+          p.site?.city || '',
+          p.site?.state || '',
+          toCsvDate(startRaw),
+          toCsvDate(endRaw),
+          Array.isArray(p.tags) ? p.tags.join('; ') : ''
+        ];
       });
 
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Projects_Export_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      showToast('CSV downloaded successfully.');
+      const suffix = selectedProjects.length > 0 ? `_Selected_${hydrated.length}` : '';
+      downloadExcelWorkbook({
+        sheetName: 'Projects',
+        headers,
+        rows,
+        filename: `Projects_Export${suffix}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      showToast(`Exported ${hydrated.length} project(s) as Excel (.xlsx).`);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Export failed'));
+      showToast(extractErrorMessage(err, 'Export failed'), 'error');
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -1331,10 +1520,10 @@ export function ProjectsPage() {
         manualPercent: val !== undefined ? Number(val) : manualProgressInput
       });
       setViewModalProject((prev) => prev ? { ...prev, progress: updatedProg } : prev);
-      showToast(`Progress calculation set to ${mode}`);
+      showToast(`Progress calculation set to ${mode}`, 'success');
       loadProjects(pagination.page);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Progress mode update failed'));
+      showToast(extractErrorMessage(err, 'Progress mode update failed'), 'error');
     }
   };
 
@@ -1345,13 +1534,13 @@ export function ProjectsPage() {
     try {
       const updated = await projectService.applyDefaultStages(projId);
       setStages(updated);
-      showToast('Default Drawing Stages applied in sequential order.');
+      showToast('Default Drawing Stages applied in sequential order.', 'success');
       // Refresh project to get updated auto progress
       const fresh = await projectService.getProjectById(projId);
       if (fresh) setViewModalProject(fresh);
       loadProjects(pagination.page);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to apply default stages'));
+      showToast(extractErrorMessage(err, 'Failed to apply default stages'), 'error');
     }
   };
 
@@ -1368,12 +1557,12 @@ export function ProjectsPage() {
       setStages([...stages, created]);
       setNewStageName('');
       setNewStageCode('');
-      showToast('Stage added.');
+      showToast('Stage added.', 'success');
       const fresh = await projectService.getProjectById(projId);
       if (fresh) setViewModalProject(fresh);
       loadProjects(pagination.page);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to add stage'));
+      showToast(extractErrorMessage(err, 'Failed to add stage'), 'error');
     }
   };
 
@@ -1389,9 +1578,9 @@ export function ProjectsPage() {
       setStages(freshStages);
       if (freshProj) setViewModalProject(freshProj);
       loadProjects(pagination.page);
-      showToast(`Stage marked ${newStatus}`);
+      showToast(`Stage marked ${newStatus}`, 'success');
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Stage update failed'));
+      showToast(extractErrorMessage(err, 'Stage update failed'), 'error');
     }
   };
 
@@ -1539,174 +1728,255 @@ export function ProjectsPage() {
         </div>
       )}
 
-      {/* 1. Page Header & KPI Summary Cards */}
+      {/* 1. Page Header */}
       <div className="projects-title-row">
         <div className="projects-header-left">
-          <h1 className="projects-heading">Architectural Projects</h1>
-          <p className="projects-subheading">Studio commissions, drawing stages, client accounts, and delivery timelines.</p>
+          <h1 className="projects-heading">
+            {currentView === 'list' ? 'Architectural Projects' : 'Site Reports'}
+          </h1>
+          <p className="projects-subheading">
+            {currentView === 'list'
+              ? 'Studio commissions, drawing stages, client accounts, and delivery timelines.'
+              : 'Field check-ins, site visit durations, and geotagged architectural photo logs.'}
+          </p>
         </div>
-        <div className="projects-title-actions">
-          <button
-            type="button"
-            className="btn-secondary-pill"
-            onClick={handleOpenTrash}
-            title="View deleted projects"
-          >
-            <Trash2 size={15} />
-            <span>Trash Bin</span>
-            {trashCount > 0 && <span className="btn-badge-counter">{trashCount}</span>}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary-pill"
-            onClick={handleExportCsv}
-            title="Export projects to CSV"
-          >
-            <Download size={15} />
-            <span>Export CSV</span>
-          </button>
-          <button
-            type="button"
-            className="btn-primary-pill"
-            onClick={() => {
-              setEditModalProject(null);
-              setFormData(initialFormState);
-              setFormTab('general');
-              setCreateModalOpen(true);
-            }}
-          >
-            <Plus size={16} />
-            <span>New Project</span>
-          </button>
-        </div>
+        {currentView === 'list' ? (
+          <div className="projects-title-actions">
+            <Dropdown
+              align="right"
+              trigger={
+                <button
+                  type="button"
+                  className="btn-secondary-pill"
+                  aria-label="More project actions"
+                >
+                  <MoreVertical size={15} />
+                  <span>More</span>
+                  {trashCount > 0 && <span className="btn-badge-counter">{trashCount}</span>}
+                </button>
+              }
+            >
+              <button
+                type="button"
+                className="dropdown-item"
+                onClick={handleExportCsv}
+                disabled={exportingCsv}
+              >
+                <Download size={15} className="dropdown-item-icon" />
+                <span>{exportingCsv ? 'Exporting Excel...' : 'Export Excel (.xlsx)'}</span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item"
+                onClick={handleOpenTrash}
+              >
+                <Trash2 size={15} className="dropdown-item-icon" />
+                <span>Trash Bin {trashCount > 0 ? `(${trashCount})` : ''}</span>
+              </button>
+            </Dropdown>
+            <button
+              type="button"
+              className="btn-primary-pill"
+              onClick={() => {
+                setEditModalProject(null);
+                setFormData(initialFormState);
+                setFormTab('general');
+                setCreateModalOpen(true);
+              }}
+            >
+              <Plus size={16} />
+              <span>New Project</span>
+            </button>
+          </div>
+        ) : (
+          <div className="projects-title-actions">
+            {currentView === 'visit-logs' ? (
+              <button
+                type="button"
+                className="btn-primary-pill"
+                onClick={() => {
+                  setNewLogForm({
+                    project: projects[0]?.name || 'Courtyard Villa Residence',
+                    engineer: usersDirectory[0]?.name || 'Mayur Mehta (Principal Architect)',
+                    weather: 'Sunny (32°C)',
+                    laborCount: 16,
+                    hoursWorked: 8,
+                    summary: '',
+                    tradeBreakdown: 'Civil, Masons & Structural'
+                  });
+                  setIsLogModalOpen(true);
+                }}
+              >
+                <Plus size={16} />
+                <span>Log Site Visit</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary-pill"
+                onClick={() => {
+                  setNewPhotoForm({
+                    project: projects[0]?.name || 'Aarohi Villa Residence',
+                    title: '',
+                    category: 'Site Progress',
+                    imageUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80'
+                  });
+                  setPhotoModalOpen(true);
+                }}
+              >
+                <Plus size={16} />
+                <span>Upload Site Photo</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Sub-Navigation Bar matching Sidebar Dropdown (List | Visit Log | Photos) */}
-      <div className="projects-subnav-bar">
-        <button
-          type="button"
-          className={`subnav-pill-btn ${currentView === 'list' ? 'active' : ''}`}
-          onClick={() => setSearchParams({ view: 'list' })}
-        >
-          <FolderKanban size={15} />
-          <span>Projects List</span>
-        </button>
-        <button
-          type="button"
-          className={`subnav-pill-btn ${currentView === 'visit-logs' ? 'active' : ''}`}
-          onClick={() => setSearchParams({ view: 'visit-logs' })}
-        >
-          <ClipboardList size={15} />
-          <span>Site Visit Logs ({siteLogs.length})</span>
-        </button>
-        <button
-          type="button"
-          className={`subnav-pill-btn ${currentView === 'photos' ? 'active' : ''}`}
-          onClick={() => setSearchParams({ view: 'photos' })}
-        >
-          <Camera size={15} />
-          <span>Site Photos Gallery ({projectPhotos.length})</span>
-        </button>
-      </div>
+      {/* Site Reports Top Tabs + User/Project & Date Range Toolbar */}
+      {(currentView === 'visit-logs' || currentView === 'photos') && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#FFFFFF', border: '1px solid #E5DFD5', borderRadius: '12px', overflow: 'hidden' }}>
+            <button
+              type="button"
+              onClick={() => setSearchParams({ view: 'visit-logs' })}
+              style={{
+                padding: '12px 16px',
+                border: 'none',
+                borderBottom: currentView === 'visit-logs' ? '2.5px solid #B89A74' : '2.5px solid transparent',
+                background: currentView === 'visit-logs' ? '#FAF8F5' : '#FFFFFF',
+                color: currentView === 'visit-logs' ? '#1E1A17' : '#7B6F62',
+                fontWeight: currentView === 'visit-logs' ? 700 : 500,
+                fontSize: '13.5px',
+                cursor: 'pointer'
+              }}
+            >
+              Visit Logs
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchParams({ view: 'photos' })}
+              style={{
+                padding: '12px 16px',
+                border: 'none',
+                borderBottom: currentView === 'photos' ? '2.5px solid #B89A74' : '2.5px solid transparent',
+                background: currentView === 'photos' ? '#FAF8F5' : '#FFFFFF',
+                color: currentView === 'photos' ? '#1E1A17' : '#7B6F62',
+                fontWeight: currentView === 'photos' ? 700 : 500,
+                fontSize: '13.5px',
+                cursor: 'pointer'
+              }}
+            >
+              Photos
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: '#FFFFFF', border: '1px solid #E5DFD5', borderRadius: '12px', padding: '10px 14px' }}>
+            <div style={{ display: 'inline-flex', background: '#F4F0EA', borderRadius: '8px', padding: '3px', border: '1px solid #E5DFD5' }}>
+              <button
+                type="button"
+                onClick={() => setSiteReportScope('user')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '5px 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  background: siteReportScope === 'user' ? '#FFFFFF' : 'transparent',
+                  color: siteReportScope === 'user' ? '#1E1A17' : '#7B6F62',
+                  boxShadow: siteReportScope === 'user' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                }}
+              >
+                User
+              </button>
+              <button
+                type="button"
+                onClick={() => setSiteReportScope('project')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '5px 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  background: siteReportScope === 'project' ? '#FFFFFF' : 'transparent',
+                  color: siteReportScope === 'project' ? '#1E1A17' : '#7B6F62',
+                  boxShadow: siteReportScope === 'project' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                }}
+              >
+                Project
+              </button>
+            </div>
+
+            {siteReportScope === 'user' ? (
+              <Select
+                size="sm"
+                id="site-report-user-select"
+                value={siteReportUser}
+                onChange={(e) => { setSiteReportUser(e.target.value); setLogPage(1); }}
+                options={[
+                  { value: 'ALL', label: 'All Users' },
+                  ...usersDirectory.map((u) => ({ value: u.name, label: u.name }))
+                ]}
+                style={{ width: 'auto', minWidth: '175px' }}
+              />
+            ) : (
+              <Select
+                size="sm"
+                id="site-report-project-select"
+                value={currentView === 'visit-logs' ? logFilterProject : photoFilterProject}
+                onChange={(e) => {
+                  if (currentView === 'visit-logs') { setLogFilterProject(e.target.value); setLogPage(1); }
+                  else setPhotoFilterProject(e.target.value);
+                }}
+                options={[
+                  { value: 'ALL', label: 'All Projects' },
+                  ...projects.map((p) => ({ value: p.name, label: `${p.projectCode || p.code || 'PRJ'} — ${p.name}` }))
+                ]}
+                style={{ width: 'auto', minWidth: '195px' }}
+              />
+            )}
+
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#7B6F62' }}>
+              <input
+                type="date"
+                value={siteReportFrom}
+                onChange={(e) => { setSiteReportFrom(e.target.value); setLogPage(1); }}
+                style={{ padding: '6px 9px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', fontSize: '12.5px', color: '#1E1A17' }}
+              />
+              <span>To</span>
+              <input
+                type="date"
+                value={siteReportTo}
+                onChange={(e) => { setSiteReportTo(e.target.value); setLogPage(1); }}
+                style={{ padding: '6px 9px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', fontSize: '12.5px', color: '#1E1A17' }}
+              />
+            </div>
+
+            {(siteReportUser !== 'ALL' || logFilterProject !== 'ALL' || photoFilterProject !== 'ALL' || siteReportFrom || siteReportTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSiteReportUser('ALL');
+                  setLogFilterProject('ALL');
+                  setPhotoFilterProject('ALL');
+                  setSiteReportFrom('');
+                  setSiteReportTo('');
+                  setLogPage(1);
+                }}
+                style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', fontSize: '12px', color: '#7B6F62', cursor: 'pointer' }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* VIEW 1: PROJECTS LIST VIEW */}
       {currentView === 'list' && (
         <>
-          {/* Summary Facet Cards */}
-          <div className="m17-summary-grid">
-        <div
-          className={`m17-summary-card ${statusFilter === 'IN_PROGRESS' ? 'active-filter' : ''}`}
-          onClick={() => setStatusFilter(statusFilter === 'IN_PROGRESS' ? 'all' : 'IN_PROGRESS')}
-        >
-          <div className="summary-card-top">
-            <span className="summary-circle-icon icon-in-progress">
-              <Clock size={15} />
-            </span>
-            <span className="summary-title-text">Active Projects</span>
-          </div>
-          <div className="summary-card-main">
-            <span className={`summary-card-val ${!summary.byStatus?.IN_PROGRESS ? 'val-zero' : ''}`}>
-              {summary.byStatus?.IN_PROGRESS || 0}
-            </span>
-            <span className="summary-card-sub">In progress</span>
-          </div>
-        </div>
-
-        <div
-          className={`m17-summary-card ${statusFilter === 'COMPLETED' ? 'active-filter' : ''}`}
-          onClick={() => setStatusFilter(statusFilter === 'COMPLETED' ? 'all' : 'COMPLETED')}
-        >
-          <div className="summary-card-top">
-            <span className="summary-circle-icon icon-completed">
-              <CheckCircle2 size={15} />
-            </span>
-            <span className="summary-title-text">Completed Delivery</span>
-          </div>
-          <div className="summary-card-main">
-            <span className={`summary-card-val ${!summary.byStatus?.COMPLETED ? 'val-zero' : ''}`}>
-              {summary.byStatus?.COMPLETED || 0}
-            </span>
-            <span className="summary-card-sub">Handed over</span>
-          </div>
-        </div>
-
-        <div
-          className={`m17-summary-card ${statusFilter === 'ON_HOLD' ? 'active-filter' : ''}`}
-          onClick={() => setStatusFilter(statusFilter === 'ON_HOLD' ? 'all' : 'ON_HOLD')}
-        >
-          <div className="summary-card-top">
-            <span className="summary-circle-icon icon-on-hold">
-              <PauseCircle size={15} />
-            </span>
-            <span className="summary-title-text">On Hold & Review</span>
-          </div>
-          <div className="summary-card-main">
-            <span className={`summary-card-val ${!summary.byStatus?.ON_HOLD ? 'val-zero' : ''}`}>
-              {summary.byStatus?.ON_HOLD || 0}
-            </span>
-            <span className="summary-card-sub">Under review</span>
-          </div>
-        </div>
-
-        <div className="m17-summary-card">
-          <div className="summary-card-top">
-            <span className="summary-circle-icon icon-overdue">
-              <AlertTriangle size={15} />
-            </span>
-            <span className="summary-title-text">Overdue Milestones</span>
-          </div>
-          <div className="summary-card-main">
-            <span className={`summary-card-val ${!summary.overdue ? 'val-zero' : ''}`}>
-              {summary.overdue || 0}
-            </span>
-            {summary.overdue === 0 ? (
-              <span className="pill-all-clear">ALL CLEAR</span>
-            ) : (
-              <span className="pill-attention">NEEDS ACTION</span>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`m17-summary-card ${statusFilter === 'all' ? 'active-filter' : ''}`}
-          onClick={() => setStatusFilter('all')}
-        >
-          <div className="summary-card-top">
-            <span className="summary-circle-icon icon-portfolio">
-              <Building size={15} />
-            </span>
-            <span className="summary-title-text">Total Portfolio</span>
-          </div>
-          <div className="summary-card-main">
-            <span className="summary-card-val">
-              {summary.total || projects.length}
-            </span>
-            <span className="summary-card-sub">Total records</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Filter & Search Bar */}
+          {/* 1. Filter & Search Bar */}
       <div className="projects-filter-bar">
         <div className="filter-left-controls">
           <button
@@ -1806,6 +2076,52 @@ export function ProjectsPage() {
             <>
               <span className="meta-separator">•</span>
               <span className="selected-count-badge">{selectedProjects.length} selected</span>
+              <button
+                type="button"
+                className="btn-secondary-pill"
+                style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                onClick={handleExportCsv}
+              >
+                <Download size={12} /> Export Selected
+              </button>
+              <button
+                type="button"
+                className="btn-secondary-pill"
+                style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: 'Archive Selected Projects?',
+                    message: `Archive ${selectedProjects.length} selected project(s)?`,
+                    confirmText: 'Archive',
+                    cancelText: 'Cancel',
+                    variant: 'warning'
+                  });
+                  if (!ok) return;
+                  const results = await Promise.allSettled(
+                    selectedProjects.map((id) => projectService.archiveProject(id))
+                  );
+                  const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+                  const failed = results.length - succeeded;
+                  setSelectedProjects([]);
+                  loadProjects(pagination.page);
+                  loadSummary();
+                  if (failed === 0) {
+                    showToast(`Archived ${succeeded} project(s).`, 'success');
+                  } else {
+                    showToast(`Archived ${succeeded} project(s), ${failed} failed.`, 'error');
+                  }
+                }}
+              >
+                <Archive size={12} /> Archive
+              </button>
+              <button
+                type="button"
+                className="btn-secondary-pill"
+                style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                onClick={() => setSelectedProjects([])}
+              >
+                Clear
+              </button>
             </>
           )}
         </div>
@@ -1912,8 +2228,21 @@ export function ProjectsPage() {
                 const contactDisplay = contactParts.length > 0 ? contactParts.join(' • ') : (proj.client?.email || null);
 
                 return (
-                  <tr key={projId} className="project-data-row">
-                    <td className="td-check">
+                  <tr
+                    key={projId}
+                    className="project-data-row"
+                    onClick={() => navigate(`/projects/${projId}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/projects/${projId}`);
+                      }
+                    }}
+                    tabIndex={0}
+                    role="link"
+                    aria-label={`Open ${proj.name} dashboard`}
+                  >
+                    <td className="td-check" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         className="table-checkbox"
@@ -1924,7 +2253,6 @@ export function ProjectsPage() {
                     </td>
                     <td
                       className="td-title-cell"
-                      onClick={() => handleOpenViewModal(proj)}
                       title={`${proj.name} (${proj.projectCode || proj.code || 'PRJ'})`}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1968,42 +2296,15 @@ export function ProjectsPage() {
                         <span className="manager-name">{managerName}</span>
                       </div>
                     </td>
-                    <td className="td-action">
-                      <div className="row-action-btns">
-                        <button
-                          type="button"
-                          className="row-btn"
-                          title="View project dashboard"
-                          onClick={() => handleOpenViewModal(proj)}
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="row-btn"
-                          title="Change status"
-                          onClick={() => {
-                            setStatusModalProject(proj);
-                            setTargetStatus(proj.status || 'IN_PROGRESS');
-                          }}
-                        >
-                          <ShieldCheck size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="row-btn"
-                          title="Edit project metadata"
-                          onClick={() => handleOpenEdit(proj)}
-                        >
-                          <Edit size={15} />
-                        </button>
+                    <td className="td-action" onClick={(e) => e.stopPropagation()}>
+                      <div className="row-action-btns" style={{ justifyContent: 'center' }}>
                         <Dropdown
                           align="right"
                           trigger={({ isOpen }) => (
                             <button
                               type="button"
                               className={`row-btn ${isOpen ? 'active' : ''}`}
-                              title="More actions"
+                              title="Project actions"
                               aria-haspopup="true"
                               aria-expanded={isOpen}
                             >
@@ -2011,6 +2312,33 @@ export function ProjectsPage() {
                             </button>
                           )}
                         >
+                          <button
+                            type="button"
+                            className="dropdown-item"
+                            onClick={() => navigate(`/projects/${projId}`)}
+                          >
+                            <Eye size={15} className="dropdown-item-icon" />
+                            <span>Open Project Dashboard</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="dropdown-item"
+                            onClick={() => handleOpenEdit(proj)}
+                          >
+                            <Edit size={15} className="dropdown-item-icon" />
+                            <span>Edit Project</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="dropdown-item"
+                            onClick={() => {
+                              setStatusModalProject(proj);
+                              setTargetStatus(proj.status || 'IN_PROGRESS');
+                            }}
+                          >
+                            <ShieldCheck size={15} className="dropdown-item-icon" />
+                            <span>Change Status</span>
+                          </button>
                           <button
                             type="button"
                             className="dropdown-item"
@@ -2025,18 +2353,7 @@ export function ProjectsPage() {
                             onClick={() => handleToggleArchive(proj)}
                           >
                             <Archive size={15} className="dropdown-item-icon" />
-                            <span>{proj.isArchived ? 'Unarchive' : 'Archive Project'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="dropdown-item"
-                            onClick={() => {
-                              setStatusModalProject(proj);
-                              setTargetStatus(proj.status || 'IN_PROGRESS');
-                            }}
-                          >
-                            <ShieldCheck size={15} className="dropdown-item-icon" />
-                            <span>Change Status</span>
+                            <span>{proj.isArchived ? 'Unarchive Project' : 'Archive Project'}</span>
                           </button>
                           <div className="dropdown-divider" />
                           <button
@@ -2062,9 +2379,23 @@ export function ProjectsPage() {
 
       {/* VIEW 2: SITE VISIT LOGS */}
       {currentView === 'visit-logs' && (() => {
+        const filterLogProj = logFilterProject !== 'ALL'
+          ? projects.find((p) => (p._id || p.id) === logFilterProject || p.name === logFilterProject)
+          : null;
         const filteredSiteLogs = siteLogs.filter((log) => {
-          if (logFilterProject === 'ALL') return true;
-          return (log.project || '').toLowerCase().includes(logFilterProject.toLowerCase());
+          if (siteReportScope === 'project' && logFilterProject !== 'ALL') {
+            const matchById = filterLogProj && log.projectId && String(log.projectId) === String(filterLogProj._id || filterLogProj.id);
+            const targetName = (filterLogProj?.name || logFilterProject).toLowerCase();
+            const matchByName = (log.project || '').toLowerCase() === targetName || (log.project || '').toLowerCase().includes(targetName);
+            if (!matchById && !matchByName) return false;
+          }
+          if (siteReportScope === 'user' && siteReportUser !== 'ALL') {
+            if (!(log.engineer || '').toLowerCase().includes(siteReportUser.toLowerCase())) return false;
+          }
+          const logDay = log.date ? String(log.date).slice(0, 10) : '';
+          if (siteReportFrom && logDay && logDay < siteReportFrom) return false;
+          if (siteReportTo && logDay && logDay > siteReportTo) return false;
+          return true;
         });
 
         const totalLogs = filteredSiteLogs.length;
@@ -2073,55 +2404,54 @@ export function ProjectsPage() {
         const startIndex = (safePage - 1) * LOGS_PER_PAGE;
         const paginatedLogs = filteredSiteLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
 
-        const totalSiteLabor = filteredSiteLogs.reduce((sum, l) => sum + (Number(l.laborCount) || 0), 0);
+        const uniqueDays = new Set(filteredSiteLogs.map((l) => String(l.date || '').slice(0, 10)).filter(Boolean)).size;
+        const uniqueUsers = new Set(filteredSiteLogs.map((l) => l.engineer).filter(Boolean)).size;
         const totalSiteHours = filteredSiteLogs.reduce((sum, l) => sum + (Number(l.hoursWorked) || 0), 0);
 
-        const projectFilterOptions = [
-          { value: 'ALL', label: `All Projects (${siteLogs.length} logs)` },
-          ...projects.map((p) => ({ value: p.name, label: p.name }))
-        ];
+        const exportVisitReport = () => {
+          downloadExcelWorkbook({
+            sheetName: 'Site Visit Logs',
+            headers: ['No.', 'User Name', 'Project', 'Date', 'Duration (hrs)', 'Observation'],
+            rows: filteredSiteLogs.map((l, idx) => [
+              idx + 1,
+              l.engineer || '',
+              l.project || '',
+              String(l.date || '').slice(0, 10),
+              l.hoursWorked || 8,
+              l.summary || ''
+            ]),
+            filename: `site-visit-report-${new Date().toISOString().slice(0, 10)}.xlsx`
+          });
+        };
 
         return (
           <div className="site-visit-logs-view">
-            {/* Minimalist Studio Toolbar */}
-            <div className="view-toolbar-row">
-              <div className="view-toolbar-left">
-                <span className="view-toolbar-label">Filter by Project:</span>
-                <Select
-                  value={logFilterProject}
-                  onChange={(e) => {
-                    setLogFilterProject(e.target.value);
-                    setLogPage(1);
-                  }}
-                  options={projectFilterOptions}
-                  className="view-project-select-theme"
-                />
-              </div>
-
-              <div className="view-toolbar-right">
-                <span className="subview-stats-pill">
-                  <strong>{totalLogs}</strong> Site Visits &nbsp;•&nbsp; <strong>{totalSiteLabor}</strong> Active Laborers &nbsp;•&nbsp; <strong>{totalSiteHours}h</strong> On-Site
-                </span>
+            {/* Summary Metrics + View All + Report Row */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="subview-stats-pill">Total Days Visit <strong>{uniqueDays}</strong></span>
+                <span className="subview-stats-pill">Total Users Visit <strong>{uniqueUsers}</strong></span>
+                <span className="subview-stats-pill">Total Duration <strong>{totalSiteHours}:00:00</strong></span>
                 <button
                   type="button"
-                  className="btn-primary-pill"
+                  className="btn-secondary-pill"
                   onClick={() => {
-                    setNewLogForm({
-                      project: projects[0]?.name || 'Courtyard Villa Residence',
-                      engineer: usersDirectory[0]?.name || 'Mayur Mehta (Principal Architect)',
-                      weather: 'Sunny (32°C)',
-                      laborCount: 16,
-                      hoursWorked: 8,
-                      summary: '',
-                      tradeBreakdown: 'Civil, Masons & Structural'
-                    });
-                    setIsLogModalOpen(true);
+                    setSiteReportUser('ALL');
+                    setLogFilterProject('ALL');
+                    setSiteReportFrom('');
+                    setSiteReportTo('');
+                    setLogPage(1);
                   }}
                 >
-                  <Plus size={16} />
-                  <span>Record Site Visit Log</span>
+                  <MapPin size={14} /> View All
+                </button>
+                <button type="button" className="btn-secondary-pill" onClick={exportVisitReport}>
+                  <Download size={14} /> Report
                 </button>
               </div>
+              <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
+                Total Record: <strong>{totalLogs}</strong> | Current Records: <strong>{paginatedLogs.length}</strong>
+              </span>
             </div>
 
             {/* Simple, Professional Architectural Site Logs Table Listing */}
@@ -2251,67 +2581,121 @@ export function ProjectsPage() {
         );
       })()}
 
-      {/* VIEW 3: SITE PHOTOS GALLERY */}
-      {currentView === 'photos' && (
-        <div className="site-photos-gallery-view">
-          <div className="view-toolbar-row">
-            <div className="view-toolbar-left">
-              <span className="view-toolbar-label">Filter by Project:</span>
-              <Select
-                value={photoFilterProject}
-                onChange={(e) => setPhotoFilterProject(e.target.value)}
-                options={[
-                  { value: 'ALL', label: `All Projects (${projectPhotos.length} photos)` },
-                  ...projects.map((p) => ({ value: p.name, label: p.name }))
-                ]}
-                className="view-project-select-theme"
-              />
-            </div>
-            <button
-              type="button"
-              className="btn-primary-pill"
-              onClick={() => {
-                setNewPhotoForm({
-                  project: projects[0]?.name || 'Aarohi Villa Residence',
-                  title: '',
-                  category: 'Site Progress',
-                  imageUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80'
-                });
-                setPhotoModalOpen(true);
-              }}
-            >
-              <Plus size={16} />
-              <span>Upload Site Photo</span>
-            </button>
-          </div>
+      {/* VIEW 3: SITE REPORTS -> PHOTOS */}
+      {currentView === 'photos' && (() => {
+        const filterPhotoProj = photoFilterProject !== 'ALL'
+          ? projects.find((p) => (p._id || p.id) === photoFilterProject || p.name === photoFilterProject)
+          : null;
+        const filteredPhotos = projectPhotos.filter((photo) => {
+          if (siteReportScope === 'project' && photoFilterProject !== 'ALL') {
+            const matchById = filterPhotoProj && photo.projectId && String(photo.projectId) === String(filterPhotoProj._id || filterPhotoProj.id);
+            const targetName = (filterPhotoProj?.name || photoFilterProject).toLowerCase();
+            const matchByName = (photo.project || '').toLowerCase() === targetName || (photo.project || '').toLowerCase().includes(targetName);
+            if (!matchById && !matchByName) return false;
+          }
+          if (siteReportScope === 'user' && siteReportUser !== 'ALL') {
+            if (!(photo.photographer || '').toLowerCase().includes(siteReportUser.toLowerCase())) return false;
+          }
+          if (siteReportFrom && photo.date && photo.date < siteReportFrom) return false;
+          if (siteReportTo && photo.date && photo.date > siteReportTo) return false;
+          return true;
+        });
 
-          <div className="photos-gallery-grid">
-            {projectPhotos.filter((photo) => {
-              if (photoFilterProject === 'ALL') return true;
-              return (photo.project || '').toLowerCase().includes(photoFilterProject.toLowerCase());
-            }).map((photo) => (
-              <div
-                key={photo.id}
-                className="site-photo-card"
-                onClick={() => setPreviewPhoto(photo)}
-              >
-                <div className="photo-image-wrap">
-                  <img src={photo.imageUrl} alt={photo.title} className="site-photo-img" />
-                  <span className="photo-category-pill">{photo.category}</span>
-                </div>
-                <div className="photo-card-info">
-                  <span className="photo-project-name">{photo.project}</span>
-                  <h4 className="photo-title">{photo.title}</h4>
-                  <div className="photo-footer-meta">
-                    <span className="photo-date">{photo.date}</span>
-                    <span className="photo-author">{photo.photographer}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+        const exportPhotosReport = () => {
+          downloadExcelWorkbook({
+            sheetName: 'Site Photos',
+            headers: ['No.', 'Date', 'Project', 'Area', 'Remarks', 'Photographer'],
+            rows: filteredPhotos.map((p, idx) => [
+              idx + 1,
+              p.date || '',
+              p.project || '',
+              p.category || '',
+              p.title || '',
+              p.photographer || ''
+            ]),
+            filename: `site-photos-report-${new Date().toISOString().slice(0, 10)}.xlsx`
+          });
+        };
+
+        return (
+          <div className="site-photos-gallery-view">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+              <button type="button" className="btn-secondary-pill" onClick={exportPhotosReport}>
+                <Download size={14} /> Report
+              </button>
+              <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
+                Total Record: <strong>{filteredPhotos.length}</strong> | Current Records: <strong>{filteredPhotos.length}</strong>
+              </span>
+            </div>
+
+            <div className="subview-table-wrapper">
+              <table className="subview-data-table">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Date</th>
+                    <th>Project Code &amp; Title</th>
+                    <th>Area</th>
+                    <th>Remarks</th>
+                    <th>Media</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {photosLoading ? (
+                    <tr>
+                      <td colSpan={6} className="empty-subview-cell">
+                        Loading site photos from studio drive...
+                      </td>
+                    </tr>
+                  ) : filteredPhotos.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-subview-cell">
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '20px 0' }}>
+                          <Camera size={28} color="#B89A74" />
+                          <span style={{ fontWeight: 600, color: '#1E1A17' }}>No site photos found</span>
+                          <Button size="sm" variant="primary" icon={Plus} onClick={() => setPhotoModalOpen(true)}>
+                            Upload Site Photo
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPhotos.map((photo, idx) => (
+                      <tr key={photo.id}>
+                        <td>{idx + 1}</td>
+                        <td>{photo.date}</td>
+                        <td className="log-td-project">{photo.project}</td>
+                        <td><Badge variant="neutral">{photo.category}</Badge></td>
+                        <td>{photo.title}</td>
+                        <td>
+                          {photo.imageUrl ? (
+                            <img
+                              src={photo.imageUrl}
+                              alt={photo.title}
+                              onClick={() => setPreviewPhoto(photo)}
+                              style={{ width: '56px', height: '40px', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', border: '1px solid #E5DFD5' }}
+                              title="Click to preview"
+                            />
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={Download}
+                              onClick={() => driveService.downloadFile(photo.id, photo.title)}
+                            >
+                              View
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Record Site Visit Log Modal */}
       <Modal
@@ -2322,10 +2706,17 @@ export function ProjectsPage() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            const chosenName = newLogForm.project || projects[0]?.name || '';
+            const matchedProj = projects.find((p) => p.name === chosenName || (p._id || p.id) === chosenName) || projects[0];
+            if (!matchedProj) {
+              showToast('Please select a valid project before recording a visit log.', 'error');
+              return;
+            }
             const newEntry = {
               id: `log_${Date.now()}`,
-              project: newLogForm.project || projects[0]?.name || 'Courtyard Villa Residence',
-              engineer: newLogForm.engineer || usersDirectory[0]?.name || 'Mayur Mehta (Principal Architect)',
+              projectId: matchedProj._id || matchedProj.id,
+              project: matchedProj.name || chosenName || 'Studio Project',
+              engineer: newLogForm.engineer || user?.name || usersDirectory[0]?.name || 'Studio Architect',
               weather: newLogForm.weather || 'Sunny (32°C)',
               laborCount: Number(newLogForm.laborCount) || 16,
               hoursWorked: Number(newLogForm.hoursWorked) || 8,
@@ -2333,10 +2724,28 @@ export function ProjectsPage() {
               tradeBreakdown: newLogForm.tradeBreakdown || 'Civil & Masons',
               date: new Date().toISOString()
             };
-            await logService.createLog(newEntry);
-            setSiteLogs((prev) => [newEntry, ...prev.filter((l) => l.id !== newEntry.id)]);
-            setIsLogModalOpen(false);
-            showToast('Site visit log recorded successfully', 'success');
+            try {
+              await logService.createLog(newEntry);
+              const refreshed = await logService.getLogs().catch(() => null);
+              if (Array.isArray(refreshed) && refreshed.length > 0) {
+                setSiteLogs(refreshed);
+              } else {
+                setSiteLogs((prev) => [newEntry, ...prev.filter((l) => l.id !== newEntry.id)]);
+              }
+              setIsLogModalOpen(false);
+              setNewLogForm({
+                project: '',
+                engineer: '',
+                weather: 'Sunny (32°C)',
+                laborCount: '18',
+                hoursWorked: '8',
+                tradeBreakdown: '',
+                summary: ''
+              });
+              showToast('Site visit log recorded successfully', 'success');
+            } catch (err) {
+              showToast(extractErrorMessage(err, 'Failed to record site visit log'), 'error');
+            }
           }}
           className="subview-modal-form"
         >
@@ -2347,7 +2756,7 @@ export function ProjectsPage() {
               value={newLogForm.project}
               onChange={(e) => setNewLogForm((prev) => ({ ...prev, project: e.target.value }))}
               options={projects.length > 0 ? projects.map((p) => ({ value: p.name, label: p.name })) : [
-                { value: 'Courtyard Villa Residence', label: 'Courtyard Villa Residence' }
+                { value: '', label: 'No projects available' }
               ]}
               required
             />
@@ -2421,24 +2830,55 @@ export function ProjectsPage() {
       {/* Upload Site Photo Modal */}
       <Modal
         isOpen={photoModalOpen}
-        onClose={() => setPhotoModalOpen(false)}
+        onClose={() => {
+          if (!photoUploading) setPhotoModalOpen(false);
+        }}
         title="Upload Site Progress Photo"
       >
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const newPhoto = {
-              id: `photo_${Date.now()}`,
-              project: newPhotoForm.project || projects[0]?.name || 'Project Site',
-              title: newPhotoForm.title || 'Site Progress Photo',
-              category: newPhotoForm.category || 'Site Progress',
-              date: new Date().toISOString().slice(0, 10),
-              imageUrl: newPhotoForm.imageUrl,
-              photographer: 'Lead Architect / Engineer'
-            };
-            setProjectPhotos([newPhoto, ...projectPhotos]);
-            setPhotoModalOpen(false);
-            showToast('Site photo uploaded to gallery', 'success');
+            const targetProjectId = newPhotoForm.projectId || projects[0]?._id || projects[0]?.id;
+            if (!targetProjectId) {
+              showToast('Please select a project first', 'error');
+              return;
+            }
+            if (!newPhotoForm.file) {
+              showToast('Please select an image file to upload', 'error');
+              return;
+            }
+            setPhotoUploading(true);
+            try {
+              const normalized = await normalizeFileForUpload(newPhotoForm.file);
+              const trimmedTitle = newPhotoForm.title?.trim();
+              let fileToUpload = normalized;
+              if (trimmedTitle) {
+                const origName = normalized.name || 'photo.jpg';
+                const dotIdx = origName.lastIndexOf('.');
+                const ext = dotIdx !== -1 ? origName.slice(dotIdx) : '.jpg';
+                const safeTitle = trimmedTitle.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
+                fileToUpload = new File([normalized], `${safeTitle}${ext}`, { type: normalized.type });
+              }
+              const browseRoot = await driveService.browse({ space: 'PROJECT', projectId: targetProjectId }).catch(() => null);
+              const siteFolder = (browseRoot?.folders || []).find((fld) =>
+                /(site|photo|progress|media)/i.test(fld.name || '')
+              );
+              const formDataUpload = new FormData();
+              formDataUpload.append('projectId', targetProjectId);
+              if (siteFolder?._id || siteFolder?.id) {
+                formDataUpload.append('folderId', siteFolder._id || siteFolder.id);
+              }
+              formDataUpload.append('files', fileToUpload);
+              await driveService.uploadFiles(formDataUpload);
+              setPhotoModalOpen(false);
+              setNewPhotoForm({ projectId: '', title: '', category: 'Site Progress', file: null });
+              showToast('Site photo uploaded to project drive', 'success');
+              loadSitePhotos(projects);
+            } catch (err) {
+              showToast(extractErrorMessage(err, 'Failed to upload site photo'), 'error');
+            } finally {
+              setPhotoUploading(false);
+            }
           }}
           className="subview-modal-form"
         >
@@ -2446,46 +2886,37 @@ export function ProjectsPage() {
             <Select
               label="Project *"
               id="new-photo-project"
-              value={newPhotoForm.project}
-              onChange={(e) => setNewPhotoForm({ ...newPhotoForm, project: e.target.value })}
-              options={projects.length > 0 ? projects.map((p) => ({ value: p.name, label: p.name })) : [
-                { value: 'General Project Site', label: 'General Project Site' }
-              ]}
+              value={newPhotoForm.projectId || projects[0]?._id || projects[0]?.id || ''}
+              onChange={(e) => setNewPhotoForm({ ...newPhotoForm, projectId: e.target.value })}
+              options={projects.map((p) => ({ value: p._id || p.id, label: p.name }))}
               required
             />
           </div>
 
           <Input
-            label="Photo Title / Description *"
+            label="Photo Title / Description"
             value={newPhotoForm.title}
             onChange={(e) => setNewPhotoForm({ ...newPhotoForm, title: e.target.value })}
             placeholder="e.g. 1st Floor Slab Casting in Progress"
-            required
           />
 
-          <div className="form-row-2">
-            <Input
-              label="Stage / Category *"
-              value={newPhotoForm.category}
-              onChange={(e) => setNewPhotoForm({ ...newPhotoForm, category: e.target.value })}
-              placeholder="e.g. Foundation, Structural, Facade"
+          <div className="form-group">
+            <label className="form-label">Site Photo File (JPEG, PNG, WebP) *</label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={(e) => setNewPhotoForm({ ...newPhotoForm, file: e.target.files?.[0] || null })}
               required
-            />
-            <Input
-              label="Image URL *"
-              value={newPhotoForm.imageUrl}
-              onChange={(e) => setNewPhotoForm({ ...newPhotoForm, imageUrl: e.target.value })}
-              placeholder="https://..."
-              required
+              disabled={photoUploading}
             />
           </div>
 
           <div className="modal-actions-row">
-            <Button variant="secondary" onClick={() => setPhotoModalOpen(false)}>
+            <Button variant="secondary" onClick={() => setPhotoModalOpen(false)} disabled={photoUploading}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" icon={Camera}>
-              Add to Gallery
+            <Button type="submit" variant="primary" icon={Camera} disabled={photoUploading}>
+              {photoUploading ? 'Uploading...' : 'Upload Photo'}
             </Button>
           </div>
         </form>
@@ -2637,18 +3068,6 @@ export function ProjectsPage() {
                   <Users size={14} />
                   <span>Team Members</span>
                   <span className="pmodal-count-pill">{viewModalProject.members?.length || 1}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pmodal-tab ${modalTab === 'partners' ? 'active' : ''}`}
-                  onClick={() => {
-                    setModalTab('partners');
-                    loadDirectoryLookups();
-                  }}
-                >
-                  <Building2 size={14} />
-                  <span>Directory Partners</span>
-                  <span className="pmodal-count-pill">{projectPartners.length}</span>
                 </button>
                 <button
                   type="button"
@@ -2928,16 +3347,18 @@ export function ProjectsPage() {
                           <span className="stage-code-text">{stg.code}</span>
                         </div>
                         <div className="stage-status-actions">
-                          <select
-                            className={`stage-status-select status-${(stg.status || 'NOT_STARTED').toLowerCase()}`}
+                          <Select
+                            size="sm"
                             value={stg.status || 'NOT_STARTED'}
                             onChange={(e) => handleUpdateStageStatus(stg._id || stg.id, e.target.value)}
-                          >
-                            <option value="NOT_STARTED">Not Started</option>
-                            <option value="IN_PROGRESS">In Progress</option>
-                            <option value="DONE">Done</option>
-                            <option value="SKIPPED">Skipped</option>
-                          </select>
+                            options={[
+                              { value: 'NOT_STARTED', label: 'Not Started' },
+                              { value: 'IN_PROGRESS', label: 'In Progress' },
+                              { value: 'DONE', label: 'Done' },
+                              { value: 'SKIPPED', label: 'Skipped' }
+                            ]}
+                            style={{ width: '135px' }}
+                          />
                           {stg.status === 'NOT_STARTED' && (
                             <button
                               type="button"
@@ -2997,26 +3418,18 @@ export function ProjectsPage() {
                         <span className="member-email">{mem.email || 'Company User'}</span>
                       </div>
                       <div className="member-role-badge">
-                        <select
+                        <Select
+                          size="sm"
                           value={mem.role || 'MEMBER'}
                           onChange={(e) => handleUpdateMemberRole(mem.userId || mem._id, e.target.value)}
-                          className="member-role-select"
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            border: '1px solid #D1D5DB',
-                            background: mem.role === 'MANAGER' ? '#EAE5DF' : '#FFF',
-                            color: '#1E1A17',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <option value="MEMBER">MEMBER</option>
-                          <option value="LEAD">LEAD</option>
-                          <option value="VIEWER">VIEWER</option>
-                          <option value="MANAGER">MANAGER</option>
-                        </select>
+                          options={[
+                            { value: 'MEMBER', label: 'MEMBER' },
+                            { value: 'LEAD', label: 'LEAD' },
+                            { value: 'VIEWER', label: 'VIEWER' },
+                            { value: 'MANAGER', label: 'MANAGER' }
+                          ]}
+                          style={{ width: '115px' }}
+                        />
                       </div>
                       <div className="member-actions">
                         {mem.role !== 'MANAGER' && (
@@ -3036,31 +3449,34 @@ export function ProjectsPage() {
 
                 {/* Add Team Member */}
                 <form onSubmit={handleAddTeamMember} className="add-member-form">
-                  <select
-                    className="m17-select-input"
+                  <Select
+                    size="sm"
                     value={selectedUserToAdd}
                     onChange={(e) => setSelectedUserToAdd(e.target.value)}
-                    required
-                  >
-                    <option value="">Select Company User to Add...</option>
-                    {usersDirectory.map((u) => (
-                      <option key={u._id || u.id} value={u._id || u.id}>
-                        {u.name} ({u.designation || u.email})
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select Company User to Add..."
+                    options={[
+                      { value: '', label: 'Select Company User to Add...' },
+                      ...usersDirectory.map((u) => ({
+                        value: u._id || u.id,
+                        label: u.name,
+                        sublabel: u.designation || u.email
+                      }))
+                    ]}
+                    style={{ flex: 1 }}
+                  />
 
-                  <select
-                    className="m17-select-input"
-                    style={{ maxWidth: 150 }}
+                  <Select
+                    size="sm"
                     value={selectedRoleToAdd}
                     onChange={(e) => setSelectedRoleToAdd(e.target.value)}
-                  >
-                    <option value="MEMBER">MEMBER</option>
-                    <option value="LEAD">LEAD</option>
-                    <option value="VIEWER">VIEWER</option>
-                    <option value="MANAGER">MANAGER (Reassign)</option>
-                  </select>
+                    options={[
+                      { value: 'MEMBER', label: 'MEMBER' },
+                      { value: 'LEAD', label: 'LEAD' },
+                      { value: 'VIEWER', label: 'VIEWER' },
+                      { value: 'MANAGER', label: 'MANAGER (Reassign)' }
+                    ]}
+                    style={{ width: '165px' }}
+                  />
 
                   <Button size="sm" variant="primary" type="submit" icon={Plus}>
                     Assign to Project

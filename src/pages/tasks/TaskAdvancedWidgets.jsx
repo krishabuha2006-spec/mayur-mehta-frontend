@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/common/Button/Button';
 import { Input } from '../../components/common/Input/Input';
+import { Select } from '../../components/common/Select/Select';
 import { taskAdvancedService } from '../../services/taskAdvancedService';
 import { formatDate } from '../../utils/formatDate';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -129,34 +130,22 @@ export function TaskRemindersWidget({ taskId, showToast }) {
       )}
 
       {/* Add reminder mini form */}
-      <form onSubmit={handleAddReminder} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+      <form onSubmit={handleAddReminder} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="datetime-local"
+          className="task-widget-input"
           value={remindAt}
           onChange={(e) => setRemindAt(e.target.value)}
           required
-          style={{
-            flex: 1,
-            padding: '5px 8px',
-            fontSize: '12px',
-            borderRadius: '6px',
-            border: '1px solid #D1D5DB',
-            background: '#FFFFFF'
-          }}
+          style={{ flex: 1, minWidth: '170px' }}
         />
         <input
           type="text"
+          className="task-widget-input"
           placeholder="Note (optional)"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          style={{
-            flex: 1,
-            padding: '5px 8px',
-            fontSize: '12px',
-            borderRadius: '6px',
-            border: '1px solid #D1D5DB',
-            background: '#FFFFFF'
-          }}
+          style={{ flex: 1, minWidth: '130px' }}
         />
         <Button size="sm" type="submit" variant="secondary" disabled={submitting || !remindAt}>
           Add
@@ -236,7 +225,7 @@ export function TaskDependenciesWidget({ taskId, otherTasks = [], showToast }) {
     <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #E5E7EB' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
         <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <GitCommit size={14} style={{ color: '#3B82F6' }} /> Task Dependencies & Workflow Links
+          <GitCommit size={14} style={{ color: '#B08D57' }} /> Task Dependencies & Workflow Links
         </h4>
       </div>
 
@@ -290,26 +279,20 @@ export function TaskDependenciesWidget({ taskId, otherTasks = [], showToast }) {
 
           {/* Add Predecessor selector */}
           {otherTasks.length > 0 && (
-            <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-              <select
+            <div style={{ display: 'flex', gap: '6px', marginTop: '4px', alignItems: 'center' }}>
+              <Select
+                size="sm"
                 value={selectedPredId}
                 onChange={(e) => setSelectedPredId(e.target.value)}
-                style={{
-                  flex: 1,
-                  padding: '5px 8px',
-                  borderRadius: '6px',
-                  border: '1px solid #D1D5DB',
-                  background: '#FFFFFF',
-                  fontSize: '12px'
-                }}
-              >
-                <option value="">Select predecessor task...</option>
-                {otherTasks
-                  .filter((t) => (t.id || t._id) !== taskId)
-                  .map((t) => (
-                    <option key={t.id || t._id} value={t.id || t._id}>{t.title || t.name}</option>
-                  ))}
-              </select>
+                placeholder="Select predecessor task..."
+                options={[
+                  { value: '', label: 'Select predecessor task...' },
+                  ...otherTasks
+                    .filter((t) => (t.id || t._id) !== taskId)
+                    .map((t) => ({ value: t.id || t._id, label: t.title || t.name }))
+                ]}
+                style={{ flex: 1 }}
+              />
               <Button size="sm" variant="secondary" onClick={handleAddPredecessor} disabled={saving || !selectedPredId}>
                 Link
               </Button>
@@ -421,7 +404,7 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
     try {
       await taskAdvancedService.logManualTime(taskId, {
         minutes: minVal,
-        date: workDate ? String(workDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
+        workDate: workDate ? String(workDate).slice(0, 10) : new Date().toISOString().slice(0, 10),
         note: note.trim() || undefined
       });
       showToast(`${minVal} minutes logged to database`, 'success');
@@ -457,7 +440,7 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
     try {
       await taskAdvancedService.updateTimeLog(logId, {
         minutes: minVal,
-        date: editDate ? String(editDate).slice(0, 10) : undefined,
+        workDate: editDate ? String(editDate).slice(0, 10) : undefined,
         note: editNote.trim()
       });
       showToast('Time entry updated successfully', 'success');
@@ -523,29 +506,31 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
                     fontSize: '12px'
                   }}
                 >
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input
                       type="number"
+                      className="task-widget-input"
                       min="1"
                       max="1440"
                       value={editMinutes}
                       onChange={(e) => setEditMinutes(e.target.value)}
-                      style={{ width: '65px', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB' }}
+                      style={{ width: '68px' }}
                       title="Minutes"
                     />
-                    <span style={{ color: '#6B7280' }}>mins</span>
+                    <span style={{ color: '#7B6F62' }}>mins</span>
                     <input
                       type="date"
+                      className="task-widget-input"
                       value={editDate}
                       onChange={(e) => setEditDate(e.target.value)}
-                      style={{ padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB' }}
                     />
                     <input
                       type="text"
+                      className="task-widget-input"
                       placeholder="Note..."
                       value={editNote}
                       onChange={(e) => setEditNote(e.target.value)}
-                      style={{ flex: 1, padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB' }}
+                      style={{ flex: 1, minWidth: '120px' }}
                     />
                   </div>
                   <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
@@ -620,7 +605,8 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
                 alignSelf: 'flex-start',
                 border: 'none',
                 background: 'transparent',
-                color: '#2563EB',
+                color: '#7B6F62',
+                fontWeight: 600,
                 fontSize: '11px',
                 cursor: 'pointer',
                 padding: '2px 0'
@@ -660,47 +646,28 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
       <form onSubmit={handleLogTime} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="number"
+          className="task-widget-input"
           min="1"
           max="1440"
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
           placeholder="Mins"
-          style={{
-            width: '65px',
-            padding: '5px 8px',
-            fontSize: '12px',
-            borderRadius: '6px',
-            border: '1px solid #D1D5DB',
-            background: '#FFFFFF'
-          }}
+          style={{ width: '68px' }}
           title="Minutes spent"
         />
         <input
           type="date"
+          className="task-widget-input"
           value={workDate}
           onChange={(e) => setWorkDate(e.target.value)}
-          style={{
-            padding: '5px 8px',
-            fontSize: '12px',
-            borderRadius: '6px',
-            border: '1px solid #D1D5DB',
-            background: '#FFFFFF'
-          }}
         />
         <input
           type="text"
+          className="task-widget-input"
           placeholder="Activity note..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          style={{
-            flex: 1,
-            minWidth: '120px',
-            padding: '5px 8px',
-            fontSize: '12px',
-            borderRadius: '6px',
-            border: '1px solid #D1D5DB',
-            background: '#FFFFFF'
-          }}
+          style={{ flex: 1, minWidth: '120px' }}
         />
         <Button size="sm" type="submit" variant="secondary" disabled={submitting || !minutes}>
           {submitting ? 'Logging...' : 'Log Time'}

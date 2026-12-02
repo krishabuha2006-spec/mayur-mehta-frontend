@@ -6,8 +6,9 @@ export const AdminAuthContext = createContext(null);
 
 const getStoredAdminUser = () => {
   try {
-    const raw = sessionStorage.getItem('mm_admin_user') || localStorage.getItem('mm_admin_user');
+    const raw = sessionStorage.getItem('mm_admin_user');
     if (raw) return JSON.parse(raw);
+    localStorage.removeItem('mm_admin_user');
   } catch {
     // ignore
   }
@@ -32,15 +33,7 @@ export function AdminAuthProvider({ children }) {
         return;
       }
 
-      const storedUser = getStoredAdminUser();
       const existingToken = getAdminToken();
-
-      // If already stored as demo/seeded Super Admin, immediately preserve without failing network refresh
-      if (storedUser && (storedUser.isDemo || storedUser.email === 'test@gmail.com' || (existingToken && existingToken.startsWith('demo_')))) {
-        setAdminUser(storedUser);
-        setLoading(false);
-        return;
-      }
 
       const isPublicAdminRoute =
         path === '/admin/login' ||
@@ -114,12 +107,12 @@ export function AdminAuthProvider({ children }) {
   useEffect(() => {
     loadAdminProfile();
 
-    const handleAdminLogout = (e) => {
-      const stored = getStoredAdminUser();
-      if (stored?.isDemo && !e?.detail?.force) {
-        return;
-      }
+    const handleAdminLogout = () => {
       setAdminUser(null);
+      try {
+        sessionStorage.removeItem('mm_admin_user');
+        localStorage.removeItem('mm_admin_user');
+      } catch { }
     };
 
     window.addEventListener('admin:logout', handleAdminLogout);

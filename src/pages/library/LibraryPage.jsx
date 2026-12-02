@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Layers,
   Search,
@@ -25,19 +26,54 @@ import {
   HardDrive,
   FolderArchive,
   ArrowRight,
+  ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  Briefcase,
   X,
   Filter,
-  Edit2
+  Edit2,
+  MoreVertical
 } from 'lucide-react';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Dropdown } from '../../components/common/Dropdown/Dropdown';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
 import { Select } from '../../components/common/Select/Select';
 import { libraryService } from '../../services/libraryService';
+import { projectService } from '../../services/projectService';
 import { useConfirm } from '../../context/ConfirmationContext';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import { formatBytes } from '../../utils/formatBytes';
+import { downloadExcelWorkbook } from '../../utils/csvExport';
+import { validateUrl, normalizeUrl } from '../../utils/validators';
 import './LibraryPage.css';
+
+function LibraryFileImage({ fileId, variant = 'thumb', alt = 'Asset', style = {}, className = '', onClick }) {
+  const [src, setSrc] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    if (!fileId) {
+      setSrc(null);
+      return undefined;
+    }
+    libraryService.fetchFileBlobUrl(fileId, variant)
+      .then((blobUrl) => {
+        if (active) setSrc(blobUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => { active = false; };
+  }, [fileId, variant]);
+
+  if (!fileId || failed || !src) return null;
+  return <img src={src} alt={alt} className={className} style={style} onClick={onClick} />;
+}
 
 const DEFAULT_CATEGORIES = [
   'All',
@@ -53,13 +89,39 @@ const DEFAULT_CATEGORIES = [
 
 export function LibraryPage() {
   const confirm = useConfirm();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = (searchParams.get('tab') || '').toUpperCase();
 
-  // Active Main Tab: 'MATERIAL' | 'PORTFOLIO' | 'REFERENCE' | 'BOARDS' | 'TRASH'
-  const [activeTab, setActiveTab] = useState('MATERIAL');
+  // Active Main Tab: 'REFERENCE' | 'BOQ' | 'MATERIAL' | 'PORTFOLIO' | 'BOARDS' | 'TRASH'
+  const [activeTab, setActiveTab] = useState(
+    ['REFERENCE', 'BOQ', 'MATERIAL', 'PORTFOLIO', 'BOARDS', 'TRASH'].includes(urlTab) ? urlTab : 'MATERIAL'
+  );
+
+  useEffect(() => {
+    if (['REFERENCE', 'BOQ', 'MATERIAL', 'PORTFOLIO', 'BOARDS', 'TRASH'].includes(urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  // BOQ Categories State (for BOQ Library tab)
+  const [boqItems, setBoqItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mm_boq_library');
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+  const [boqSearch, setBoqSearch] = useState('');
+  const [boqModalOpen, setBoqModalOpen] = useState(false);
+  const [boqForm, setBoqForm] = useState({ category: '', type: 'Civil & Finishing' });
+
+  useEffect(() => {
+    try { localStorage.setItem('mm_boq_library', JSON.stringify(boqItems)); } catch {}
+  }, [boqItems]);
   const [items, setItems] = useState([]);
   const [boards, setBoards] = useState([]);
-  const [trashItems, setTrashItems] = useState([]);
+  const [trashData, setTrashData] = useState({ items: [], photos: [], datasheets: [] });
   const [storageUsage, setStorageUsage] = useState(null);
+  const [studioProjects, setStudioProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -76,14 +138,27 @@ export function LibraryPage() {
   const [editingItemId, setEditingItemId] = useState(null);
   const [tagSuggestions, setTagSuggestions] = useState([]);
   const [createBoardModalOpen, setCreateBoardModalOpen] = useState(false);
+  const [editingBoardId, setEditingBoardId] = useState(null);
   const [detailModalItem, setDetailModalItem] = useState(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [uploadModalItem, setUploadModalItem] = useState(null);
   const [uploadFiles, setUploadFiles] = useState([]);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [selectedBoard, setSelectedBoard] = useState(null);
   const [boardDetailLoading, setBoardDetailLoading] = useState(false);
   const [addEntryModalOpen, setAddEntryModalOpen] = useState(false);
   const [selectedItemForBoard, setSelectedItemForBoard] = useState('');
   const [entryNote, setEntryNote] = useState('');
+  const [editingEntryId, setEditingEntryId] = useState(null);
+  const [editingEntryNote, setEditingEntryNote] = useState('');
+  const [entryArea, setEntryArea] = useState('');
+  const [boardSearch, setBoardSearch] = useState('');
+  const [boardStatusFilter, setBoardStatusFilter] = useState('ACTIVE');
+  const [boardProjectFilter, setBoardProjectFilter] = useState('ALL');
+  const [boardCandidateItems, setBoardCandidateItems] = useState([]);
+  const [boardCandidatesLoading, setBoardCandidatesLoading] = useState(false);
+  const [duplicateBoardModalOpen, setDuplicateBoardModalOpen] = useState(false);
+  const [duplicateBoardForm, setDuplicateBoardForm] = useState({ name: '', projectId: '' });
 
   // Create Item Form State
   const [itemForm, setItemForm] = useState({
@@ -119,12 +194,13 @@ export function LibraryPage() {
   const [boardForm, setBoardForm] = useState({
     name: '',
     description: '',
-    status: 'ACTIVE'
+    status: 'ACTIVE',
+    projectId: ''
   });
 
   const resetItemForm = useCallback(() => {
     setItemForm({
-      kind: activeTab === 'BOARDS' || activeTab === 'TRASH' ? 'MATERIAL' : activeTab,
+      kind: ['BOARDS', 'TRASH', 'BOQ'].includes(activeTab) ? 'MATERIAL' : activeTab,
       title: '',
       description: '',
       category: activeTab === 'PORTFOLIO' ? 'Residential Architecture' : activeTab === 'REFERENCE' ? 'Facade & Fenestration' : 'Marble & Stone',
@@ -177,11 +253,15 @@ export function LibraryPage() {
     }
   }, [activeTab, statusFilter, searchTerm, activeCategory, showFavouritesOnly]);
 
-  // 2. Fetch mood boards from backend
+  // 2. Fetch mood boards from backend (with status, search & project filters)
   const fetchBoards = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await libraryService.getBoards();
+      const params = {};
+      if (boardStatusFilter !== 'ALL') params.status = boardStatusFilter;
+      if (boardSearch.trim()) params.search = boardSearch.trim();
+      if (boardProjectFilter !== 'ALL') params.projectId = boardProjectFilter;
+      const res = await libraryService.getBoards(params);
       setBoards(Array.isArray(res?.items) ? res.items : []);
     } catch (err) {
       console.warn('GET /library/boards notice:', err?.message);
@@ -189,24 +269,28 @@ export function LibraryPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [boardStatusFilter, boardSearch, boardProjectFilter]);
 
-  // 3. Fetch trash items from backend
+  // 3. Fetch trash items, photos & datasheets from backend
   const fetchTrash = useCallback(async () => {
     setLoading(true);
     try {
       const res = await libraryService.getTrash();
-      setTrashItems(Array.isArray(res?.items) ? res.items : []);
+      setTrashData({
+        items: Array.isArray(res?.items) ? res.items : [],
+        photos: Array.isArray(res?.photos) ? res.photos : [],
+        datasheets: Array.isArray(res?.datasheets) ? res.datasheets : []
+      });
     } catch (err) {
       console.warn('GET /library/trash notice:', err?.message);
-      setTrashItems([]);
+      setTrashData({ items: [], photos: [], datasheets: [] });
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // 4. Initial aggregations: Facets and storage usage
-  useEffect(() => {
+  // 4. Initial aggregations: Facets, storage usage, tags & projects for portfolio prefill
+  const refreshAggregations = useCallback(() => {
     libraryService.getFacets().then((res) => {
       if (res) setFacets(res);
     }).catch(() => {});
@@ -220,25 +304,70 @@ export function LibraryPage() {
     }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    refreshAggregations();
+    projectService.getProjects({ limit: 100 }).then((res) => {
+      const list = Array.isArray(res) ? res : (res?.projects || res?.data || []);
+      setStudioProjects(Array.isArray(list) ? list : []);
+    }).catch(() => {});
+  }, [refreshAggregations]);
+
+  const categoryFilterList = useMemo(() => {
+    const merged = new Set(DEFAULT_CATEGORIES);
+    const facetCats = facets?.categories || [];
+    facetCats.forEach((c) => {
+      const name = typeof c === 'string' ? c : (c.category || c.name || c._id);
+      if (name && typeof name === 'string') merged.add(name);
+    });
+    return Array.from(merged);
+  }, [facets]);
+
   // Main data trigger on tab change
   useEffect(() => {
     if (activeTab === 'BOARDS') {
       fetchBoards();
     } else if (activeTab === 'TRASH') {
       fetchTrash();
+    } else if (activeTab === 'BOQ') {
+      setLoading(false);
     } else {
       fetchItems();
     }
   }, [activeTab, fetchItems, fetchBoards, fetchTrash]);
 
-  // Handle Export CSV
+  // Handle Export Excel (.xlsx)
   const handleExportCsv = async () => {
     try {
       setActionLoading(true);
-      await libraryService.exportCsv();
-      showToast('Library exported to CSV successfully.');
+      if (activeTab === 'BOQ') {
+        downloadExcelWorkbook({
+          sheetName: 'BOQ Library',
+          headers: ['Sr. No.', 'Category', 'Type'],
+          rows: boqRows.map((r, i) => [i + 1, r.category || '', r.type || '']),
+          filename: `Library_BOQ_${new Date().toISOString().slice(0, 10)}.xlsx`
+        });
+        showToast('BOQ Library exported to Excel (.xlsx).');
+        return;
+      }
+      downloadExcelWorkbook({
+        sheetName: `${activeTab} Library`,
+        headers: ['Code', 'Title', 'Kind', 'Category', 'Brand', 'Unit', 'Indicative Rate (INR)', 'Status', 'Description'],
+        rows: items.map((it) => [
+          it.code || '',
+          it.title || '',
+          it.kind || activeTab,
+          it.material?.category || it.category || '',
+          it.material?.brand || '',
+          it.material?.unit || '',
+          it.material?.indicativeRatePaise ? Math.round(it.material.indicativeRatePaise / 100) : '',
+          it.status || 'ACTIVE',
+          it.description || ''
+        ]),
+        filename: `Library_${activeTab}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      });
+      showToast(`Exported ${items.length} library record(s) to Excel (.xlsx).`);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to export CSV'), 'error');
+      showToast(extractErrorMessage(err, 'Failed to export Excel'), 'error');
     } finally {
       setActionLoading(false);
     }
@@ -279,13 +408,46 @@ export function LibraryPage() {
   // Handle Create Item
   const handleCreateItemSubmit = async (e) => {
     e.preventDefault();
-    if (!itemForm.title.trim()) {
-      showToast('Title is required', 'error');
+    if (!itemForm.title.trim() || itemForm.title.trim().length < 2) {
+      showToast('Title must be at least 2 characters', 'error');
       return;
     }
 
+    const resolvedKind = editingItemId
+      ? itemForm.kind
+      : (['BOARDS', 'TRASH', 'BOQ'].includes(activeTab) ? 'MATERIAL' : activeTab);
+
+    if (resolvedKind === 'MATERIAL' && itemForm.indicativeRateRupees) {
+      const rateNum = Number(itemForm.indicativeRateRupees);
+      if (isNaN(rateNum) || rateNum < 0) {
+        showToast('Indicative rate must be a valid non-negative number', 'error');
+        return;
+      }
+    }
+    if (resolvedKind === 'PORTFOLIO') {
+      if (itemForm.areaSqft && (isNaN(Number(itemForm.areaSqft)) || Number(itemForm.areaSqft) < 0)) {
+        showToast('Built-up area must be a positive number', 'error');
+        return;
+      }
+      if (itemForm.year) {
+        const y = Number(itemForm.year);
+        const maxYear = new Date().getFullYear() + 5;
+        if (isNaN(y) || y < 1950 || y > maxYear) {
+          showToast(`Completion year must be between 1950 and ${maxYear}`, 'error');
+          return;
+        }
+      }
+    }
+    if (resolvedKind === 'REFERENCE' && itemForm.sourceUrl?.trim()) {
+      const urlErr = validateUrl(itemForm.sourceUrl, { label: 'Source URL' });
+      if (urlErr) {
+        showToast(urlErr, 'error');
+        return;
+      }
+    }
+
     const payload = {
-      kind: activeTab === 'BOARDS' || activeTab === 'TRASH' ? 'MATERIAL' : activeTab,
+      kind: resolvedKind,
       title: itemForm.title.trim(),
       description: itemForm.description.trim() || undefined,
       tags: itemForm.tags ? itemForm.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
@@ -318,7 +480,7 @@ export function LibraryPage() {
     } else if (payload.kind === 'REFERENCE') {
       payload.reference = {
         category: itemForm.category,
-        sourceUrl: itemForm.sourceUrl.trim() || undefined,
+        sourceUrl: normalizeUrl(itemForm.sourceUrl),
         sourceNote: itemForm.sourceNote.trim() || undefined
       };
     }
@@ -410,17 +572,31 @@ export function LibraryPage() {
 
     try {
       setActionLoading(true);
-      await libraryService.createBoard({
-        name: boardForm.name.trim(),
-        description: boardForm.description.trim() || undefined,
-        status: boardForm.status
-      });
-      showToast(`Mood Board "${boardForm.name}" created successfully.`);
+      if (editingBoardId) {
+        await libraryService.updateBoard(editingBoardId, {
+          name: boardForm.name.trim(),
+          description: boardForm.description.trim() || undefined,
+          projectId: boardForm.projectId || undefined
+        });
+        showToast(`Mood Board "${boardForm.name}" updated.`);
+        if (selectedBoard && (selectedBoard._id || selectedBoard.id) === editingBoardId) {
+          handleOpenBoardDetails(selectedBoard);
+        }
+      } else {
+        await libraryService.createBoard({
+          name: boardForm.name.trim(),
+          description: boardForm.description.trim() || undefined,
+          status: boardForm.status,
+          projectId: boardForm.projectId || undefined
+        });
+        showToast(`Mood Board "${boardForm.name}" created successfully.`);
+      }
       setCreateBoardModalOpen(false);
-      setBoardForm({ name: '', description: '', status: 'ACTIVE' });
+      setEditingBoardId(null);
+      setBoardForm({ name: '', description: '', status: 'ACTIVE', projectId: '' });
       fetchBoards();
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to create mood board'), 'error');
+      showToast(extractErrorMessage(err, 'Failed to save mood board'), 'error');
     } finally {
       setActionLoading(false);
     }
@@ -447,44 +623,262 @@ export function LibraryPage() {
     }
   };
 
-  // Handle Restore Item from Trash
+  // Handle Restore Item / Photo / Datasheet from Trash
   const handleRestoreItem = async (item) => {
     try {
       await libraryService.restoreItem(item._id || item.id);
       showToast(`Item "${item.title}" restored successfully.`);
       fetchTrash();
+      refreshAggregations();
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to restore item'), 'error');
     }
   };
 
-  // Handle Photo Upload
+  const handleRestorePhoto = async (photo) => {
+    const fileId = photo._id || photo.id || photo.fileId;
+    if (!fileId) return;
+    try {
+      await libraryService.restorePhoto(fileId);
+      showToast('Photo restored to item gallery.');
+      fetchTrash();
+      refreshAggregations();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to restore photo'), 'error');
+    }
+  };
+
+  const handleRestoreDatasheet = async (ds) => {
+    const fileId = ds._id || ds.id || ds.fileId;
+    if (!fileId) return;
+    try {
+      await libraryService.restoreDatasheet(fileId);
+      showToast('Datasheet restored successfully.');
+      fetchTrash();
+      refreshAggregations();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to restore datasheet'), 'error');
+    }
+  };
+
+  const handlePrefillPortfolioFromProject = async (projectId) => {
+    setItemForm((prev) => ({ ...prev, projectId }));
+    if (!projectId) return;
+    try {
+      const pre = await libraryService.getPortfolioPrefill(projectId);
+      const data = pre?.prefill || pre || {};
+      setItemForm((prev) => ({
+        ...prev,
+        projectId,
+        title: data.title || data.name || prev.title,
+        description: data.description || prev.description,
+        category: data.category || prev.category,
+        city: data.city || data.site?.city || prev.city,
+        state: data.state || data.site?.state || prev.state,
+        year: data.year || prev.year,
+        areaSqft: data.areaSqft ? String(data.areaSqft) : prev.areaSqft,
+        role: data.role || prev.role
+      }));
+      showToast('Portfolio fields prefilled from project.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Could not prefill portfolio fields'), 'error');
+    }
+  };
+
+  // Handle Photo Upload (automatically batches into <= 10 files per request)
   const handleUploadPhotos = async (e) => {
     e.preventDefault();
     if (!uploadModalItem || !uploadFiles || uploadFiles.length === 0) return;
 
+    let completedBatches = 0;
     try {
       setActionLoading(true);
-      await libraryService.uploadPhotos(uploadModalItem._id || uploadModalItem.id, uploadFiles);
-      showToast('Photos uploaded and WebP derivatives generated successfully.');
+      await libraryService.uploadPhotos(
+        uploadModalItem._id || uploadModalItem.id,
+        uploadFiles,
+        (progress) => {
+          completedBatches = progress.batchIndex - 1;
+          setUploadProgress(progress);
+        }
+      );
+      showToast(`Uploaded ${uploadFiles.length} photo${uploadFiles.length > 1 ? 's' : ''} and generated WebP derivatives successfully.`);
       setUploadModalItem(null);
       setUploadFiles([]);
+      setUploadProgress(null);
       fetchItems();
     } catch (err) {
+      if (completedBatches > 0) {
+        fetchItems();
+      }
       showToast(extractErrorMessage(err, 'Failed to upload photos'), 'error');
     } finally {
       setActionLoading(false);
+      setUploadProgress(null);
     }
   };
 
-  // Open Full Item Details Modal
+  // Open Full Item Details Modal (fetches full item + project usage in parallel)
+  const [detailUsage, setDetailUsage] = useState(null);
+  const [datasheetUploading, setDatasheetUploading] = useState(false);
+
   const handleOpenItemDetails = async (item) => {
     setDetailModalItem(item);
+    setDetailUsage(null);
+    const id = item._id || item.id;
     try {
-      const full = await libraryService.getItem(item._id || item.id);
-      if (full) setDetailModalItem(full);
+      const [fullRes, usageRes] = await Promise.allSettled([
+        libraryService.getItem(id),
+        libraryService.getItemUsage(id)
+      ]);
+      if (fullRes.status === 'fulfilled' && fullRes.value) {
+        setDetailModalItem(fullRes.value);
+      }
+      if (usageRes.status === 'fulfilled' && usageRes.value) {
+        setDetailUsage(usageRes.value);
+      }
     } catch (err) {
       console.warn('Could not fetch full details, showing preview', err);
+    }
+  };
+
+  const handleToggleItemStatus = async (item) => {
+    const id = item._id || item.id;
+    const next = item.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
+    try {
+      await libraryService.updateItemStatus(id, next);
+      setDetailModalItem((prev) => (prev ? { ...prev, status: next } : prev));
+      showToast(`Item status changed to ${next}.`);
+      fetchItems();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update status'), 'error');
+    }
+  };
+
+  const handleSetCover = async (fileId) => {
+    if (!detailModalItem || !fileId) return;
+    try {
+      await libraryService.setCoverPhoto(detailModalItem._id || detailModalItem.id, fileId);
+      showToast('Cover photo updated.');
+      handleOpenItemDetails(detailModalItem);
+      fetchItems();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to set cover photo'), 'error');
+    }
+  };
+
+  const handleDeleteAssetPhoto = async (fileId) => {
+    if (!detailModalItem || !fileId) return;
+    try {
+      await libraryService.deletePhoto(fileId);
+      showToast('Photo removed.');
+      handleOpenItemDetails(detailModalItem);
+      fetchItems();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to remove photo'), 'error');
+    }
+  };
+
+  const handleUploadDatasheets = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!detailModalItem || files.length === 0) return;
+    setDatasheetUploading(true);
+    try {
+      await libraryService.uploadDatasheets(detailModalItem._id || detailModalItem.id, files);
+      showToast(`${files.length} datasheet(s) uploaded.`);
+      handleOpenItemDetails(detailModalItem);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to upload datasheet'), 'error');
+    } finally {
+      setDatasheetUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDeleteDatasheet = async (fileId) => {
+    if (!detailModalItem || !fileId) return;
+    try {
+      await libraryService.deleteDatasheet(fileId);
+      showToast('Datasheet moved to trash.');
+      handleOpenItemDetails(detailModalItem);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to remove datasheet'), 'error');
+    }
+  };
+
+  const handleReorderItemPhotos = async (fromIdx, toIdx) => {
+    if (!detailModalItem || !Array.isArray(detailModalItem.photos)) return;
+    const photos = [...detailModalItem.photos];
+    if (toIdx < 0 || toIdx >= photos.length) return;
+    const [moved] = photos.splice(fromIdx, 1);
+    photos.splice(toIdx, 0, moved);
+    const fileIds = photos.map((p) => p.fileId || p._id || p.id).filter(Boolean);
+    setDetailModalItem((prev) => (prev ? { ...prev, photos } : prev));
+    try {
+      await libraryService.reorderPhotos(detailModalItem._id || detailModalItem.id, fileIds);
+      showToast('Photo order updated.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to reorder photos'), 'error');
+      handleOpenItemDetails(detailModalItem);
+    }
+  };
+
+  const handleEditPhotoCaption = async (ph) => {
+    const fileId = ph.fileId || ph._id || ph.id;
+    if (!fileId) return;
+    const nextCaption = window.prompt('Update photo caption:', ph.caption || ph.name || '');
+    if (nextCaption === null) return;
+    try {
+      await libraryService.updatePhoto(fileId, { caption: nextCaption.trim() });
+      showToast('Photo caption updated.');
+      handleOpenItemDetails(detailModalItem);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update caption'), 'error');
+    }
+  };
+
+  const handleEditDatasheetTitle = async (ds) => {
+    const fileId = ds.fileId || ds._id || ds.id;
+    if (!fileId) return;
+    const nextTitle = window.prompt('Update datasheet title:', ds.title || ds.name || '');
+    if (nextTitle === null || !nextTitle.trim()) return;
+    try {
+      await libraryService.updateDatasheet(fileId, { title: nextTitle.trim() });
+      showToast('Datasheet title updated.');
+      handleOpenItemDetails(detailModalItem);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to rename datasheet'), 'error');
+    }
+  };
+
+  const handleReorderBoardEntries = async (fromIdx, toIdx) => {
+    if (!selectedBoard || !Array.isArray(selectedBoard.entries)) return;
+    const entries = [...selectedBoard.entries];
+    if (toIdx < 0 || toIdx >= entries.length) return;
+    const [moved] = entries.splice(fromIdx, 1);
+    entries.splice(toIdx, 0, moved);
+    const entryIds = entries.map((e) => e._id || e.id).filter(Boolean);
+    setSelectedBoard((prev) => (prev ? { ...prev, entries } : prev));
+    try {
+      await libraryService.reorderBoardEntries(selectedBoard._id || selectedBoard.id, entryIds);
+      showToast('Board entry order updated.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to reorder entries'), 'error');
+      handleOpenBoardDetails(selectedBoard);
+    }
+  };
+
+  const handleSaveBoardEntryNote = async (entryId) => {
+    if (!selectedBoard || !entryId) return;
+    try {
+      await libraryService.updateBoardEntry(selectedBoard._id || selectedBoard.id, entryId, {
+        note: editingEntryNote.trim()
+      });
+      setEditingEntryId(null);
+      setEditingEntryNote('');
+      showToast('Board note updated.');
+      handleOpenBoardDetails(selectedBoard);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update note'), 'error');
     }
   };
 
@@ -502,22 +896,61 @@ export function LibraryPage() {
     }
   };
 
-  // Add Entry to Board
+  // Open Pin Item Modal & load active library items directly from backend
+  const handleOpenAddEntryModal = async () => {
+    setSelectedItemForBoard('');
+    setEntryNote('');
+    setEntryArea('');
+    setAddEntryModalOpen(true);
+    setBoardCandidatesLoading(true);
+    try {
+      const res = await libraryService.getItems({ status: 'ACTIVE', limit: 100 });
+      setBoardCandidateItems(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setBoardCandidateItems([]);
+    } finally {
+      setBoardCandidatesLoading(false);
+    }
+  };
+
+  // Add Entry to Board (POST /library/boards/{id}/entries)
   const handleAddBoardEntry = async () => {
     if (!selectedBoard || !selectedItemForBoard) return;
     try {
       setActionLoading(true);
       await libraryService.addBoardEntry(selectedBoard._id || selectedBoard.id, {
         itemId: selectedItemForBoard,
-        note: entryNote.trim() || undefined
+        note: entryNote.trim() || undefined,
+        areaId: entryArea.trim() || undefined
       });
       showToast('Item added to mood board.');
       setAddEntryModalOpen(false);
       setSelectedItemForBoard('');
       setEntryNote('');
+      setEntryArea('');
       handleOpenBoardDetails(selectedBoard);
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to add item to board'), 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Duplicate Board (POST /library/boards/{id}/duplicate)
+  const handleDuplicateBoardSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedBoard) return;
+    try {
+      setActionLoading(true);
+      await libraryService.duplicateBoard(selectedBoard._id || selectedBoard.id, {
+        name: duplicateBoardForm.name.trim() || undefined,
+        projectId: duplicateBoardForm.projectId || undefined
+      });
+      showToast('Mood board duplicated successfully.');
+      setDuplicateBoardModalOpen(false);
+      fetchBoards();
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to duplicate board'), 'error');
     } finally {
       setActionLoading(false);
     }
@@ -533,84 +966,137 @@ export function LibraryPage() {
         </div>
       )}
 
-      {/* 1. STUDIO HEADER */}
+      {/* 1. CLEAN STUDIO HEADER */}
       <div className="library-header-row">
         <div className="library-header-title-block">
           <div className="library-header-title-line">
-            <h1 className="library-heading">Design Library & Specifications</h1>
+            <h1 className="library-heading">
+              {activeTab === 'REFERENCE'
+                ? 'Reference Library'
+                : activeTab === 'PORTFOLIO'
+                ? 'Studio Portfolio'
+                : activeTab === 'BOARDS'
+                ? 'Mood Boards & Shortlists'
+                : activeTab === 'BOQ'
+                ? 'BOQ Library'
+                : activeTab === 'TRASH'
+                ? 'Library Trash Retention'
+                : 'Materials Library'}
+            </h1>
             {storageUsage && (
-              <span className="library-storage-badge" title="Unified studio storage quota with Drive">
-                <HardDrive size={12} strokeWidth={2} />
-                <span>Cloud {(storageUsage.totalBytes ? (storageUsage.totalBytes / (1024 * 1024)).toFixed(1) : '0')} MB</span>
+              <span className="library-storage-badge" title="Live storage usage from GET /library/usage">
+                <HardDrive size={12} />
+                <span>
+                  {storageUsage.totalItems ?? storageUsage.itemCount ?? items.length} items &bull;{' '}
+                  {formatBytes(storageUsage.totalBytes ?? storageUsage.usedBytes ?? 0)}
+                </span>
               </span>
             )}
           </div>
-          <p className="library-subheading">
-            Curated architectural specifications, material samples, studio portfolio & client mood boards
-          </p>
         </div>
 
         <div className="library-header-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={Download}
-            onClick={handleExportCsv}
-            disabled={actionLoading}
-            title="Export Library to CSV"
-          >
-            Export CSV
-          </Button>
+          {activeTab !== 'TRASH' && activeTab !== 'BOARDS' && (
+            <Dropdown
+              align="right"
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={Download}
+                  disabled={actionLoading}
+                >
+                  Export
+                </Button>
+              }
+            >
+              <button
+                type="button"
+                className="dropdown-item"
+                onClick={handleExportCsv}
+                disabled={actionLoading}
+              >
+                <Download size={14} className="dropdown-item-icon" />
+                <span>Export Excel (.xlsx)</span>
+              </button>
+              {activeTab !== 'BOQ' && (
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  disabled={actionLoading}
+                  onClick={async () => {
+                    try {
+                      setActionLoading(true);
+                      await libraryService.exportCsv();
+                      showToast('Backend CSV stream downloaded.');
+                    } catch (err) {
+                      showToast(extractErrorMessage(err, 'Failed to export server CSV'), 'error');
+                    } finally {
+                      setActionLoading(false);
+                    }
+                  }}
+                >
+                  <FileText size={14} className="dropdown-item-icon" />
+                  <span>Download Server CSV</span>
+                </button>
+              )}
+            </Dropdown>
+          )}
 
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={RefreshCw}
-            onClick={() => {
-              if (activeTab === 'BOARDS') fetchBoards();
-              else if (activeTab === 'TRASH') fetchTrash();
-              else fetchItems();
-            }}
-            disabled={loading}
-            title="Refresh from Server"
-          >
-            Refresh
-          </Button>
-
-          {activeTab === 'BOARDS' ? (
+          {activeTab === 'BOQ' ? (
             <Button
               variant="primary"
               size="sm"
               icon={Plus}
-              onClick={() => setCreateBoardModalOpen(true)}
+              onClick={() => { setBoqForm({ category: '', type: 'Civil & Finishing' }); setBoqModalOpen(true); }}
+            >
+              Quotation Category
+            </Button>
+          ) : activeTab === 'BOARDS' ? (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={FolderPlus}
+              onClick={() => {
+                setEditingBoardId(null);
+                setBoardForm({ name: '', description: '', status: 'ACTIVE' });
+                setCreateBoardModalOpen(true);
+              }}
             >
               New Mood Board
             </Button>
-          ) : activeTab === 'TRASH' ? null : (
+          ) : activeTab !== 'TRASH' ? (
             <Button
               variant="primary"
               size="sm"
               icon={Plus}
               onClick={() => {
+                setEditingItemId(null);
                 resetItemForm();
                 setCreateItemModalOpen(true);
               }}
             >
-              Add {activeTab === 'MATERIAL' ? 'Material Spec' : activeTab === 'PORTFOLIO' ? 'Portfolio Project' : 'Design Reference'}
+              Add {activeTab === 'MATERIAL' ? 'Material' : activeTab === 'PORTFOLIO' ? 'Portfolio' : 'Reference'}
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
 
-      {/* 2. MAIN SEGMENTED NAVIGATION TABS */}
+      {/* 2. COMPLETE STUDIO LIBRARY TABS */}
       <div className="library-nav-bar">
         <div className="library-main-tabs">
           {[
-            { id: 'MATERIAL', label: 'Material Specs', icon: Layers },
-            { id: 'PORTFOLIO', label: 'Studio Portfolio', icon: Sparkles },
-            { id: 'REFERENCE', label: 'Design References', icon: Bookmark },
-            { id: 'BOARDS', label: 'Mood Boards', icon: FolderPlus, count: boards.length },
-            { id: 'TRASH', label: 'Retention Trash', icon: FolderArchive, count: trashItems.length }
+            { id: 'MATERIAL', label: 'Materials', icon: Layers },
+            { id: 'REFERENCE', label: 'References', icon: Bookmark },
+            { id: 'PORTFOLIO', label: 'Portfolio', icon: Briefcase },
+            { id: 'BOARDS', label: 'Mood Boards', icon: Grid },
+            { id: 'BOQ', label: 'BOQ', icon: FileText, count: boqItems.length },
+            {
+              id: 'TRASH',
+              label: 'Trash',
+              icon: FolderArchive,
+              count: (trashData.items.length + trashData.photos.length + trashData.datasheets.length) || undefined
+            }
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -621,6 +1107,7 @@ export function LibraryPage() {
                 className={`lib-tab-btn ${isActive ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.id);
+                  setSearchParams({ tab: tab.id.toLowerCase() });
                   setSelectedBoard(null);
                 }}
               >
@@ -635,15 +1122,15 @@ export function LibraryPage() {
         </div>
       </div>
 
-      {/* 3. COHESIVE STUDIO TOOLBAR (Search + Favourites + Status + Categories) */}
-      {activeTab !== 'BOARDS' && activeTab !== 'TRASH' && (
-        <div className="library-toolbar-card">
+      {/* 3. SINGLE-ROW CLEAN TOOLBAR */}
+      {activeTab !== 'BOARDS' && activeTab !== 'TRASH' && activeTab !== 'BOQ' && (
+        <div className="library-toolbar-card" style={{ padding: '12px 16px' }}>
           <div className="library-toolbar-top">
             <div className="library-search-box">
               <Search size={15} className="library-search-icon" />
               <input
                 type="text"
-                placeholder={`Search ${activeTab === 'MATERIAL' ? 'materials by name, brand, model, finish, or tag' : activeTab === 'PORTFOLIO' ? 'projects by title, city, or architect' : 'design references'}...`}
+                placeholder={`Search ${activeTab === 'MATERIAL' ? 'materials by title, company, series...' : 'design references...'} `}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="library-search-input search-input"
@@ -662,6 +1149,15 @@ export function LibraryPage() {
             </div>
 
             <div className="library-toolbar-controls">
+              <div style={{ minWidth: '170px' }}>
+                <Select
+                  size="sm"
+                  value={activeCategory}
+                  onChange={(e) => setActiveCategory(e.target.value)}
+                  options={categoryFilterList.map((c) => ({ value: c, label: c === 'All' ? 'All Categories' : c }))}
+                />
+              </div>
+
               <button
                 type="button"
                 className={`library-fav-toggle-btn ${showFavouritesOnly ? 'is-active' : ''}`}
@@ -669,11 +1165,12 @@ export function LibraryPage() {
                 title="Filter starred favourites"
               >
                 <Star size={13} fill={showFavouritesOnly ? '#B89A74' : 'none'} color={showFavouritesOnly ? '#B89A74' : '#7B6F62'} />
-                <span>{showFavouritesOnly ? 'Favourites Only' : 'All Items'}</span>
+                <span>{showFavouritesOnly ? 'Favourites' : 'All Items'}</span>
               </button>
 
               <div className="library-status-select-wrap">
                 <Select
+                  size="sm"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   options={[
@@ -683,28 +1180,6 @@ export function LibraryPage() {
                   ]}
                 />
               </div>
-            </div>
-          </div>
-
-          <div className="library-categories-scroll-bar">
-            <div className="library-cat-label-wrap">
-              <Filter size={12} className="library-cat-icon" />
-              <span className="library-cat-label">Categories</span>
-            </div>
-            <div className="library-cat-pills-list">
-              {DEFAULT_CATEGORIES.map((cat) => {
-                const isActive = activeCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`library-category-pill ${isActive ? 'is-active' : ''}`}
-                    onClick={() => setActiveCategory(cat)}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
             </div>
           </div>
         </div>
@@ -717,8 +1192,8 @@ export function LibraryPage() {
           <span>Loading specifications from backend...</span>
         </div>
       ) : activeTab === 'TRASH' ? (
-        /* Retention Trash Tab */
-        trashItems.length === 0 ? (
+        /* Retention Trash Tab (Items + Photos + Datasheets) */
+        (trashData.items.length === 0 && trashData.photos.length === 0 && trashData.datasheets.length === 0) ? (
           <div className="library-empty-box">
             <div className="library-empty-icon-outer-ring">
               <div className="library-empty-icon-circle">
@@ -726,53 +1201,237 @@ export function LibraryPage() {
               </div>
             </div>
             <h3 className="library-empty-title">Retention Trash is Empty</h3>
-            <p className="library-empty-desc">Soft-deleted specifications and references will reside here for 30 days before permanent purging.</p>
+            <p className="library-empty-desc">Soft-deleted specifications, photos, and datasheets reside here before permanent purging.</p>
           </div>
         ) : (
-          <div className="materials-grid">
-            {trashItems.map((item) => (
-              <div key={item._id || item.id} className="material-card is-trash">
-                <div className="material-card-body">
-                  <div className="material-meta-row">
-                    <Badge variant="neutral">{item.kind}</Badge>
-                    <Badge variant="danger">Soft-Deleted</Badge>
-                  </div>
-                  <h3 className="material-name">{item.title}</h3>
-                  <p className="material-desc-excerpt">{item.description || 'Deleted item'}</p>
-                  <div className="material-actions" style={{ marginTop: '12px' }}>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={RotateCcw}
-                      onClick={() => handleRestoreItem(item)}
-                    >
-                      Restore Item
-                    </Button>
-                  </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {trashData.items.length > 0 && (
+              <div>
+                <h3 style={{ margin: '0 0 10px', fontSize: '14px', color: '#1E1A17' }}>Deleted Library Specifications ({trashData.items.length})</h3>
+                <div className="materials-grid">
+                  {trashData.items.map((item) => (
+                    <div key={item._id || item.id} className="material-card is-trash">
+                      <div className="material-card-body">
+                        <div className="material-meta-row">
+                          <Badge variant="neutral">{item.kind}</Badge>
+                          <Badge variant="danger">Soft-Deleted</Badge>
+                        </div>
+                        <h3 className="material-name">{item.title}</h3>
+                        <p className="material-desc-excerpt">{item.description || 'Deleted item'}</p>
+                        <div className="material-actions" style={{ marginTop: '12px' }}>
+                          <Button variant="primary" size="sm" icon={RotateCcw} onClick={() => handleRestoreItem(item)}>
+                            Restore Item
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ))}
+            )}
+
+            {trashData.photos.length > 0 && (
+              <div>
+                <h3 style={{ margin: '0 0 10px', fontSize: '14px', color: '#1E1A17' }}>Deleted Photos ({trashData.photos.length})</h3>
+                <div className="materials-grid">
+                  {trashData.photos.map((ph, idx) => {
+                    const fId = ph._id || ph.id || ph.fileId;
+                    return (
+                      <div key={fId || idx} className="material-card is-trash">
+                        <div className="material-card-body">
+                          <div className="material-meta-row">
+                            <Badge variant="neutral">Photo</Badge>
+                            <Badge variant="danger">Soft-Deleted</Badge>
+                          </div>
+                          <h3 className="material-name">{ph.caption || ph.name || `Photo_${idx + 1}`}</h3>
+                          <div className="material-actions" style={{ marginTop: '12px' }}>
+                            <Button variant="primary" size="sm" icon={RotateCcw} onClick={() => handleRestorePhoto(ph)}>
+                              Restore Photo
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {trashData.datasheets.length > 0 && (
+              <div>
+                <h3 style={{ margin: '0 0 10px', fontSize: '14px', color: '#1E1A17' }}>Deleted Datasheets ({trashData.datasheets.length})</h3>
+                <div className="materials-grid">
+                  {trashData.datasheets.map((ds, idx) => {
+                    const fId = ds._id || ds.id || ds.fileId;
+                    return (
+                      <div key={fId || idx} className="material-card is-trash">
+                        <div className="material-card-body">
+                          <div className="material-meta-row">
+                            <Badge variant="neutral">Datasheet</Badge>
+                            <Badge variant="danger">Soft-Deleted</Badge>
+                          </div>
+                          <h3 className="material-name">{ds.title || ds.name || `Datasheet_${idx + 1}.pdf`}</h3>
+                          <div className="material-actions" style={{ marginTop: '12px' }}>
+                            <Button variant="primary" size="sm" icon={RotateCcw} onClick={() => handleRestoreDatasheet(ds)}>
+                              Restore Datasheet
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )
+      ) : activeTab === 'BOQ' ? (
+        <div style={{ background: '#FFFFFF', border: '1px solid #E5DFD5', borderRadius: '14px', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '9px', padding: '0 12px', height: '36px', minWidth: '260px' }}>
+              <Search size={14} color="#7B6F62" />
+              <input
+                type="text"
+                placeholder="Search Quotation Category..."
+                value={boqSearch}
+                onChange={(e) => setBoqSearch(e.target.value)}
+                style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '13px', color: '#1E1A17', width: '100%' }}
+              />
+            </div>
+            <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
+              Total Record: <strong>{boqItems.length}</strong>
+            </span>
+          </div>
+          <div style={{ overflowX: 'auto', border: '1px solid #E5DFD5', borderRadius: '12px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <thead>
+                <tr style={{ background: '#F7F4EE', color: '#6E6256', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>No.</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Quotation Category</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Quotation Type</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'right', borderBottom: '1px solid #E5DFD5' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {boqItems.filter((b) => !boqSearch.trim() || b.category.toLowerCase().includes(boqSearch.trim().toLowerCase())).length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'center', padding: '36px', color: '#7B6F62' }}>
+                      No BOQ quotation categories yet. Click &ldquo;+ Quotation Category&rdquo; above to add one.
+                    </td>
+                  </tr>
+                ) : (
+                  boqItems
+                    .filter((b) => !boqSearch.trim() || b.category.toLowerCase().includes(boqSearch.trim().toLowerCase()))
+                    .map((b, idx) => (
+                      <tr key={b.id} style={{ borderBottom: '1px solid #F0ECE4' }}>
+                        <td style={{ padding: '11px 14px' }}>{idx + 1}</td>
+                        <td style={{ padding: '11px 14px', fontWeight: 600 }}>{b.category}</td>
+                        <td style={{ padding: '11px 14px' }}><Badge variant="neutral">{b.type}</Badge></td>
+                        <td style={{ padding: '11px 14px', textAlign: 'right' }}>
+                          <Button size="sm" variant="secondary" icon={Trash2} onClick={() => setBoqItems((prev) => prev.filter((x) => x.id !== b.id))}>
+                            Delete
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Modal isOpen={boqModalOpen} onClose={() => setBoqModalOpen(false)} title="Add Quotation Category" size="sm">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!boqForm.category.trim()) return;
+                setBoqItems((prev) => [{ id: `boq-${Date.now()}`, category: boqForm.category.trim(), type: boqForm.type.trim() || 'General' }, ...prev]);
+                setBoqModalOpen(false);
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+            >
+              <Input label="Quotation Category" placeholder="e.g., Civil & Masonry Works" value={boqForm.category} onChange={(e) => setBoqForm((f) => ({ ...f, category: e.target.value }))} required />
+              <Input label="Quotation Type" placeholder="e.g., Item Rate / Lump Sum" value={boqForm.type} onChange={(e) => setBoqForm((f) => ({ ...f, type: e.target.value }))} />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                <Button type="button" variant="secondary" onClick={() => setBoqModalOpen(false)}>Cancel</Button>
+                <Button type="submit" variant="primary">Save Category</Button>
+              </div>
+            </form>
+          </Modal>
+        </div>
       ) : activeTab === 'BOARDS' ? (
-        /* Mood Boards Grid or Board Detail View */
+        /* Mood Boards Toolbar, Grid, or Board Detail View */
         selectedBoard ? (
           <div className="board-detail-container">
             <div className="board-detail-header">
               <div>
-                <Button variant="ghost" size="sm" onClick={() => setSelectedBoard(null)}>
-                  &larr; Back to Mood Boards
+                <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setSelectedBoard(null)}>
+                  Back to Mood Boards
                 </Button>
-                <h2 className="board-title" style={{ marginTop: '8px' }}>{selectedBoard.name}</h2>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+                  <h2 className="board-title" style={{ margin: 0 }}>{selectedBoard.name}</h2>
+                  <Badge variant={selectedBoard.status === 'ACTIVE' ? 'success' : 'neutral'}>{selectedBoard.status || 'ACTIVE'}</Badge>
+                  {(selectedBoard.project?.name || selectedBoard.projectId?.name) && (
+                    <Badge variant="neutral">{selectedBoard.project?.name || selectedBoard.projectId?.name}</Badge>
+                  )}
+                </div>
                 <p className="board-desc">{selectedBoard.description || 'No description entered.'}</p>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <Button variant="primary" icon={Plus} onClick={() => setAddEntryModalOpen(true)}>
-                  Add Material to Board
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <Button variant="primary" size="sm" icon={Plus} onClick={handleOpenAddEntryModal}>
+                  Add Material
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={Edit2}
+                  onClick={() => {
+                    setEditingBoardId(selectedBoard._id || selectedBoard.id);
+                    setBoardForm({
+                      name: selectedBoard.name || '',
+                      description: selectedBoard.description || '',
+                      status: selectedBoard.status || 'ACTIVE',
+                      projectId: selectedBoard.projectId?._id || selectedBoard.projectId || selectedBoard.project?._id || ''
+                    });
+                    setCreateBoardModalOpen(true);
+                  }}
+                >
+                  Edit Board
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={Copy}
+                  onClick={() => {
+                    setDuplicateBoardForm({
+                      name: `${selectedBoard.name || 'Mood Board'} (Copy)`,
+                      projectId: selectedBoard.projectId?._id || selectedBoard.projectId || ''
+                    });
+                    setDuplicateBoardModalOpen(true);
+                  }}
+                >
+                  Duplicate
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={CheckCircle}
+                  onClick={async () => {
+                    const nextStatus = selectedBoard.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
+                    try {
+                      await libraryService.updateBoardStatus(selectedBoard._id || selectedBoard.id, nextStatus);
+                      setSelectedBoard((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+                      showToast(`Board status set to ${nextStatus}.`);
+                      fetchBoards();
+                    } catch (err) {
+                      showToast(extractErrorMessage(err, 'Failed to update board status'), 'error');
+                    }
+                  }}
+                >
+                  {selectedBoard.status === 'ACTIVE' ? 'Archive Board' : 'Activate Board'}
                 </Button>
                 <Button
                   variant="danger"
+                  size="sm"
                   icon={Trash2}
                   onClick={async () => {
                     const ok = await confirm({
@@ -808,27 +1467,99 @@ export function LibraryPage() {
                 </div>
                 <h3 className="library-empty-title">No Items Curated on this Board</h3>
                 <p className="library-empty-desc">Pin material finishes, stone swatches, and lighting references to prepare client presentation boards.</p>
-                <Button variant="primary" icon={Plus} onClick={() => setAddEntryModalOpen(true)}>
+                <Button variant="primary" icon={Plus} onClick={handleOpenAddEntryModal}>
                   Pin First Material
                 </Button>
               </div>
             ) : (
               <div className="materials-grid">
                 {selectedBoard.entries.map((entry, idx) => {
-                  const it = entry.item || entry;
+                  const it = (entry.item && typeof entry.item === 'object' ? entry.item : null) ||
+                    (entry.itemId && typeof entry.itemId === 'object' ? entry.itemId : null) ||
+                    entry;
+                  const eId = entry._id || entry.id || entry.entryId;
+                  const coverId = it.coverFileId || it.coverPhotoId || it.cover?.fileId || it.photos?.[0]?.fileId || it.photos?.[0]?._id;
+                  const swatchColor = it.material?.color || '#7B6F62';
+                  const isEditingThis = editingEntryId === eId;
                   return (
-                    <div key={entry._id || entry.id || idx} className="material-card">
+                    <div key={eId || idx} className="material-card">
+                      <div
+                        className="material-swatch-box"
+                        style={{
+                          backgroundColor: swatchColor,
+                          position: 'relative',
+                          overflow: 'hidden',
+                          cursor: it._id || it.id ? 'pointer' : 'default'
+                        }}
+                        onClick={() => (it._id || it.id) && handleOpenItemDetails(it)}
+                      >
+                        {coverId && (
+                          <LibraryFileImage
+                            fileId={coverId}
+                            variant="thumb"
+                            alt={it.title || 'Entry'}
+                            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        )}
+                        <span className="material-code-chip" style={{ position: 'relative', zIndex: 1 }}>{it.code || it.kind || 'MAT'}</span>
+                      </div>
                       <div className="material-card-body">
-                        <span className="material-code-chip">{it.code || 'MAT'}</span>
+                        <div className="material-meta-row">
+                          {(it.material?.category || it.category) && <Badge variant="neutral">{it.material?.category || it.category}</Badge>}
+                          {entry.areaId && <Badge variant="primary">{entry.areaId}</Badge>}
+                        </div>
                         <h3 className="material-name">{it.title || entry.note || 'Curated Item'}</h3>
-                        {entry.note && <p className="spec-val" style={{ fontStyle: 'italic', marginTop: '4px' }}>"{entry.note}"</p>}
-                        <div className="material-actions" style={{ marginTop: '12px' }}>
+                        {isEditingThis ? (
+                          <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                            <input
+                              type="text"
+                              className="form-input"
+                              style={{ padding: '4px 8px', fontSize: '12px', flex: 1 }}
+                              value={editingEntryNote}
+                              onChange={(e) => setEditingEntryNote(e.target.value)}
+                              placeholder="Placement or specification note"
+                            />
+                            <Button size="sm" variant="primary" onClick={() => handleSaveBoardEntryNote(eId)}>Save</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setEditingEntryId(null)}>Cancel</Button>
+                          </div>
+                        ) : (
+                          entry.note && <p className="spec-val" style={{ fontStyle: 'italic', marginTop: '4px' }}>"{entry.note}"</p>
+                        )}
+                        <div className="material-actions" style={{ marginTop: '12px', justifyContent: 'space-between' }}>
+                          <div style={{ display: 'flex', gap: '4px' }}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={ArrowUp}
+                              disabled={idx === 0}
+                              onClick={() => handleReorderBoardEntries(idx, idx - 1)}
+                              title="Move Up"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={ArrowDown}
+                              disabled={idx === selectedBoard.entries.length - 1}
+                              onClick={() => handleReorderBoardEntries(idx, idx + 1)}
+                              title="Move Down"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={Edit2}
+                              onClick={() => {
+                                setEditingEntryId(eId);
+                                setEditingEntryNote(entry.note || '');
+                              }}
+                              title="Edit Note"
+                            />
+                          </div>
                           <Button
                             variant="ghost"
                             size="sm"
                             icon={Trash2}
                             onClick={async () => {
-                              await libraryService.removeBoardEntry(selectedBoard._id || selectedBoard.id, entry._id || entry.id);
+                              await libraryService.removeBoardEntry(selectedBoard._id || selectedBoard.id, eId);
                               showToast('Item unpinned from board.');
                               handleOpenBoardDetails(selectedBoard);
                             }}
@@ -843,40 +1574,100 @@ export function LibraryPage() {
               </div>
             )}
           </div>
-        ) : boards.length === 0 ? (
-          <div className="library-empty-box">
-            <div className="library-empty-icon-outer-ring">
-              <div className="library-empty-icon-circle">
-                <FolderPlus size={26} strokeWidth={1.8} />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="library-toolbar-card" style={{ padding: '12px 16px' }}>
+              <div className="library-toolbar-top">
+                <div className="library-search-box">
+                  <Search size={15} className="library-search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search mood boards by name or description..."
+                    value={boardSearch}
+                    onChange={(e) => setBoardSearch(e.target.value)}
+                    className="library-search-input search-input"
+                    style={{ border: 'none', background: 'transparent', outline: 'none', boxShadow: 'none' }}
+                  />
+                  {boardSearch && (
+                    <button type="button" className="library-search-clear-btn" onClick={() => setBoardSearch('')} title="Clear search">
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="library-toolbar-controls">
+                  {studioProjects.length > 0 && (
+                    <div style={{ minWidth: '185px' }}>
+                      <Select
+                        size="sm"
+                        value={boardProjectFilter}
+                        onChange={(e) => setBoardProjectFilter(e.target.value)}
+                        options={[
+                          { value: 'ALL', label: 'All Projects & Studio' },
+                          ...studioProjects.map((p) => ({ value: p._id || p.id, label: p.name || p.title }))
+                        ]}
+                      />
+                    </div>
+                  )}
+                  <div style={{ minWidth: '150px' }}>
+                    <Select
+                      size="sm"
+                      value={boardStatusFilter}
+                      onChange={(e) => setBoardStatusFilter(e.target.value)}
+                      options={[
+                        { value: 'ACTIVE', label: 'Active Boards' },
+                        { value: 'ARCHIVED', label: 'Archived Boards' },
+                        { value: 'ALL', label: 'All Boards' }
+                      ]}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
-            <h3 className="library-empty-title">No Mood Boards Created</h3>
-            <p className="library-empty-desc">Create client presentation mood boards to curate finishes, hardware palettes, and spatial schemes.</p>
-            <Button variant="primary" icon={Plus} onClick={() => setCreateBoardModalOpen(true)}>
-              Create First Mood Board
-            </Button>
-          </div>
-        ) : (
-          <div className="boards-grid">
-            {boards.map((b) => (
-              <div
-                key={b._id || b.id}
-                className="board-card"
-                onClick={() => handleOpenBoardDetails(b)}
-                style={{ cursor: 'pointer' }}
-              >
-                <div className="board-card-header">
-                  <span className="card-code-pill">{b.code || 'BRD-0001'}</span>
-                  <Badge variant={b.status === 'ACTIVE' ? 'success' : 'neutral'}>{b.status || 'ACTIVE'}</Badge>
+
+            {boards.length === 0 ? (
+              <div className="library-empty-box">
+                <div className="library-empty-icon-outer-ring">
+                  <div className="library-empty-icon-circle">
+                    <FolderPlus size={26} strokeWidth={1.8} />
+                  </div>
                 </div>
-                <h3 className="board-title">{b.name}</h3>
-                <p className="board-desc">{b.description || 'No description provided.'}</p>
-                <div className="board-footer">
-                  <span className="board-count">{b.entryCount || 0} Curated Items</span>
-                  <span className="board-date">{b.createdAt ? new Date(b.createdAt).toLocaleDateString() : ''}</span>
-                </div>
+                <h3 className="library-empty-title">No Mood Boards Found</h3>
+                <p className="library-empty-desc">Create client presentation mood boards to curate finishes, hardware palettes, and spatial schemes.</p>
+                <Button
+                  variant="primary"
+                  icon={Plus}
+                  onClick={() => {
+                    setEditingBoardId(null);
+                    setBoardForm({ name: '', description: '', status: 'ACTIVE', projectId: '' });
+                    setCreateBoardModalOpen(true);
+                  }}
+                >
+                  Create First Mood Board
+                </Button>
               </div>
-            ))}
+            ) : (
+              <div className="boards-grid">
+                {boards.map((b) => (
+                  <div
+                    key={b._id || b.id}
+                    className="board-card"
+                    onClick={() => handleOpenBoardDetails(b)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <div className="board-card-header">
+                      <span className="card-code-pill">{b.code || 'BRD-0001'}</span>
+                      <Badge variant={b.status === 'ACTIVE' ? 'success' : 'neutral'}>{b.status || 'ACTIVE'}</Badge>
+                    </div>
+                    <h3 className="board-title">{b.name}</h3>
+                    <p className="board-desc">{b.description || 'No description provided.'}</p>
+                    <div className="board-footer">
+                      <span className="board-count">{b.entryCount ?? b.entries?.length ?? 0} Curated Items</span>
+                      <span className="board-date">{b.createdAt ? new Date(b.createdAt).toLocaleDateString() : ''}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )
       ) : (
@@ -918,6 +1709,7 @@ export function LibraryPage() {
                   variant="primary"
                   icon={Plus}
                   onClick={() => {
+                    setEditingItemId(null);
                     resetItemForm();
                     setCreateItemModalOpen(true);
                   }}
@@ -941,10 +1733,7 @@ export function LibraryPage() {
         ) : (
           <div className="materials-grid">
             {items.map((item) => {
-              const coverFileId = item.coverFileId || item.cover?.fileId || item.photos?.[0]?._id;
-              const coverUrl = coverFileId
-                ? libraryService.getThumbUrl(coverFileId)
-                : item.cover?.thumbUrl || item.cover?.previewUrl;
+              const coverFileId = item.coverFileId || item.coverPhotoId || item.cover?.fileId || item.photos?.[0]?.fileId || item.photos?.[0]?._id;
               const swatchColor = item.material?.color || '#7B6F62';
               const code = item.code || (item.kind === 'MATERIAL' ? 'MAT' : item.kind === 'PORTFOLIO' ? 'PRT' : 'REF');
 
@@ -954,17 +1743,24 @@ export function LibraryPage() {
                   className="material-card"
                   onClick={() => handleOpenItemDetails(item)}
                 >
-                  {/* Swatch or Image Cover */}
+                  {/* Swatch or Authenticated Image Cover */}
                   <div
                     className="material-swatch-box"
                     style={{
-                      backgroundImage: coverUrl ? `url(${coverUrl})` : undefined,
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                      backgroundColor: coverUrl ? undefined : swatchColor
+                      backgroundColor: swatchColor,
+                      position: 'relative',
+                      overflow: 'hidden'
                     }}
                   >
-                    <span className="material-code-chip">{code}</span>
+                    {coverFileId && (
+                      <LibraryFileImage
+                        fileId={coverFileId}
+                        variant="thumb"
+                        alt={item.title}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    )}
+                    <span className="material-code-chip" style={{ position: 'relative', zIndex: 1 }}>{code}</span>
                     <button
                       type="button"
                       className={`material-fav-chip-btn ${item.isFavourite ? 'is-fav' : ''}`}
@@ -977,14 +1773,13 @@ export function LibraryPage() {
 
                   <div className="material-card-body">
                     <div className="material-meta-row">
-                      <Badge variant="neutral">{item.material?.category || item.portfolio?.category || item.reference?.category || item.kind}</Badge>
+                      <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#7B6F62', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        {item.material?.category || item.portfolio?.category || item.reference?.category || item.kind}
+                      </span>
                       <Badge variant={item.status === 'ACTIVE' ? 'success' : 'neutral'}>{item.status}</Badge>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span className="card-code-pill">{code}</span>
-                      <h3 className="material-name" style={{ margin: 0 }}>{item.title}</h3>
-                    </div>
+                    <h3 className="material-name" style={{ margin: 0 }}>{item.title}</h3>
                     {item.description && <p className="material-desc-excerpt">{item.description}</p>}
 
                     {/* Specs section based on kind */}
@@ -1048,21 +1843,34 @@ export function LibraryPage() {
                         title="Edit Item"
                       />
 
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={Copy}
-                        onClick={(e) => handleCloneItem(item, e)}
-                        title="Clone Item"
-                      />
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={Trash2}
-                        onClick={(e) => handleDeleteItem(item, e)}
-                        title="Move to Trash"
-                      />
+                      <Dropdown
+                        align="right"
+                        trigger={
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={MoreVertical}
+                            title="More actions"
+                          />
+                        }
+                      >
+                        <button
+                          type="button"
+                          className="dropdown-item"
+                          onClick={(e) => handleCloneItem(item, e)}
+                        >
+                          <Copy size={14} className="dropdown-item-icon" />
+                          <span>Clone Item</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="dropdown-item"
+                          onClick={(e) => handleDeleteItem(item, e)}
+                        >
+                          <Trash2 size={14} className="dropdown-item-icon" />
+                          <span>Move to Trash</span>
+                        </button>
+                      </Dropdown>
                     </div>
                   </div>
                 </div>
@@ -1079,10 +1887,27 @@ export function LibraryPage() {
           setCreateItemModalOpen(false);
           setEditingItemId(null);
         }}
-        title={`${editingItemId ? 'Edit' : 'Add New'} ${activeTab === 'MATERIAL' ? 'Material Specification' : activeTab === 'PORTFOLIO' ? 'Portfolio Project' : 'Design Reference'}`}
+        title={`${editingItemId ? 'Edit' : 'Add New'} ${itemForm.kind === 'MATERIAL' ? 'Material Specification' : itemForm.kind === 'PORTFOLIO' ? 'Portfolio Project' : 'Design Reference'}`}
         size="lg"
       >
         <form onSubmit={handleCreateItemSubmit} className="lib-modal-form">
+          {itemForm.kind === 'PORTFOLIO' && !editingItemId && studioProjects.length > 0 && (
+            <Select
+              label="Prefill from Existing Project (Optional)"
+              value={itemForm.projectId}
+              onChange={(e) => handlePrefillPortfolioFromProject(e.target.value)}
+              placeholder="-- Choose Studio Project to Prefill --"
+              options={[
+                { value: '', label: '-- Choose Studio Project to Prefill --' },
+                ...studioProjects.map((p) => ({
+                  value: p._id || p.id,
+                  label: p.name || p.title,
+                  sublabel: p.projectCode || p.code || null
+                }))
+              ]}
+            />
+          )}
+
           <Input
             label="Title / Name *"
             placeholder="e.g. Calacatta Gold Italian Marble Slab"
@@ -1096,7 +1921,7 @@ export function LibraryPage() {
               label="Category"
               value={itemForm.category}
               onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
-              options={DEFAULT_CATEGORIES.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))}
+              options={categoryFilterList.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))}
             />
 
             <div>
@@ -1104,7 +1929,16 @@ export function LibraryPage() {
                 label="Tags (Comma separated)"
                 placeholder="e.g. marble, luxury, flooring"
                 value={itemForm.tags}
-                onChange={(e) => setItemForm({ ...itemForm, tags: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setItemForm({ ...itemForm, tags: val });
+                  const lastPart = val.split(',').pop().trim();
+                  if (lastPart.length >= 1) {
+                    libraryService.getTags(lastPart).then((tags) => {
+                      if (Array.isArray(tags)) setTagSuggestions(tags);
+                    }).catch(() => {});
+                  }
+                }}
               />
               {tagSuggestions.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
@@ -1151,7 +1985,7 @@ export function LibraryPage() {
             />
           </div>
 
-          {activeTab === 'MATERIAL' && (
+          {itemForm.kind === 'MATERIAL' && (
             <>
               <h4 className="section-divider-title">Material Properties</h4>
               <div className="form-grid-2">
@@ -1208,7 +2042,7 @@ export function LibraryPage() {
             </>
           )}
 
-          {activeTab === 'PORTFOLIO' && (
+          {itemForm.kind === 'PORTFOLIO' && (
             <>
               <h4 className="section-divider-title">Portfolio Showcase Details</h4>
               <div className="form-grid-3">
@@ -1236,8 +2070,35 @@ export function LibraryPage() {
             </>
           )}
 
+          {itemForm.kind === 'REFERENCE' && (
+            <>
+              <h4 className="section-divider-title">Reference Source Details</h4>
+              <div className="form-grid-2">
+                <Input
+                  label="Source URL"
+                  placeholder="https://..."
+                  value={itemForm.sourceUrl}
+                  onChange={(e) => setItemForm({ ...itemForm, sourceUrl: e.target.value })}
+                />
+                <Input
+                  label="Source / Attribution Note"
+                  placeholder="e.g. ArchDaily / Pinterest / Vendor Catalog"
+                  value={itemForm.sourceNote}
+                  onChange={(e) => setItemForm({ ...itemForm, sourceNote: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+
           <div className="modal-actions-bar">
-            <Button variant="secondary" onClick={() => setCreateItemModalOpen(false)} type="button">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreateItemModalOpen(false);
+                setEditingItemId(null);
+              }}
+              type="button"
+            >
               Cancel
             </Button>
             <Button variant="primary" type="submit" disabled={actionLoading}>
@@ -1247,11 +2108,14 @@ export function LibraryPage() {
         </form>
       </Modal>
 
-      {/* Modal: Create Mood Board */}
+      {/* Modal: Create / Edit Mood Board */}
       <Modal
         isOpen={createBoardModalOpen}
-        onClose={() => setCreateBoardModalOpen(false)}
-        title="Create New Mood Board"
+        onClose={() => {
+          setCreateBoardModalOpen(false);
+          setEditingBoardId(null);
+        }}
+        title={editingBoardId ? 'Edit Mood Board' : 'Create New Mood Board'}
         size="md"
       >
         <form onSubmit={handleCreateBoardSubmit} className="lib-modal-form">
@@ -1262,6 +2126,23 @@ export function LibraryPage() {
             onChange={(e) => setBoardForm({ ...boardForm, name: e.target.value })}
             required
           />
+
+          {studioProjects.length > 0 && (
+            <Select
+              label="Associated Project (Optional)"
+              value={boardForm.projectId || ''}
+              onChange={(e) => setBoardForm({ ...boardForm, projectId: e.target.value })}
+              placeholder="Company-wide Studio Mood Board"
+              options={[
+                { value: '', label: 'Company-wide Studio Mood Board' },
+                ...studioProjects.map((p) => ({
+                  value: p._id || p.id,
+                  label: p.name || p.title,
+                  sublabel: p.projectCode || p.code || null
+                }))
+              ]}
+            />
+          )}
 
           <div className="form-field-group">
             <label className="field-label">Description</label>
@@ -1275,11 +2156,18 @@ export function LibraryPage() {
           </div>
 
           <div className="modal-actions-bar">
-            <Button variant="secondary" onClick={() => setCreateBoardModalOpen(false)} type="button">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreateBoardModalOpen(false);
+                setEditingBoardId(null);
+              }}
+              type="button"
+            >
               Cancel
             </Button>
             <Button variant="primary" type="submit" disabled={actionLoading}>
-              Create Board
+              {editingBoardId ? 'Save Board Changes' : 'Create Board'}
             </Button>
           </div>
         </form>
@@ -1288,30 +2176,99 @@ export function LibraryPage() {
       {/* Modal: Upload Photos */}
       <Modal
         isOpen={Boolean(uploadModalItem)}
-        onClose={() => setUploadModalItem(null)}
+        onClose={() => {
+          if (actionLoading) return;
+          setUploadModalItem(null);
+          setUploadFiles([]);
+          setUploadProgress(null);
+        }}
         title={`Upload Photos for "${uploadModalItem?.title}"`}
         size="md"
       >
         <form onSubmit={handleUploadPhotos} className="lib-modal-form">
           <p className="modal-help-text">
-            Upload high-resolution photographs. The server processes WebP thumbnails (320px) and previews (1280px) using Sharp with 50MP decode protection.
+            Upload high-resolution photographs (JPEG, PNG, WebP). The server processes WebP thumbnails (320px) and previews (1280px) using Sharp with 50MP decode protection. Selections over 10 photos are uploaded automatically in batches of 10.
           </p>
 
           <input
+            key={uploadModalItem?._id || uploadModalItem?.id || 'upload-closed'}
             type="file"
             multiple
             accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setUploadFiles(e.target.files)}
+            onChange={(e) => setUploadFiles(Array.from(e.target.files || []))}
             className="file-upload-input"
+            disabled={actionLoading}
             required
           />
 
+          {uploadFiles.length > 0 && (
+            <div style={{ fontSize: '12.5px', color: '#6E6256', marginTop: '4px' }}>
+              {uploadProgress
+                ? `Uploading batch ${uploadProgress.batchIndex} of ${uploadProgress.totalBatches} (${uploadFiles.length} total photo${uploadFiles.length > 1 ? 's' : ''})...`
+                : `${uploadFiles.length} photo${uploadFiles.length > 1 ? 's' : ''} selected${uploadFiles.length > 10 ? ` (will upload in ${Math.ceil(uploadFiles.length / 10)} batches)` : ''}.`}
+            </div>
+          )}
+
           <div className="modal-actions-bar">
-            <Button variant="secondary" onClick={() => setUploadModalItem(null)} type="button">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setUploadModalItem(null);
+                setUploadFiles([]);
+                setUploadProgress(null);
+              }}
+              type="button"
+              disabled={actionLoading}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" disabled={actionLoading || uploadFiles.length === 0}>
+              {actionLoading
+                ? uploadProgress
+                  ? `Uploading (${uploadProgress.batchIndex}/${uploadProgress.totalBatches})...`
+                  : 'Uploading...'
+                : 'Upload Photos'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Duplicate Mood Board */}
+      <Modal
+        isOpen={duplicateBoardModalOpen}
+        onClose={() => setDuplicateBoardModalOpen(false)}
+        title="Duplicate Mood Board"
+        size="md"
+      >
+        <form onSubmit={handleDuplicateBoardSubmit} className="lib-modal-form">
+          <Input
+            label="New Board Name"
+            placeholder="e.g. Villa Living Room Finishes (Rev 2)"
+            value={duplicateBoardForm.name}
+            onChange={(e) => setDuplicateBoardForm((prev) => ({ ...prev, name: e.target.value }))}
+          />
+          {studioProjects.length > 0 && (
+            <Select
+              label="Target Space / Project"
+              value={duplicateBoardForm.projectId || ''}
+              onChange={(e) => setDuplicateBoardForm((prev) => ({ ...prev, projectId: e.target.value }))}
+              placeholder="Keep in Company Library"
+              options={[
+                { value: '', label: 'Company Library Space' },
+                ...studioProjects.map((p) => ({
+                  value: p._id || p.id,
+                  label: p.name || p.title,
+                  sublabel: p.projectCode || p.code || null
+                }))
+              ]}
+            />
+          )}
+          <div className="modal-actions-bar">
+            <Button variant="secondary" type="button" onClick={() => setDuplicateBoardModalOpen(false)}>
               Cancel
             </Button>
             <Button variant="primary" type="submit" disabled={actionLoading}>
-              Upload Photos
+              {actionLoading ? 'Duplicating...' : 'Duplicate Board'}
             </Button>
           </div>
         </form>
@@ -1321,30 +2278,37 @@ export function LibraryPage() {
       <Modal
         isOpen={addEntryModalOpen}
         onClose={() => setAddEntryModalOpen(false)}
-        title="Pin Material to Mood Board"
+        title="Pin Material / Reference to Mood Board"
         size="md"
       >
         <div className="lib-modal-form">
-          <div className="form-field-group">
-            <label className="field-label">Select Item *</label>
-            <select
-              value={selectedItemForBoard}
-              onChange={(e) => setSelectedItemForBoard(e.target.value)}
-              className="field-textarea"
-              style={{ height: '42px', padding: '8px' }}
-            >
-              <option value="">-- Choose from Library --</option>
-              {items.map((it) => (
-                <option key={it._id || it.id} value={it._id || it.id}>
-                  [{it.code || it.kind}] {it.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            label="Select Item *"
+            id="board-entry-item-select"
+            value={selectedItemForBoard}
+            onChange={(e) => setSelectedItemForBoard(e.target.value)}
+            placeholder={boardCandidatesLoading ? 'Loading studio library items...' : '-- Choose from Library --'}
+            options={[
+              { value: '', label: boardCandidatesLoading ? 'Loading studio library items...' : '-- Choose from Library --' },
+              ...(boardCandidateItems.length > 0 ? boardCandidateItems : items).map((it) => ({
+                value: it._id || it.id,
+                label: `[${it.code || it.kind}] ${it.title}`,
+                sublabel: it.material?.category || it.reference?.category || it.kind
+              }))
+            ]}
+            required
+          />
 
           <Input
-            label="Placement Note / Usage Area"
-            placeholder="e.g. Master Bedroom Accent Wall"
+            label="Room / Space Area (Optional)"
+            placeholder="e.g. Master Bedroom / Foyer"
+            value={entryArea}
+            onChange={(e) => setEntryArea(e.target.value)}
+          />
+
+          <Input
+            label="Placement Note / Usage Details"
+            placeholder="e.g. Feature Wall Cladding - Honed Finish"
             value={entryNote}
             onChange={(e) => setEntryNote(e.target.value)}
           />
@@ -1419,10 +2383,11 @@ export function LibraryPage() {
 
             {(detailModalItem.photos || []).length > 0 && (
               <div className="detail-specs-table" style={{ marginTop: '12px' }}>
-                <h4>Photos &amp; Original Assets</h4>
+                <h4>Photos &amp; Original Assets ({detailModalItem.photos.length})</h4>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
                   {detailModalItem.photos.map((ph, idx) => {
                     const fileId = ph.fileId || ph._id || ph.id;
+                    const isCover = String(detailModalItem.coverPhotoId || detailModalItem.coverFileId || '') === String(fileId);
                     return (
                       <div
                         key={fileId || idx}
@@ -1432,41 +2397,97 @@ export function LibraryPage() {
                           gap: '6px',
                           padding: '8px',
                           background: '#FAF8F5',
-                          border: '1px solid #E8E3DB',
+                          border: isCover ? '1.5px solid #B08D57' : '1px solid #E8E3DB',
                           borderRadius: '8px',
-                          width: '130px'
+                          width: '154px'
                         }}
                       >
                         {fileId && (
-                          <img
-                            src={libraryService.getThumbUrl(fileId)}
-                            alt={ph.caption || 'Asset'}
-                            style={{ width: '100%', height: '80px', objectFit: 'cover', borderRadius: '6px' }}
-                          />
+                          <div
+                            style={{ cursor: 'pointer', position: 'relative', height: '88px', background: '#EDE7DE', borderRadius: '6px', overflow: 'hidden' }}
+                            onClick={() => setLightboxPhoto({ fileId, title: ph.caption || ph.name || `Asset ${idx + 1}` })}
+                            title="Click to inspect full preview"
+                          >
+                            <LibraryFileImage
+                              fileId={fileId}
+                              variant="thumb"
+                              alt={ph.caption || 'Asset'}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          </div>
+                        )}
+                        {ph.caption && (
+                          <div style={{ fontSize: '11px', color: '#5A524A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {ph.caption}
+                          </div>
                         )}
                         {fileId && (
-                          <a
-                            href={libraryService.getDownloadUrl(fileId)}
-                            download={ph.name || `asset_${idx + 1}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '4px',
-                              fontSize: '11.5px',
-                              fontWeight: 600,
-                              color: '#1E1A17',
-                              textDecoration: 'none',
-                              padding: '4px 6px',
-                              borderRadius: '6px',
-                              background: '#FFFFFF',
-                              border: '1px solid #E8E3DB'
-                            }}
-                          >
-                            <Download size={12} /> Download
-                          </a>
+                          <div style={{ display: 'flex', gap: '3px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleReorderItemPhotos(idx, idx - 1)}
+                              title="Move Photo Left"
+                              style={{ padding: '4px 5px', borderRadius: '6px', border: '1px solid #E8E3DB', background: '#FFFFFF', color: '#7B6F62', cursor: idx === 0 ? 'not-allowed' : 'pointer' }}
+                            >
+                              <ArrowLeft size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === detailModalItem.photos.length - 1}
+                              onClick={() => handleReorderItemPhotos(idx, idx + 1)}
+                              title="Move Photo Right"
+                              style={{ padding: '4px 5px', borderRadius: '6px', border: '1px solid #E8E3DB', background: '#FFFFFF', color: '#7B6F62', cursor: idx === detailModalItem.photos.length - 1 ? 'not-allowed' : 'pointer' }}
+                            >
+                              <ArrowRight size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditPhotoCaption(ph)}
+                              title="Edit Caption"
+                              style={{ padding: '4px 5px', borderRadius: '6px', border: '1px solid #E8E3DB', background: '#FFFFFF', color: '#7B6F62', cursor: 'pointer' }}
+                            >
+                              <Edit2 size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSetCover(fileId)}
+                              title="Set as Cover"
+                              style={{
+                                padding: '4px 5px',
+                                borderRadius: '6px',
+                                border: '1px solid #E8E3DB',
+                                background: isCover ? '#FDF4E3' : '#FFFFFF',
+                                color: isCover ? '#947A5C' : '#7B6F62',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <Star size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => libraryService.downloadFile(fileId, ph.name || `asset_${idx + 1}`).catch((err) => showToast(extractErrorMessage(err, 'Download failed'), 'error'))}
+                              title="Download Original"
+                              style={{ padding: '4px 5px', borderRadius: '6px', border: '1px solid #E8E3DB', background: '#FFFFFF', color: '#1E1A17', cursor: 'pointer' }}
+                            >
+                              <Download size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAssetPhoto(fileId)}
+                              title="Remove Photo"
+                              style={{
+                                padding: '4px 5px',
+                                borderRadius: '6px',
+                                border: '1px solid #E8E3DB',
+                                background: '#FFFFFF',
+                                color: '#B5483A',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
                         )}
                       </div>
                     );
@@ -1475,7 +2496,85 @@ export function LibraryPage() {
               </div>
             )}
 
+            {/* Technical Datasheets (PDF) */}
+            <div className="detail-specs-table" style={{ marginTop: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <h4 style={{ margin: 0 }}>Datasheets &amp; Specifications ({(detailModalItem.datasheets || []).length})</h4>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #DFD8CE',
+                    background: '#FAF8F5',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#1E1A17',
+                    cursor: datasheetUploading ? 'wait' : 'pointer'
+                  }}
+                >
+                  <Plus size={12} /> {datasheetUploading ? 'Uploading...' : 'Add Datasheet'}
+                  <input type="file" accept=".pdf,.doc,.docx" multiple style={{ display: 'none' }} onChange={handleUploadDatasheets} disabled={datasheetUploading} />
+                </label>
+              </div>
+              {(detailModalItem.datasheets || []).length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {detailModalItem.datasheets.map((ds, idx) => {
+                    const dsId = ds.fileId || ds._id || ds.id;
+                    return (
+                      <div key={dsId || idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', background: '#FAF8F5', border: '1px solid #E8E3DB', borderRadius: '6px', fontSize: '12.5px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <FileText size={13} color="#947A5C" /> {ds.title || ds.name || `Datasheet_${idx + 1}.pdf`}
+                        </span>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          {dsId && (
+                            <button
+                              type="button"
+                              onClick={() => handleEditDatasheetTitle(ds)}
+                              style={{ border: 'none', background: 'transparent', color: '#7B6F62', cursor: 'pointer', padding: '2px' }}
+                              title="Edit Datasheet Title"
+                            >
+                              <Edit2 size={12} />
+                            </button>
+                          )}
+                          {dsId && (
+                            <button
+                              type="button"
+                              onClick={() => libraryService.downloadFile(dsId, ds.name || `datasheet_${idx + 1}.pdf`).catch((err) => showToast(extractErrorMessage(err, 'Download failed'), 'error'))}
+                              style={{ border: 'none', background: 'transparent', color: '#7B6F62', fontWeight: 600, fontSize: '12px', cursor: 'pointer', padding: 0 }}
+                            >
+                              Download
+                            </button>
+                          )}
+                          {dsId && (
+                            <button type="button" onClick={() => handleDeleteDatasheet(dsId)} style={{ border: 'none', background: 'transparent', color: '#B5483A', cursor: 'pointer', padding: '2px' }} title="Delete Datasheet">
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {detailUsage && (
+              <div style={{ marginTop: '10px', padding: '8px 12px', background: '#FAF8F5', border: '1px solid #E8E3DB', borderRadius: '8px', fontSize: '12px', color: '#7B6F62' }}>
+                Used in <strong>{Array.isArray(detailUsage.projects) ? detailUsage.projects.length : (detailUsage.count || 0)}</strong> project(s)
+              </div>
+            )}
+
             <div className="modal-actions-bar">
+              <Button
+                variant="secondary"
+                icon={CheckCircle}
+                onClick={() => handleToggleItemStatus(detailModalItem)}
+              >
+                {detailModalItem.status === 'ACTIVE' ? 'Archive Item' : 'Activate Item'}
+              </Button>
               <Button
                 variant="secondary"
                 icon={Edit2}
@@ -1488,6 +2587,39 @@ export function LibraryPage() {
                 Edit Item
               </Button>
               <Button variant="secondary" onClick={() => setDetailModalItem(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: High-Res Photo Preview Lightbox (GET /library/files/{fileId}/preview) */}
+      <Modal
+        isOpen={Boolean(lightboxPhoto)}
+        onClose={() => setLightboxPhoto(null)}
+        title={lightboxPhoto?.title || 'Asset Preview'}
+        size="lg"
+      >
+        {lightboxPhoto && (
+          <div className="lightbox-modal-content">
+            <div className="lightbox-img-frame" style={{ minHeight: '280px', width: '100%' }}>
+              <LibraryFileImage
+                fileId={lightboxPhoto.fileId}
+                variant="preview"
+                alt={lightboxPhoto.title}
+                className="lightbox-full-img"
+              />
+            </div>
+            <div className="modal-actions-bar" style={{ marginTop: '14px', width: '100%', justifyContent: 'flex-end' }}>
+              <Button
+                variant="secondary"
+                icon={Download}
+                onClick={() => libraryService.downloadFile(lightboxPhoto.fileId, lightboxPhoto.title).catch((err) => showToast(extractErrorMessage(err, 'Download failed'), 'error'))}
+              >
+                Download Original
+              </Button>
+              <Button variant="primary" onClick={() => setLightboxPhoto(null)}>
                 Close
               </Button>
             </div>

@@ -28,12 +28,12 @@ export const timeService = {
    * @param {Object} payload - { date?: string, workDate?: string, minutes: number, note?: string }
    */
   logManualTime: async (taskId, payload) => {
-    const rawDate = payload.date || payload.workDate || new Date().toISOString();
+    const rawDate = payload.workDate || payload.date || new Date().toISOString();
     const dateStr = String(rawDate).slice(0, 10); // Format: YYYY-MM-DD
     const minutes = Math.max(1, Math.min(1440, Math.round(Number(payload.minutes) || 1)));
 
     const body = {
-      date: dateStr,
+      workDate: dateStr,
       minutes
     };
     if (payload.note && payload.note.trim()) {
@@ -68,9 +68,9 @@ export const timeService = {
     if (payload.minutes !== undefined) {
       body.minutes = Math.max(1, Math.min(1440, Math.round(Number(payload.minutes) || 1)));
     }
-    const rawDate = payload.date || payload.workDate;
+    const rawDate = payload.workDate || payload.date;
     if (rawDate) {
-      body.date = String(rawDate).slice(0, 10);
+      body.workDate = String(rawDate).slice(0, 10);
     }
     if (payload.note !== undefined) {
       body.note = String(payload.note).trim();

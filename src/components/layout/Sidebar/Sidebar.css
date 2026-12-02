@@ -12,16 +12,16 @@
   left: 0;
   bottom: 0;
   width: var(--sidebar-width, 260px);
-  background-color: var(--surface-sidebar, #F4F1EC);
-  border-right: 1px solid var(--border, #E8E3DB);
+  background: linear-gradient(180deg, #F6F3EE 0%, #EFECE5 100%);
+  border-right: 1px solid var(--border, #E5DFD5);
   display: flex;
   flex-direction: column;
   z-index: 100;
   transition: width 200ms ease, transform 200ms ease;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(123, 111, 98, 0.22) transparent;
   font-family: var(--font-family-base, "Inter", sans-serif);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -30,7 +30,12 @@
 }
 
 .app-sidebar::-webkit-scrollbar {
-  display: none;
+  width: 4px;
+}
+
+.app-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(123, 111, 98, 0.22);
+  border-radius: 4px;
 }
 
 /* Top Brand / Logo Slot */
@@ -131,7 +136,7 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 /* Top-level Nav Item */
@@ -143,11 +148,11 @@
 .sidebar-nav-link {
   display: flex;
   align-items: center;
-  height: 42px;
+  height: 40px;
   padding: 0 14px;
   border-radius: 12px;
   text-decoration: none;
-  color: var(--text-secondary, #7A7A7A);
+  color: var(--text-secondary, #6B655E);
   font-family: var(--font-family-base, "Inter", sans-serif);
   font-size: 14px;
   font-weight: 550;
@@ -197,13 +202,13 @@
 }
 
 /* Expandable Dropdown Header */
-.sidebar-has-dropdown > .sidebar-dropdown-toggle {
+.sidebar-has-dropdown>.sidebar-dropdown-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.sidebar-has-dropdown.dropdown-open > .sidebar-dropdown-toggle {
+.sidebar-has-dropdown.dropdown-open>.sidebar-dropdown-toggle {
   color: var(--text-active, #111111);
 }
 
@@ -226,7 +231,7 @@
 }
 
 .sidebar-dropdown-chevron.chevron-rotated {
-  transform: rotate(180deg);
+  transform: rotate(-90deg);
 }
 
 /* ==========================================================================
@@ -246,9 +251,11 @@
 .sidebar-submenu-list::before {
   content: "";
   position: absolute;
-  left: 24px; /* precisely aligns beneath icon center (14px link padding + 10px icon center) */
+  left: 24px;
+  /* precisely aligns beneath icon center (14px link padding + 10px icon center) */
   top: 0;
-  bottom: 18px; /* terminates at elbow of last child */
+  bottom: 18px;
+  /* terminates at elbow of last child */
   width: 1.5px;
   background-color: var(--sidebar-tree-line, #D9D9D9);
   pointer-events: none;
@@ -271,7 +278,8 @@
   position: absolute;
   left: 24px;
   top: 0;
-  height: 19px; /* middle of 38px item */
+  height: 19px;
+  /* middle of 38px item */
   width: 14px;
   border-left: 1.5px solid var(--sidebar-tree-line, #D9D9D9);
   border-bottom: 1.5px solid var(--sidebar-tree-line, #D9D9D9);
@@ -288,7 +296,8 @@
   align-items: center;
   justify-content: space-between;
   height: 38px;
-  margin-left: 32px; /* indents smoothly from icon column */
+  margin-left: 32px;
+  /* indents smoothly from icon column */
   padding: 0 12px;
   border-radius: 12px;
   font-family: var(--font-family-base, "Inter", sans-serif);
@@ -482,6 +491,7 @@
     opacity: 0;
     transform: translateY(-50%) translateX(-4px);
   }
+
   to {
     opacity: 1;
     transform: translateY(-50%) translateX(0);
@@ -492,9 +502,10 @@
 .sidebar-rail-flyout {
   position: fixed;
   left: 78px;
-  background-color: #FFFFFF;
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.05);
+  background-color: #FFFEFC;
+  border: 1px solid #E5DFD5;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(30, 26, 23, 0.12), 0 1px 3px rgba(30, 26, 23, 0.05);
   padding: 10px 8px;
   min-width: 190px;
   z-index: 1000;
@@ -506,6 +517,7 @@
     opacity: 0;
     transform: translateX(-6px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -516,8 +528,8 @@
   padding: 6px 12px 8px 12px;
   font-size: 13px;
   font-weight: 700;
-  color: #111111;
-  border-bottom: 1px solid #F0F0F0;
+  color: #1E1A17;
+  border-bottom: 1px solid #E5DFD5;
   margin-bottom: 6px;
 }
 
@@ -538,14 +550,14 @@
   border-radius: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #7A7A7A;
+  color: #7B6F62;
   text-decoration: none;
   transition: all 120ms ease;
 }
 
 .flyout-link:hover {
-  background-color: #F5F5F5;
-  color: #111111;
+  background-color: #FAF8F5;
+  color: #1E1A17;
 }
 
 .flyout-link.active {
@@ -555,7 +567,7 @@
 }
 
 /* Mobile Slide-in Drawer */
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .app-sidebar {
     width: 260px !important;
     transform: translateX(-100%);

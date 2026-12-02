@@ -66,7 +66,13 @@ import { useAdminAuth } from '../../context/AdminAuthContext';
 import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
 import { LoadingScreen } from '../../components/common/LoadingScreen/LoadingScreen';
 import { extractErrorMessage } from '../../utils/errorHandler';
-import { isValidEmail } from '../../utils/validators';
+import {
+  isValidEmail,
+  extractPhoneDigits10,
+  formatPhoneE164India,
+  validatePhone,
+  validateGSTIN
+} from '../../utils/validators';
 import { SuperAdminBilling } from './SuperAdminBilling';
 import { SuperAdminAnalytics } from './SuperAdminAnalytics';
 import { SuperAdminEmailOutbox } from './SuperAdminEmailOutbox';
@@ -696,7 +702,7 @@ export function SuperAdminPage() {
             setAdminChangePasswordOpen(true);
             setPasswordRequiredBanner(true);
             setAuthError('');
-          } else if (!adminUser?.isDemo) {
+          } else {
             setAuthError(errMsg || 'Super Admin platform authorization notice.');
           }
         }
@@ -890,20 +896,11 @@ export function SuperAdminPage() {
       errs.ownerEmail = 'Please enter a valid email address';
     }
 
-    if (ownerPhone) {
-      const cleanPhone = ownerPhone.replace(/[\s\-+]/g, '');
-      if (!/^\d{10}$/.test(cleanPhone)) {
-        errs.ownerPhone = 'Please enter a valid 10-digit mobile number';
-      }
-    }
+    const phoneErr = validatePhone(ownerPhone, { label: 'Owner mobile number' });
+    if (phoneErr) errs.ownerPhone = phoneErr;
 
-    if (gstNumber) {
-      const cleanGst = gstNumber.toUpperCase().trim();
-      const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-      if (!gstRegex.test(cleanGst)) {
-        errs.gstNumber = 'Invalid GSTIN format (e.g. 24ABCDE1234F1Z5)';
-      }
-    }
+    const gstErr = validateGSTIN(gstNumber);
+    if (gstErr) errs.gstNumber = gstErr;
 
     if (!seatLimit || seatLimit < 1) {
       errs.seatLimit = 'Seat limit must be at least 1';
@@ -1158,11 +1155,11 @@ export function SuperAdminPage() {
     setEditCompanyForm({
       name: company.name || '',
       legalName: company.legalName || '',
-      phone: company.phone || company.ownerPhone || '',
+      phone: extractPhoneDigits10(company.phone || company.ownerPhone || ''),
       gstNumber: company.gstNumber || '',
       ownerName: company.ownerName || '',
       ownerEmail: company.ownerEmail || '',
-      ownerPhone: company.ownerPhone || ''
+      ownerPhone: extractPhoneDigits10(company.ownerPhone || '')
     });
     setModalError('');
     setEditCompanyModalOpen(true);
@@ -1176,11 +1173,11 @@ export function SuperAdminPage() {
           ...prev,
           name: data.name || prev.name,
           legalName: data.legalName || prev.legalName,
-          phone: data.phone || prev.phone,
+          phone: extractPhoneDigits10(data.phone || '') || prev.phone,
           gstNumber: data.gstNumber || prev.gstNumber,
           ownerName: data.owner?.name || data.ownerName || prev.ownerName,
           ownerEmail: data.owner?.email || data.ownerEmail || prev.ownerEmail,
-          ownerPhone: data.owner?.mobile || data.ownerPhone || prev.ownerPhone
+          ownerPhone: extractPhoneDigits10(data.owner?.mobile || data.ownerPhone || '') || prev.ownerPhone
         }));
       }
     } catch {
@@ -1194,46 +1191,55 @@ export function SuperAdminPage() {
 
     const companyId = selectedCompanyForEdit.id || selectedCompanyForEdit._id;
 
-    if (editCompanyForm.phone?.trim()) {
-      const clean = editCompanyForm.phone.trim().replace(/\D/g, '');
-      if (clean.length !== 10) {
-        setModalError('Studio Contact Phone must be exactly 10 digits');
-        return;
-      }
+    if (!editCompanyForm.name?.trim() || editCompanyForm.name.trim().length < 2) {
+      setModalError('Firm / Studio name must be at least 2 characters');
+      return;
     }
-    if (editCompanyForm.ownerPhone?.trim()) {
-      const clean = editCompanyForm.ownerPhone.trim().replace(/\D/g, '');
-      if (clean.length !== 10) {
-        setModalError('Owner Direct Mobile must be exactly 10 digits');
-        return;
-      }
+    const phoneErr = validatePhone(editCompanyForm.phone, { label: 'Studio Contact Phone' });
+    if (phoneErr) {
+      setModalError(phoneErr);
+      return;
+    }
+    const ownerPhoneErr = validatePhone(editCompanyForm.ownerPhone, { label: 'Owner Direct Mobile' });
+    if (ownerPhoneErr) {
+      setModalError(ownerPhoneErr);
+      return;
+    }
+    const gstErr = validateGSTIN(editCompanyForm.gstNumber);
+    if (gstErr) {
+      setModalError(gstErr);
+      return;
+    }
+    if (editCompanyForm.ownerEmail?.trim() && !isValidEmail(editCompanyForm.ownerEmail)) {
+      setModalError('Owner email address is invalid');
+      return;
     }
 
     setModalLoading(true);
     setModalError('');
 
     try {
-      const cleanPhone = editCompanyForm.phone?.trim() ? editCompanyForm.phone.trim().replace(/\D/g, '') : '';
-      const cleanOwnerPhone = editCompanyForm.ownerPhone?.trim() ? editCompanyForm.ownerPhone.trim().replace(/\D/g, '') : '';
+      const formattedPhone = formatPhoneE164India(editCompanyForm.phone);
+      const formattedOwnerPhone = formatPhoneE164India(editCompanyForm.ownerPhone);
 
       await adminService.updateCompanyProfile(companyId, {
         name: editCompanyForm.name.trim(),
         legalName: editCompanyForm.legalName?.trim() || undefined,
-        phone: cleanPhone ? (cleanPhone.length === 10 ? `+91${cleanPhone}` : cleanPhone) : undefined,
-        gstNumber: editCompanyForm.gstNumber?.trim() || undefined
+        phone: formattedPhone,
+        gstNumber: editCompanyForm.gstNumber?.trim() ? editCompanyForm.gstNumber.trim().toUpperCase() : undefined
       });
 
       const ownerChanged =
         (editCompanyForm.ownerName && editCompanyForm.ownerName.trim() !== selectedCompanyForEdit.ownerName) ||
         (editCompanyForm.ownerEmail && editCompanyForm.ownerEmail.trim() !== selectedCompanyForEdit.ownerEmail) ||
-        (editCompanyForm.ownerPhone && editCompanyForm.ownerPhone.trim() !== selectedCompanyForEdit.ownerPhone);
+        (formattedOwnerPhone && formattedOwnerPhone !== selectedCompanyForEdit.ownerPhone);
 
       if (ownerChanged) {
         try {
           await adminService.fixPendingOwner(companyId, {
             name: editCompanyForm.ownerName.trim(),
-            email: editCompanyForm.ownerEmail.trim(),
-            mobile: cleanOwnerPhone ? (cleanOwnerPhone.length === 10 ? `+91${cleanOwnerPhone}` : cleanOwnerPhone) : undefined
+            email: editCompanyForm.ownerEmail.trim().toLowerCase(),
+            mobile: formattedOwnerPhone
           });
         } catch (ownerErr) {
           console.warn('Owner update notice:', ownerErr?.message);
@@ -3017,16 +3023,41 @@ export function SuperAdminPage() {
           <div className="export-backup-row">
             <div>
               <span className="backup-title">Pre-Archive Data Backup</span>
-              <span className="backup-sub">Download complete project drawings, tasks and logs as ZIP</span>
+              <span className="backup-sub">Download company profile, quotas &amp; audit trail snapshot (JSON)</span>
             </div>
             <Button
               type="button"
               variant="secondary"
               size="sm"
               icon={Download}
-              onClick={() => alert('Exporting tenant data package (ZIP)...')}
+              onClick={async () => {
+                if (!selectedCompanyForDelete?.id) return;
+                try {
+                  const [detailsRes, auditRes] = await Promise.allSettled([
+                    adminService.getCompanyDetails(selectedCompanyForDelete.id),
+                    adminService.getCompanyAuditLogs(selectedCompanyForDelete.id)
+                  ]);
+                  const backup = {
+                    exportedAt: new Date().toISOString(),
+                    company: detailsRes.status === 'fulfilled' && detailsRes.value ? detailsRes.value : selectedCompanyForDelete,
+                    auditLogs: auditRes.status === 'fulfilled' && Array.isArray(auditRes.value) ? auditRes.value : []
+                  };
+                  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+                  const url = window.URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  const slug = (selectedCompanyForDelete.name || 'company').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                  a.href = url;
+                  a.download = `${slug}_backup_${new Date().toISOString().slice(0, 10)}.json`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  window.URL.revokeObjectURL(url);
+                } catch (err) {
+                  setModalError(extractErrorMessage(err, 'Failed to export company backup snapshot.'));
+                }
+              }}
             >
-              Export ZIP
+              Export Backup
             </Button>
           </div>
 

@@ -24,7 +24,8 @@ import {
   UserPlus,
   Building,
   UploadCloud,
-  MonitorOff
+  MonitorOff,
+  X
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useConfirm } from '../../../context/ConfirmationContext';
@@ -200,7 +201,7 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
             onClick={onOpenMobileMenu}
             aria-label="Open navigation menu"
           >
-            <Menu size={24} />
+            <Menu size={22} />
           </button>
 
           <div
@@ -339,11 +340,11 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
 
             <button
               type="button"
-              className="dropdown-item"
-              onClick={() => navigate(ROUTES.PROJECTS)}
+              className="dropdown-item header-mobile-only-item"
+              onClick={() => navigate(ROUTES.CHAT)}
             >
-              <Building2 size={16} className="dropdown-item-icon" />
-              <span>Projects</span>
+              <MessageSquare size={16} className="dropdown-item-icon" />
+              <span>Team Chat</span>
             </button>
 
             <button

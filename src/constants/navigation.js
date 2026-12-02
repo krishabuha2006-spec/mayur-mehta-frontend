@@ -4,7 +4,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-1',
     label: 'Dashboard',
-    iconKey: 'LayoutGrid',
+    iconKey: 'Home',
     route: ROUTES.DASHBOARD,
     order: 1,
     permission: null
@@ -12,14 +12,26 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-2',
     label: 'Projects',
-    iconKey: 'Package',
+    iconKey: 'FolderKanban',
     route: ROUTES.PROJECTS,
     order: 2,
     permission: null,
     children: [
       { id: 'nav-2-1', label: 'List', route: `${ROUTES.PROJECTS}?view=list` },
-      { id: 'nav-2-2', label: 'Visit Log', route: `${ROUTES.PROJECTS}?view=visit-logs` },
+      { id: 'nav-2-2', label: 'Visit Logs', route: `${ROUTES.PROJECTS}?view=visit-logs` },
       { id: 'nav-2-3', label: 'Photos', route: `${ROUTES.PROJECTS}?view=photos` }
+    ]
+  },
+  {
+    id: 'nav-4',
+    label: 'Pending Request',
+    iconKey: 'FileCheck2',
+    route: ROUTES.APPROVALS,
+    order: 3,
+    permission: null,
+    children: [
+      { id: 'nav-4-1', label: 'Approval', route: `${ROUTES.APPROVALS}?tab=pending` },
+      { id: 'nav-4-2', label: 'Revision', route: `${ROUTES.APPROVALS}?tab=revisions` }
     ]
   },
   {
@@ -27,7 +39,7 @@ export const APP_NAVIGATION = [
     label: 'Master Task',
     iconKey: 'CheckSquare',
     route: ROUTES.TASKS,
-    order: 3,
+    order: 4,
     permission: null,
     children: [
       { id: 'nav-3-1', label: 'User - Task', route: `${ROUTES.TASKS}?tab=my` },
@@ -36,39 +48,19 @@ export const APP_NAVIGATION = [
     ]
   },
   {
-    id: 'nav-4',
-    label: 'Pending Request',
-    iconKey: 'FileCheck2',
-    route: ROUTES.APPROVALS,
-    order: 4,
-    permission: null,
-    children: [
-      { id: 'nav-4-1', label: 'Approvals', route: `${ROUTES.APPROVALS}?tab=pending` },
-      { id: 'nav-4-2', label: 'Revisions', route: `${ROUTES.APPROVALS}?tab=revisions` }
-    ]
-  },
-  {
-    id: 'nav-5',
-    label: 'Daily Logs',
-    iconKey: 'ClipboardList',
-    route: ROUTES.LOGS,
+    id: 'nav-sticky-notes',
+    label: 'Sticky Notes',
+    iconKey: 'StickyNote',
+    route: ROUTES.STICKY_NOTES,
     order: 5,
     permission: null
   },
   {
-    id: 'nav-6',
-    label: 'Design Library',
-    iconKey: 'Layers',
-    route: ROUTES.LIBRARY,
+    id: 'nav-shortcuts',
+    label: 'Shortcuts',
+    iconKey: 'Bookmark',
+    route: ROUTES.SHORTCUTS,
     order: 6,
-    permission: null
-  },
-  {
-    id: 'nav-7',
-    label: 'Storage Drive',
-    iconKey: 'HardDrive',
-    route: ROUTES.STORAGE,
-    order: 7,
     permission: null
   },
   {
@@ -76,15 +68,54 @@ export const APP_NAVIGATION = [
     label: 'Directory',
     iconKey: 'BookUser',
     route: ROUTES.DIRECTORY,
+    order: 7,
+    permission: null,
+    children: [
+      { id: 'nav-8-1', label: 'ACVC', route: `${ROUTES.DIRECTORY}?tab=partners` }
+    ]
+  },
+  {
+    id: 'nav-6',
+    label: 'Library',
+    iconKey: 'Layers',
+    route: ROUTES.LIBRARY,
     order: 8,
+    permission: null,
+    children: [
+      { id: 'nav-6-1', label: 'Reference', route: `${ROUTES.LIBRARY}?tab=reference` },
+      { id: 'nav-6-2', label: 'BOQ', route: `${ROUTES.LIBRARY}?tab=boq` },
+      { id: 'nav-6-3', label: 'Material', route: `${ROUTES.LIBRARY}?tab=material` }
+    ]
+  },
+  {
+    id: 'nav-reports',
+    label: 'Reports',
+    iconKey: 'TrendingUp',
+    route: ROUTES.REPORTS,
+    order: 9,
+    permission: null,
+    children: [
+      { id: 'nav-rep-1', label: 'Task', route: `${ROUTES.REPORTS}?tab=task` },
+      { id: 'nav-rep-2', label: 'Time Logs', route: `${ROUTES.REPORTS}?tab=time-logs` },
+      { id: 'nav-rep-3', label: 'Storage', route: `${ROUTES.REPORTS}?tab=storage` },
+      { id: 'nav-rep-4', label: 'Consolidate Task', route: `${ROUTES.REPORTS}?tab=consolidate-task` },
+      { id: 'nav-rep-5', label: 'Consolidate Time', route: `${ROUTES.REPORTS}?tab=consolidate-time` }
+    ]
+  },
+  {
+    id: 'nav-knowledge-base',
+    label: 'Knowledge Base',
+    iconKey: 'BookOpen',
+    route: ROUTES.KNOWLEDGE_BASE,
+    order: 10,
     permission: null
   },
   {
-    id: 'nav-chat',
-    label: 'Studio Chat',
-    iconKey: 'MessageSquare',
-    route: ROUTES.CHAT,
-    order: 9,
+    id: 'nav-support-ticket',
+    label: 'Support Ticket',
+    iconKey: 'Ticket',
+    route: ROUTES.SUPPORT,
+    order: 11,
     permission: null
   },
   {
@@ -92,7 +123,7 @@ export const APP_NAVIGATION = [
     label: 'Team',
     iconKey: 'Users',
     route: ROUTES.TEAM,
-    order: 10,
+    order: 12,
     permission: null
   },
   {
@@ -100,7 +131,7 @@ export const APP_NAVIGATION = [
     label: 'Billing',
     iconKey: 'CreditCard',
     route: ROUTES.BILLING,
-    order: 10,
+    order: 13,
     permission: null
   },
   {
@@ -108,7 +139,7 @@ export const APP_NAVIGATION = [
     label: 'Settings',
     iconKey: 'Settings2',
     route: ROUTES.SETTINGS,
-    order: 11,
+    order: 14,
     permission: null
   }
 ];

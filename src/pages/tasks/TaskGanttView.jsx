@@ -116,11 +116,11 @@ export function TaskGanttView({
 
   const getStatusColor = (status) => {
     switch (String(status).toUpperCase()) {
-      case 'DONE': return '#10b981';
-      case 'IN_REVIEW': return '#f59e0b';
-      case 'IN_PROGRESS': return '#3b82f6';
-      case 'CANCELLED': return '#9ca3af';
-      default: return '#6b7280';
+      case 'DONE': return '#18794E';
+      case 'IN_REVIEW': return '#8C3710';
+      case 'IN_PROGRESS': return '#B08D57';
+      case 'CANCELLED': return '#9A8E7F';
+      default: return '#7B6F62';
     }
   };
 

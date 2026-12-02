@@ -17,11 +17,12 @@ let inMemoryAdminToken = null;
 export const getAccessToken = () => {
   if (inMemoryAccessToken) return inMemoryAccessToken;
   try {
-    const saved = sessionStorage.getItem('mm_access_token') || localStorage.getItem('mm_access_token');
+    const saved = sessionStorage.getItem('mm_access_token');
     if (saved) {
       inMemoryAccessToken = saved;
       return saved;
     }
+    localStorage.removeItem('mm_access_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -33,11 +34,10 @@ export const setAccessToken = (token) => {
   try {
     if (token) {
       sessionStorage.setItem('mm_access_token', token);
-      localStorage.setItem('mm_access_token', token);
     } else {
       sessionStorage.removeItem('mm_access_token');
-      localStorage.removeItem('mm_access_token');
     }
+    localStorage.removeItem('mm_access_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -56,11 +56,12 @@ export const clearAccessToken = () => {
 export const getAdminToken = () => {
   if (inMemoryAdminToken) return inMemoryAdminToken;
   try {
-    const saved = sessionStorage.getItem('mm_admin_token') || localStorage.getItem('mm_admin_token');
+    const saved = sessionStorage.getItem('mm_admin_token');
     if (saved) {
       inMemoryAdminToken = saved;
       return saved;
     }
+    localStorage.removeItem('mm_admin_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -72,11 +73,10 @@ export const setAdminToken = (token) => {
   try {
     if (token) {
       sessionStorage.setItem('mm_admin_token', token);
-      localStorage.setItem('mm_admin_token', token);
     } else {
       sessionStorage.removeItem('mm_admin_token');
-      localStorage.removeItem('mm_admin_token');
     }
+    localStorage.removeItem('mm_admin_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -96,15 +96,17 @@ export const clearAdminToken = () => {
 // External Client Realm Tokens (Module M2.6)
 // ==========================================
 let inMemoryClientToken = null;
+let activeClientRefreshPromise = null;
 
 export const getClientToken = () => {
   if (inMemoryClientToken) return inMemoryClientToken;
   try {
-    const saved = sessionStorage.getItem('mm_client_token') || localStorage.getItem('mm_client_token');
+    const saved = sessionStorage.getItem('mm_client_token');
     if (saved) {
       inMemoryClientToken = saved;
       return saved;
     }
+    localStorage.removeItem('mm_client_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -116,11 +118,10 @@ export const setClientToken = (token) => {
   try {
     if (token) {
       sessionStorage.setItem('mm_client_token', token);
-      localStorage.setItem('mm_client_token', token);
     } else {
       sessionStorage.removeItem('mm_client_token');
-      localStorage.removeItem('mm_client_token');
     }
+    localStorage.removeItem('mm_client_token');
   } catch {
     // Restricted browser storage environment
   }
@@ -137,7 +138,119 @@ export const clearClientToken = () => {
 };
 
 export const isClientPath = (url = '') => {
-  return url.includes('/client/') || url.startsWith('/client');
+  return url === '/client' || url.startsWith('/client/') || url.startsWith('/client?');
+};
+
+export const isPublicPortalPath = (url = '') => {
+  return (
+    url === '/portal' ||
+    url.startsWith('/portal/') ||
+    url.startsWith('/portal?') ||
+    url.startsWith('/public/')
+  );
+};
+
+export const refreshClientToken = async () => {
+  if (activeClientRefreshPromise) return activeClientRefreshPromise;
+  activeClientRefreshPromise = (async () => {
+    try {
+      const refreshRes = await axios.post(
+        `${API_BASE_URL}/client/auth/refresh`,
+        {},
+        { withCredentials: true }
+      );
+      const payload = refreshRes.data?.data || refreshRes.data;
+      const newToken = payload?.accessToken;
+      if (newToken) {
+        setClientToken(newToken);
+        return newToken;
+      }
+      throw new Error('No client access token returned from refresh');
+    } catch (err) {
+      clearClientToken();
+      window.dispatchEvent(new CustomEvent('client:logout'));
+      throw err;
+    } finally {
+      activeClientRefreshPromise = null;
+    }
+  })();
+  return activeClientRefreshPromise;
+};
+
+// ==========================================
+// External Vendor Portal Tokens
+// ==========================================
+let inMemoryVendorToken = null;
+let activeVendorRefreshPromise = null;
+
+export const getVendorToken = () => {
+  if (inMemoryVendorToken) return inMemoryVendorToken;
+  try {
+    const saved = sessionStorage.getItem('mm_vendor_token');
+    if (saved) {
+      inMemoryVendorToken = saved;
+      return saved;
+    }
+    localStorage.removeItem('mm_vendor_token');
+  } catch {
+    // Restricted browser storage environment
+  }
+  return null;
+};
+
+export const setVendorToken = (token) => {
+  inMemoryVendorToken = token || null;
+  try {
+    if (token) {
+      sessionStorage.setItem('mm_vendor_token', token);
+    } else {
+      sessionStorage.removeItem('mm_vendor_token');
+    }
+    localStorage.removeItem('mm_vendor_token');
+  } catch {
+    // Restricted browser storage environment
+  }
+};
+
+export const clearVendorToken = () => {
+  inMemoryVendorToken = null;
+  try {
+    sessionStorage.removeItem('mm_vendor_token');
+    localStorage.removeItem('mm_vendor_token');
+  } catch {
+    // Restricted browser storage environment
+  }
+};
+
+export const isVendorPath = (url = '') => {
+  return url === '/vendor' || url.startsWith('/vendor/') || url.startsWith('/vendor?');
+};
+
+export const refreshVendorToken = async () => {
+  if (activeVendorRefreshPromise) return activeVendorRefreshPromise;
+  activeVendorRefreshPromise = (async () => {
+    try {
+      const refreshRes = await axios.post(
+        `${API_BASE_URL}/vendor/auth/refresh`,
+        {},
+        { withCredentials: true }
+      );
+      const payload = refreshRes.data?.data || refreshRes.data;
+      const newToken = payload?.accessToken;
+      if (newToken) {
+        setVendorToken(newToken);
+        return newToken;
+      }
+      throw new Error('No vendor access token returned from refresh');
+    } catch (err) {
+      clearVendorToken();
+      window.dispatchEvent(new CustomEvent('vendor:logout'));
+      throw err;
+    } finally {
+      activeVendorRefreshPromise = null;
+    }
+  })();
+  return activeVendorRefreshPromise;
 };
 
 // Image 2 Rule 1: Set withCredentials: true so browser automatically sends httpOnly rt / art cookies
@@ -240,24 +353,7 @@ export const refreshTenantToken = async () => {
   return activeTenantRefreshPromise;
 };
 
-export const isDemoAdminSession = () => {
-  try {
-    const token = getAdminToken();
-    if (token && (token.startsWith('demo_') || token.startsWith('session_token_'))) return true;
-    const raw = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('mm_admin_user') : null) ||
-                (typeof localStorage !== 'undefined' ? localStorage.getItem('mm_admin_user') : null);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.isDemo || parsed?.email === 'test@gmail.com') return true;
-    }
-  } catch {}
-  return false;
-};
-
 export const refreshAdminToken = async () => {
-  if (isDemoAdminSession()) {
-    return getAdminToken() || `demo_admin_jwt_${Date.now()}`;
-  }
   if (activeAdminRefreshPromise) return activeAdminRefreshPromise;
 
   activeAdminRefreshPromise = (async () => {
@@ -275,9 +371,6 @@ export const refreshAdminToken = async () => {
       }
       throw new Error('No admin token returned from refresh');
     } catch (err) {
-      if (isDemoAdminSession()) {
-        return getAdminToken();
-      }
       clearAdminToken();
       window.dispatchEvent(new CustomEvent('admin:logout'));
       if (!window.location.pathname.includes('/admin/auth') && !window.location.pathname.includes('/admin/login')) {
@@ -328,8 +421,17 @@ apiClient.interceptors.request.use(
     const isUnauthenticatedAuthRoute =
       url.includes('/auth/login') ||
       url.includes('/auth/refresh') ||
+      url.includes('/auth/forgot-password') ||
+      url.includes('/auth/reset-password') ||
+      url.includes('/auth/set-password') ||
+      url.includes('/auth/logout') ||
       url.includes('/admin/auth/login') ||
-      url.includes('/admin/auth/refresh');
+      url.includes('/admin/auth/refresh') ||
+      url.includes('/admin/auth/verify-otp') ||
+      url.includes('/admin/auth/resend-otp') ||
+      url.includes('/admin/auth/forgot-password') ||
+      url.includes('/admin/auth/reset-password') ||
+      url.includes('/admin/auth/set-password');
 
     const isAuthRoute =
       url.includes('/auth/') ||
@@ -340,7 +442,22 @@ apiClient.interceptors.request.use(
 
     const isAdmin = isAdminPath(url);
     const isClient = isClientPath(url);
-    const isClientAuthRoute = url.includes('/client/auth/');
+    const isPublicPortal = isPublicPortalPath(url);
+    const isVendor = isVendorPath(url);
+    const isClientPublicAuthRoute =
+      url.includes('/client/auth/login') ||
+      url.includes('/client/auth/register') ||
+      url.includes('/client/auth/verify-email') ||
+      url.includes('/client/auth/resend-otp') ||
+      url.includes('/client/auth/refresh') ||
+      url.includes('/client/auth/forgot-password') ||
+      url.includes('/client/auth/reset-password');
+    const isVendorPublicAuthRoute =
+      url.includes('/vendor/auth/login') ||
+      url.includes('/vendor/auth/register') ||
+      url.includes('/vendor/auth/refresh') ||
+      url.includes('/vendor/auth/forgot-password') ||
+      url.includes('/vendor/auth/reset-password');
 
     if (isAdmin) {
       // Super Admin World (audience: 'platform')
@@ -363,12 +480,38 @@ apiClient.interceptors.request.use(
       }
     } else if (isClient) {
       // External Client World (audience: 'client' - Module M2.6)
-      const clientToken = getClientToken();
-      if (clientToken && !isClientAuthRoute) {
+      let clientToken = getClientToken();
+      if (!isClientPublicAuthRoute && clientToken && isTokenExpired(clientToken)) {
+        try {
+          clientToken = await refreshClientToken();
+        } catch {
+          return Promise.reject(new axios.Cancel('Client session expired. Please sign in again.'));
+        }
+      }
+      if (clientToken && !isClientPublicAuthRoute) {
         if (config.headers.set) {
           config.headers.set('Authorization', `Bearer ${clientToken}`);
         } else {
           config.headers.Authorization = `Bearer ${clientToken}`;
+        }
+      }
+    } else if (isPublicPortal) {
+      // Public share-link portal (/portal/:code) & public unsubscribe endpoints — no auth header or tenant refresh
+    } else if (isVendor) {
+      // External Vendor Portal World (audience: 'vendor')
+      let vendorToken = getVendorToken();
+      if (!isVendorPublicAuthRoute && vendorToken && isTokenExpired(vendorToken)) {
+        try {
+          vendorToken = await refreshVendorToken();
+        } catch {
+          return Promise.reject(new axios.Cancel('Vendor session expired. Please sign in again.'));
+        }
+      }
+      if (vendorToken && !isVendorPublicAuthRoute) {
+        if (config.headers.set) {
+          config.headers.set('Authorization', `Bearer ${vendorToken}`);
+        } else {
+          config.headers.Authorization = `Bearer ${vendorToken}`;
         }
       }
     } else {
@@ -385,7 +528,7 @@ apiClient.interceptors.request.use(
         }
       }
 
-      const activeToken = token || getAccessToken() || getAdminToken();
+      const activeToken = token || getAccessToken();
       if (activeToken && !isUnauthenticatedAuthRoute) {
         if (config.headers.set) {
           config.headers.set('Authorization', `Bearer ${activeToken}`);
@@ -451,13 +594,20 @@ apiClient.interceptors.response.use(
 
     const url = originalRequest.url || '';
     const isAdmin = isAdminPath(url);
+    const isVendor = isVendorPath(url);
+    const isClient = isClientPath(url);
+    const isPublicPortal = isPublicPortalPath(url);
 
     // Skip auto-refresh on authentication initiation/refresh endpoints to avoid infinite loops
     const isAuthRoute =
       url.includes('/auth/login') ||
       url.includes('/auth/refresh') ||
       url.includes('/admin/auth/login') ||
-      url.includes('/admin/auth/refresh');
+      url.includes('/admin/auth/refresh') ||
+      url.includes('/client/auth/login') ||
+      url.includes('/client/auth/refresh') ||
+      url.includes('/vendor/auth/login') ||
+      url.includes('/vendor/auth/refresh');
 
     // Handle 403 Forbidden on admin paths (wrong role / must change password)
     if (isAdmin && error.response?.status === 403 && !isAuthRoute) {
@@ -502,9 +652,6 @@ apiClient.interceptors.response.use(
     }
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
-      if (isAdmin && isDemoAdminSession()) {
-        return Promise.reject(error);
-      }
       originalRequest._retry = true;
 
       try {
@@ -518,6 +665,28 @@ apiClient.interceptors.response.use(
             }
             return apiClient(originalRequest);
           }
+        } else if (isVendor) {
+          const newAccessToken = await refreshVendorToken();
+          if (newAccessToken) {
+            if (originalRequest.headers?.set) {
+              originalRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
+            } else {
+              originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            }
+            return apiClient(originalRequest);
+          }
+        } else if (isClient) {
+          const newAccessToken = await refreshClientToken();
+          if (newAccessToken) {
+            if (originalRequest.headers?.set) {
+              originalRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
+            } else {
+              originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            }
+            return apiClient(originalRequest);
+          }
+        } else if (isPublicPortal) {
+          return Promise.reject(error);
         } else {
           const newAccessToken = await refreshTenantToken();
           if (newAccessToken) {

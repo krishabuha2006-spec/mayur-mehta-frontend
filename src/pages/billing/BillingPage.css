@@ -10,7 +10,8 @@
   max-width: 1180px;
   margin: 0 auto;
   width: 100%;
-  font-family: var(--font-family-base, 'Inter', sans-serif);
+  font-family: 'Plus Jakarta Sans', var(--font-family-base, 'Inter', sans-serif);
+  font-variant-numeric: tabular-nums;
   color: #1E1A17;
 }
 
@@ -380,7 +381,9 @@
   color: #1E1A17;
   font-weight: 600;
   background-color: #FFFFFF;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+  border: 1px solid #DDD3C4;
+  box-shadow: 0 2px 6px rgba(30, 26, 23, 0.06);
+  outline: none;
 }
 
 .tab-count-pill {
@@ -774,9 +777,9 @@
 }
 
 .calc-chip-btn.is-active {
-  background-color: #1E1A17;
-  border-color: #1E1A17;
-  color: #FAF8F5;
+  background-color: var(--primary, #7B6F62);
+  border-color: var(--primary, #7B6F62);
+  color: #FFFEFC;
 }
 
 /* Quote Box */
@@ -1249,11 +1252,65 @@
 }
 
 .invoices-table tbody td {
-  padding: 14px 18px;
+  padding: 15px 18px;
   border-bottom: 1px solid var(--border-subtle, #F0EAE1);
   font-size: 13px;
   color: var(--text, #2A241D);
   vertical-align: middle;
+}
+
+.invoices-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.request-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #FAF7F2;
+  border: 1px solid #E5DFD5;
+  color: #5A4F44;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.request-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.request-badge-open,
+.request-badge-pending {
+  background: #FFF6E8;
+  color: #B4690E;
+  border: 1px solid #F2D29B;
+}
+
+.request-badge-resolved,
+.request-badge-approved {
+  background: #EEF6F1;
+  color: #1F6B41;
+  border: 1px solid #B8DEC7;
+}
+
+.request-badge-rejected {
+  background: #FDF0EE;
+  color: #B42318;
+  border: 1px solid #F3C2BC;
+}
+
+.request-details-cell {
+  border-bottom: 1px solid var(--border-subtle, #F0EAE1) !important;
+  vertical-align: middle !important;
 }
 
 .invoices-table tbody tr:hover {
@@ -1731,8 +1788,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #1E1A17;
-  color: #FAF8F5;
+  background: var(--primary, #7B6F62);
+  color: #FFFEFC;
   font-size: 13px;
   font-weight: 700;
   display: inline-flex;

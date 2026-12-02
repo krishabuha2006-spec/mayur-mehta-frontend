@@ -372,8 +372,11 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
     e?.stopPropagation();
     const id = tmpl.id || tmpl._id;
     setEditingTemplateId(id);
-    const existingTasks = Array.isArray(tmpl.tasks) && tmpl.tasks.length > 0
-      ? tmpl.tasks.map((t) => ({
+    const rawTasks = (Array.isArray(tmpl.items) && tmpl.items.length > 0)
+      ? tmpl.items
+      : (Array.isArray(tmpl.tasks) ? tmpl.tasks : []);
+    const existingTasks = rawTasks.length > 0
+      ? rawTasks.map((t) => ({
           title: t.title || t.name || '',
           priority: t.priority || 'MEDIUM',
           estimatedMinutes: t.estimatedMinutes || (t.estimatedHours ? t.estimatedHours * 60 : 120),
@@ -434,18 +437,6 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {templates.length === 0 && !loading && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={Sparkles}
-              onClick={handleSeedDefaults}
-              disabled={actionLoading}
-            >
-              Seed Default Templates
-            </Button>
-          )}
-
           <Button
             variant="secondary"
             size="sm"
@@ -562,7 +553,9 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
             const title = tmpl.name || tmpl.title || 'Untitled Template';
             const category = tmpl.category || 'Standard';
             const description = tmpl.description || '';
-            const taskList = Array.isArray(tmpl.tasks) ? tmpl.tasks : [];
+            const taskList = (Array.isArray(tmpl.items) && tmpl.items.length > 0)
+              ? tmpl.items
+              : (Array.isArray(tmpl.tasks) ? tmpl.tasks : []);
             const taskCount = taskList.length || (tmpl.checklist?.length ? 1 : 0);
             const totalMinutes = taskList.reduce((acc, t) => acc + (t.estimatedMinutes || (t.estimatedHours ? t.estimatedHours * 60 : 120)), 0);
             const durationLabel = totalMinutes > 0 ? `${+(totalMinutes / 480).toFixed(1)} Days` : tmpl.duration || 'Flexible';
@@ -815,20 +808,22 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
                       required
                     />
 
-                    <select
+                    <Select
+                      size="sm"
                       value={task.priority}
                       onChange={(e) => {
                         const updated = [...templateForm.tasks];
                         updated[tIdx].priority = e.target.value;
                         setTemplateForm({ ...templateForm, tasks: updated });
                       }}
-                      style={{ padding: '7px 8px', borderRadius: '6px', border: '1px solid #D1D5DB', fontSize: '12px' }}
-                    >
-                      <option value="LOW">LOW</option>
-                      <option value="MEDIUM">MEDIUM</option>
-                      <option value="HIGH">HIGH</option>
-                      <option value="URGENT">URGENT</option>
-                    </select>
+                      options={[
+                        { value: 'LOW', label: 'LOW' },
+                        { value: 'MEDIUM', label: 'MEDIUM' },
+                        { value: 'HIGH', label: 'HIGH' },
+                        { value: 'URGENT', label: 'URGENT' }
+                      ]}
+                      style={{ width: '115px' }}
+                    />
 
                     {templateForm.tasks.length > 1 && (
                       <button

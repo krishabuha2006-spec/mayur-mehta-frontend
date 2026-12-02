@@ -23,7 +23,7 @@ export const billingService = {
    */
   getSubscription: async () => {
     try {
-      const subRes = await apiClient.get('/billing/subscription', { silent: true, suppressNotFound: true });
+      const subRes = await apiClient.get('/billing/overview', { silent: true, suppressNotFound: true });
       const subPayload = subRes?.data || subRes;
       const sub = subPayload?.data || subPayload;
       if (sub && (sub.plan || sub.planCode || sub.seats !== undefined)) {
@@ -77,6 +77,19 @@ export const billingService = {
         ? Number(seatsData.remaining)
         : (bootstrapData?.seats?.remaining !== undefined ? Number(bootstrapData.seats.remaining) : Math.max(0, seatsLimit - seatsUsed));
 
+      const storageQuotaGB = company?.storageLimitMB
+        ? +(Number(company.storageLimitMB) / 1024).toFixed(0)
+        : (bootstrapData?.storage?.limitBytes
+          ? +(Number(bootstrapData.storage.limitBytes) / (1024 ** 3)).toFixed(0)
+          : (isPaid ? 100 : 5));
+      const storageUsedGB = company?.storageUsedGB !== undefined
+        ? Number(company.storageUsedGB)
+        : (company?.storageUsedMB !== undefined
+          ? +(Number(company.storageUsedMB) / 1024).toFixed(2)
+          : (bootstrapData?.storage?.usedBytes !== undefined
+            ? +(Number(bootstrapData.storage.usedBytes) / (1024 ** 3)).toFixed(2)
+            : 0));
+
       return {
         plan: planNormalized,
         planCode: planNormalized.toLowerCase(),
@@ -85,26 +98,26 @@ export const billingService = {
         seatsUsed: seatsUsed,
         availableSeats: remaining,
         billingCycle: company?.billingCycle || 'MONTHLY',
-        currentPeriodStart: new Date().toISOString(),
-        currentPeriodEnd: null,
-        graceEndsAt: null,
-        storageQuotaGB: isPaid ? 100 : 5,
-        storageUsedGB: 1.2
+        currentPeriodStart: company?.currentPeriodStart || null,
+        currentPeriodEnd: company?.currentPeriodEnd || null,
+        graceEndsAt: company?.graceEndsAt || null,
+        storageQuotaGB,
+        storageUsedGB
       };
-    } catch (err) {
+    } catch {
       return {
         plan: 'FREE',
         planCode: 'free',
         status: 'ACTIVE',
         seats: 10,
-        seatsUsed: 1,
-        availableSeats: 9,
+        seatsUsed: 0,
+        availableSeats: 10,
         billingCycle: 'MONTHLY',
-        currentPeriodStart: new Date().toISOString(),
+        currentPeriodStart: null,
         currentPeriodEnd: null,
         graceEndsAt: null,
         storageQuotaGB: 5,
-        storageUsedGB: 1.2
+        storageUsedGB: 0
       };
     }
   },
@@ -113,34 +126,9 @@ export const billingService = {
    * GET /billing/plans - Get Available Subscription Plans Catalogue
    */
   getPlans: async () => {
-    try {
-      const res = await apiClient.get('/billing/plans');
-      const payload = res?.data || res;
-      return payload?.data || payload;
-    } catch {
-      return {
-        plans: [
-          {
-            id: 'plan_free',
-            code: 'FREE',
-            name: 'Studio Free Tier',
-            seats: 10,
-            priceMonthlyPaise: 0,
-            priceYearlyPaise: 0,
-            storageQuotaGB: 5
-          },
-          {
-            id: 'plan_pro',
-            code: 'PRO',
-            name: 'Studio Pro Expansion',
-            seats: 100,
-            priceMonthlyPaise: 50000,
-            priceYearlyPaise: 500000,
-            storageQuotaGB: 100
-          }
-        ]
-      };
-    }
+    const res = await apiClient.get('/billing/plans');
+    const payload = res?.data || res;
+    return payload?.data || payload;
   },
 
   /**
@@ -188,24 +176,6 @@ export const billingService = {
    * Real-time calculation conforming to official ₹500/seat/month + 18% GST schedule
    */
   fetchLiveQuote: async ({ seats, billingCycle = 'MONTHLY', isUpgrade = false }) => {
-    try {
-      const res = await apiClient.get('/billing/quote', {
-        params: {
-          seats: Math.max(1, Number(seats) || 10),
-          billingCycle: String(billingCycle).toUpperCase(),
-          isUpgrade: Boolean(isUpgrade)
-        },
-        silent: true,
-        suppressNotFound: true
-      });
-      const payload = res?.data || res;
-      const quoteData = payload?.data || payload;
-      if (quoteData && (quoteData.totalPaise !== undefined || quoteData.subtotalPaise !== undefined)) {
-        return quoteData;
-      }
-    } catch {
-      // Fall back to deterministic calculator
-    }
     return billingService.getQuote({ seats, billingCycle, isUpgrade });
   },
 
@@ -296,12 +266,11 @@ export const billingService = {
   },
 
   /**
-   * GET /billing/payments/{id} - Get Payment Details
+   * Resolve single Payment from GET /billing/payments list (no standalone GET /billing/payments/{id} on backend)
    */
   getPayment: async (id) => {
-    const res = await apiClient.get(`/billing/payments/${id}`);
-    const payload = res?.data || res;
-    return payload?.data || payload;
+    const { payments } = await billingService.getPayments({ limit: 100 });
+    return payments.find((p) => (p._id || p.id) === id) || null;
   },
 
   /**
@@ -350,21 +319,18 @@ export const billingService = {
   },
 
   /**
-   * GET /billing/requests/{id} - Get Billing Request Details
+   * Resolve single Billing Request from GET /billing/requests list (no standalone GET /billing/requests/{id} on backend)
    */
   getBillingRequest: async (id) => {
-    const res = await apiClient.get(`/billing/requests/${id}`);
-    const payload = res?.data || res;
-    return payload?.data || payload;
+    const list = await billingService.getBillingRequests();
+    return list.find((r) => (r._id || r.id) === id) || null;
   },
 
   /**
-   * POST /billing/requests/{id}/cancel - Cancel Open Billing Request
+   * Request cancellation is not currently mounted in live OpenAPI v3.2.0
    */
-  cancelBillingRequest: async (id) => {
-    const res = await apiClient.post(`/billing/requests/${id}/cancel`);
-    const payload = res?.data || res;
-    return payload?.data || payload;
+  cancelBillingRequest: async () => {
+    throw new Error('Cancelling billing requests is not supported by the current backend API.');
   }
 };
 

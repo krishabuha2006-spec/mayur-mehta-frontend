@@ -112,11 +112,13 @@ export const clientPortalService = {
   },
 
   /**
-   * POST /client/auth/reset-password - Complete password reset via token
+   * POST /client/auth/reset-password - Complete password reset via OTP (or token fallback)
    */
-  resetPassword: async ({ token, newPassword }) => {
+  resetPassword: async ({ email, otp, token, newPassword }) => {
     const res = await apiClient.post('/client/auth/reset-password', {
-      token,
+      email: email ? String(email).trim().toLowerCase() : undefined,
+      otp: otp ? String(otp).trim() : undefined,
+      token: token || undefined,
       newPassword
     });
     return unwrapPayload(res);
@@ -301,6 +303,167 @@ export const clientPortalService = {
     } catch {
       return [];
     }
+  },
+
+  /**
+   * GET /client/links/{linkId}/summary - Pending approvals and unread messages summary
+   */
+  getLinkSummary: async (linkId) => {
+    try {
+      const res = await apiClient.get(`/client/links/${linkId}/summary`);
+      return unwrapPayload(res);
+    } catch {
+      return null;
+    }
+  },
+
+  // =========================================================================
+  // 5. Client Portal - Approvals (/api/v1/client/approvals & /links/:id/approvals)
+  // =========================================================================
+
+  /**
+   * GET /client/approvals - List all approval requests across all linked firms
+   */
+  getAllApprovals: async (params = {}) => {
+    try {
+      const res = await apiClient.get('/client/approvals', { params });
+      const payload = unwrapPayload(res);
+      return Array.isArray(payload) ? payload : (payload?.approvals || payload?.requests || payload?.items || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/links/{linkId}/approvals - List approval requests within a firm link
+   */
+  getLinkApprovals: async (linkId, params = {}) => {
+    try {
+      const res = await apiClient.get(`/client/links/${linkId}/approvals`, { params });
+      const payload = unwrapPayload(res);
+      return Array.isArray(payload) ? payload : (payload?.approvals || payload?.requests || payload?.items || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/links/{linkId}/approvals/{requestId} - Approval request details, items & timeline
+   */
+  getApprovalDetail: async (linkId, requestId) => {
+    const res = await apiClient.get(`/client/links/${linkId}/approvals/${requestId}`);
+    return unwrapPayload(res);
+  },
+
+  /**
+   * POST /client/links/{linkId}/approvals/{requestId}/items/{itemId}/decision
+   * decision: 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED'
+   */
+  submitApprovalDecision: async (linkId, requestId, itemId, { decision, comment, notes }) => {
+    const res = await apiClient.post(
+      `/client/links/${linkId}/approvals/${requestId}/items/${itemId}/decision`,
+      {
+        decision,
+        comment: comment?.trim() || undefined,
+        notes: notes?.trim() || comment?.trim() || undefined
+      }
+    );
+    return unwrapPayload(res);
+  },
+
+  /**
+   * POST /client/links/{linkId}/approvals/{requestId}/items/{itemId}/comments
+   */
+  addApprovalComment: async (linkId, requestId, itemId, text) => {
+    const cleanText = typeof text === 'string' ? text.trim() : (text?.comment || text?.text || '').trim();
+    const res = await apiClient.post(
+      `/client/links/${linkId}/approvals/${requestId}/items/${itemId}/comments`,
+      { comment: cleanText, text: cleanText }
+    );
+    return unwrapPayload(res);
+  },
+
+  /**
+   * GET /client/links/{linkId}/approvals/{requestId}/items/{itemId}/asset - Stream attachment/asset
+   */
+  downloadApprovalAsset: async (linkId, requestId, itemId, fileName = 'approval-attachment') => {
+    const response = await apiClient.get(
+      `/client/links/${linkId}/approvals/${requestId}/items/${itemId}/asset`,
+      { responseType: 'blob' }
+    );
+    const blob = response instanceof Blob ? response : new Blob([response.data || response]);
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    return true;
+  },
+
+  // =========================================================================
+  // 6. Client Portal - Chat (/api/v1/client/links/:linkId/chat)
+  // =========================================================================
+
+  /**
+   * GET /client/links/{linkId}/chat - List project client chat threads for firm link
+   */
+  getLinkChatThreads: async (linkId) => {
+    try {
+      const res = await apiClient.get(`/client/links/${linkId}/chat`);
+      const payload = unwrapPayload(res);
+      return Array.isArray(payload) ? payload : (payload?.threads || payload?.chats || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/links/{linkId}/projects/{projectId}/chat/messages - List chat messages for project
+   */
+  getProjectChatMessages: async (linkId, projectId, params = {}) => {
+    try {
+      const res = await apiClient.get(`/client/links/${linkId}/projects/${projectId}/chat/messages`, { params });
+      const payload = unwrapPayload(res);
+      return Array.isArray(payload) ? payload : (payload?.messages || []);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * POST /client/links/{linkId}/projects/{projectId}/chat/messages - Send message from client to project chat
+   */
+  sendProjectChatMessage: async (linkId, projectId, messageText) => {
+    const text = typeof messageText === 'string' ? messageText.trim() : (messageText?.text || messageText?.body || '').trim();
+    const res = await apiClient.post(`/client/links/${linkId}/projects/${projectId}/chat/messages`, {
+      text,
+      body: text,
+      message: text
+    });
+    return unwrapPayload(res);
+  },
+
+  /**
+   * PUT /client/links/{linkId}/projects/{projectId}/chat/read - Mark client chat messages as read
+   */
+  markProjectChatRead: async (linkId, projectId) => {
+    try {
+      const res = await apiClient.put(`/client/links/${linkId}/projects/${projectId}/chat/read`);
+      return unwrapPayload(res);
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * DELETE /client/links/{linkId}/projects/{projectId}/chat/messages/{messageId} - Delete own chat message
+   */
+  deleteProjectChatMessage: async (linkId, projectId, messageId) => {
+    const res = await apiClient.delete(`/client/links/${linkId}/projects/${projectId}/chat/messages/${messageId}`);
+    return unwrapPayload(res);
   },
 
   /**

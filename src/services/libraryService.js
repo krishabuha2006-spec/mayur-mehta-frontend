@@ -47,6 +47,46 @@ function unwrapSingleItem(response, key = 'item') {
   return payload.item || payload.board || payload.data || payload;
 }
 
+const MAX_UPLOAD_BATCH_SIZE = 10;
+
+function normalizeFileArray(fileList) {
+  if (!fileList) return [];
+  if (Array.isArray(fileList)) return fileList.filter(Boolean);
+  if (fileList instanceof FileList) return Array.from(fileList);
+  if (fileList instanceof File) return [fileList];
+  if (typeof fileList.length === 'number') return Array.from(fileList).filter(Boolean);
+  return [];
+}
+
+async function uploadInBatches(endpoint, fieldName, fileList, onBatchProgress) {
+  const files = normalizeFileArray(fileList);
+  if (files.length === 0) return null;
+
+  const totalBatches = Math.ceil(files.length / MAX_UPLOAD_BATCH_SIZE);
+  const responses = [];
+
+  for (let i = 0; i < files.length; i += MAX_UPLOAD_BATCH_SIZE) {
+    const batch = files.slice(i, i + MAX_UPLOAD_BATCH_SIZE);
+    const batchIndex = Math.floor(i / MAX_UPLOAD_BATCH_SIZE) + 1;
+    if (typeof onBatchProgress === 'function') {
+      onBatchProgress({
+        batchIndex,
+        totalBatches,
+        uploadedCount: i,
+        totalCount: files.length
+      });
+    }
+
+    const formData = new FormData();
+    batch.forEach((file) => formData.append(fieldName, file));
+
+    const res = await apiClient.post(endpoint, formData);
+    responses.push(res?.data || res);
+  }
+
+  return responses.length === 1 ? responses[0] : { batches: responses, totalUploaded: files.length };
+}
+
 /**
  * Design Library Service - Module M2.5
  * Full 100% Swagger & Specification Conformance:
@@ -147,42 +187,16 @@ export const libraryService = {
     return unwrapSingleItem(res, 'item');
   },
 
-  // PATCH /library/items/{id} - Update item status or fields
+  // PUT /library/items/{id}/status - Archive or activate a library item
   updateItemStatus: async (id, status) => {
-    try {
-      const res = await apiClient.patch(`/library/items/${id}`, { status });
-      return unwrapSingleItem(res, 'item');
-    } catch {
-      const res = await apiClient.put(`/library/items/${id}/status`, { status });
-      return unwrapSingleItem(res, 'item');
-    }
+    const res = await apiClient.put(`/library/items/${id}/status`, { status });
+    return unwrapSingleItem(res, 'item');
   },
 
-  // POST /library/items/{id}/clone - Clone item data without photos
+  // POST /library/items/{id}/clone - Clone a library item into a fresh draft/record
   cloneItem: async (id) => {
-    try {
-      const res = await apiClient.post(`/library/items/${id}/clone`);
-      return unwrapSingleItem(res, 'item');
-    } catch (err) {
-      if (err?.response?.status === 404) {
-        // Fallback: Fetch existing item and create new duplicate
-        const itemRes = await apiClient.get(`/library/items/${id}`);
-        const existing = unwrapSingleItem(itemRes, 'item');
-        if (existing) {
-          const createRes = await apiClient.post('/library/items', {
-            type: existing.type || 'MATERIAL',
-            title: `${existing.title || 'Item'} (Copy)`,
-            category: existing.category,
-            description: existing.description,
-            vendorName: existing.vendorName,
-            costEstimate: existing.costEstimate,
-            tags: existing.tags
-          });
-          return unwrapSingleItem(createRes, 'item');
-        }
-      }
-      throw err;
-    }
+    const res = await apiClient.post(`/library/items/${id}/clone`);
+    return unwrapSingleItem(res, 'item');
   },
 
   // DELETE /library/items/{id} - Soft-delete item and cascade to files
@@ -255,10 +269,17 @@ export const libraryService = {
     return payload?.data || payload;
   },
 
-  // GET /library/trash - List soft-deleted items & photos within retention
+  // GET /library/trash - List soft-deleted items, photos & datasheets within retention
   getTrash: async (params = {}) => {
     const res = await apiClient.get('/library/trash', { params });
-    return unwrapLibraryList(res, 'items');
+    const payload = res?.data || res || {};
+    const inner = payload.data || payload;
+    return {
+      items: Array.isArray(inner.items) ? inner.items : (Array.isArray(inner) ? inner : []),
+      photos: Array.isArray(inner.photos) ? inner.photos : [],
+      datasheets: Array.isArray(inner.datasheets) ? inner.datasheets : [],
+      pagination: inner.pagination || payload.pagination || { total: 0, page: 1, limit: 20 }
+    };
   },
 
   // GET /library/usage - Total storage bytes & photo counts
@@ -313,20 +334,9 @@ export const libraryService = {
   // 2. Photos, Datasheets & Sharp Images (Section 2.2 & 2.3)
   // ==========================================
 
-  // POST /library/items/{id}/photos - Multipart photo upload (generates thumb & preview)
-  uploadPhotos: async (id, fileList) => {
-    const formData = new FormData();
-    if (Array.isArray(fileList)) {
-      fileList.forEach((file) => formData.append('photos', file));
-    } else if (fileList instanceof FileList) {
-      Array.from(fileList).forEach((file) => formData.append('photos', file));
-    } else if (fileList instanceof File) {
-      formData.append('photos', fileList);
-    }
-    const res = await apiClient.post(`/library/items/${id}/photos`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    return res?.data || res;
+  // POST /library/items/{id}/photos - Multipart photo upload (batches of max 10 files per backend limit)
+  uploadPhotos: async (id, fileList, onBatchProgress) => {
+    return uploadInBatches(`/library/items/${id}/photos`, 'photos', fileList, onBatchProgress);
   },
 
   // PUT /library/items/{id}/photos/order - Reorder live photos (exact set of fileIds)
@@ -341,20 +351,9 @@ export const libraryService = {
     return res?.data || res;
   },
 
-  // POST /library/items/{id}/datasheets - Multipart PDF datasheet upload
-  uploadDatasheets: async (id, fileList) => {
-    const formData = new FormData();
-    if (Array.isArray(fileList)) {
-      fileList.forEach((file) => formData.append('datasheets', file));
-    } else if (fileList instanceof FileList) {
-      Array.from(fileList).forEach((file) => formData.append('datasheets', file));
-    } else if (fileList instanceof File) {
-      formData.append('datasheets', fileList);
-    }
-    const res = await apiClient.post(`/library/items/${id}/datasheets`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    return res?.data || res;
+  // POST /library/items/{id}/datasheets - Multipart PDF datasheet upload (batches of max 10 files)
+  uploadDatasheets: async (id, fileList, onBatchProgress) => {
+    return uploadInBatches(`/library/items/${id}/datasheets`, 'datasheets', fileList, onBatchProgress);
   },
 
   // PATCH /library/photos/{fileId} - Update photo caption or name
@@ -393,10 +392,40 @@ export const libraryService = {
     return res?.data || res;
   },
 
-  // File URL endpoints for streaming
-  getThumbUrl: (fileId) => `/api/v1/library/files/${fileId}/thumb`,
-  getPreviewUrl: (fileId) => `/api/v1/library/files/${fileId}/preview`,
-  getDownloadUrl: (fileId) => `/api/v1/library/files/${fileId}/download`,
+  // File URL endpoints for streaming (respecting VITE_API_URL when configured)
+  getThumbUrl: (fileId) => `${(apiClient.defaults?.baseURL || '/api/v1').replace(/\/$/, '')}/library/files/${fileId}/thumb`,
+  getPreviewUrl: (fileId) => `${(apiClient.defaults?.baseURL || '/api/v1').replace(/\/$/, '')}/library/files/${fileId}/preview`,
+  getDownloadUrl: (fileId) => `${(apiClient.defaults?.baseURL || '/api/v1').replace(/\/$/, '')}/library/files/${fileId}/download`,
+
+  // Authenticated Blob image loader for WebP thumb / preview
+  fetchFileBlobUrl: async (fileId, variant = 'thumb') => {
+    if (!fileId) return null;
+    const key = `${variant}:${fileId}`;
+    if (!libraryService._blobCache) libraryService._blobCache = new Map();
+    if (libraryService._blobCache.has(key)) {
+      return libraryService._blobCache.get(key);
+    }
+    const res = await apiClient.get(`/library/files/${fileId}/${variant}`, { responseType: 'blob' });
+    const blob = res instanceof Blob ? res : (res?.data instanceof Blob ? res.data : new Blob([res]));
+    const objectUrl = window.URL.createObjectURL(blob);
+    libraryService._blobCache.set(key, objectUrl);
+    return objectUrl;
+  },
+
+  // Authenticated file download via GET /library/files/{fileId}/download
+  downloadFile: async (fileId, filename = 'library-file') => {
+    const res = await apiClient.get(`/library/files/${fileId}/download`, { responseType: 'blob' });
+    const blob = res instanceof Blob ? res : (res?.data instanceof Blob ? res.data : new Blob([res]));
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    return true;
+  },
 
   // ==========================================
   // 3. Mood Boards & Material Shortlists (Section 2.4)

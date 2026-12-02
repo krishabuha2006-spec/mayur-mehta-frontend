@@ -1,11 +1,58 @@
+export const config = {
+  api: {
+    bodyParser: false
+  }
+};
+
+async function readRawBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000'
+];
+
+function isAllowedOrigin(origin, hostHeader) {
+  if (!origin) return false;
+  const configured = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (configured.includes(origin) || DEFAULT_ALLOWED_ORIGINS.includes(origin)) {
+    return true;
+  }
+  if (hostHeader) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.host === hostHeader) return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
-  // 1. CORS Preflight
+  const requestOrigin = req.headers.origin;
+  const originAllowed = isAllowedOrigin(requestOrigin, req.headers.host);
+
+  // 1. CORS Preflight (restricted to allowed / same-host origins)
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+    if (originAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id, Pragma, Cache-Control');
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    return res.status(200).end();
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id, Pragma, Cache-Control, x-vendor-company-id');
+    return res.status(originAllowed || !requestOrigin ? 200 : 403).end();
   }
 
   // 2. Resolve target URL
@@ -24,7 +71,8 @@ export default async function handler(req, res) {
     }
   }
   const queryString = queryParams.toString() ? '?' + queryParams.toString() : '';
-  const targetUrl = `https://mayurmaheta.vercel.app/api/${targetPath}${queryString}`;
+  const backendBase = (process.env.BACKEND_API_URL || 'https://mayurmaheta.vercel.app').replace(/\/+$/, '');
+  const targetUrl = `${backendBase}/api/${targetPath}${queryString}`;
 
   try {
     // 3. Prepare headers
@@ -33,9 +81,11 @@ export default async function handler(req, res) {
     delete forwardHeaders.connection;
     delete forwardHeaders['content-length'];
 
-    // Override Origin and Referer with allowed localhost origin so backend accepts the request
-    forwardHeaders.origin = 'http://localhost:5173';
-    forwardHeaders.referer = 'http://localhost:5173/';
+    const upstreamOrigin =
+      process.env.UPSTREAM_ALLOWED_ORIGIN ||
+      (originAllowed ? requestOrigin : `https://${req.headers.host || 'localhost'}`);
+    forwardHeaders.origin = upstreamOrigin;
+    forwardHeaders.referer = `${upstreamOrigin}/`;
 
     const options = {
       method: req.method,
@@ -43,14 +93,26 @@ export default async function handler(req, res) {
     };
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      if (req.body) {
-        options.body = typeof req.body === 'object' ? JSON.stringify(req.body) : req.body;
-        forwardHeaders['content-type'] = 'application/json';
+      if (req.body !== undefined) {
+        if (typeof req.body === 'object' && !(req.body instanceof Buffer)) {
+          options.body = JSON.stringify(req.body);
+          if (!forwardHeaders['content-type']) {
+            forwardHeaders['content-type'] = 'application/json';
+          }
+        } else {
+          options.body = req.body;
+        }
+      } else {
+        const rawBuf = await readRawBody(req);
+        if (rawBuf.length > 0) {
+          options.body = rawBuf;
+          options.duplex = 'half';
+        }
       }
     }
 
     const backendRes = await fetch(targetUrl, options);
-    const data = await backendRes.text();
+    const data = Buffer.from(await backendRes.arrayBuffer());
 
     // Forward Set-Cookie headers properly
     const rawSetCookies = backendRes.headers.getSetCookie
@@ -64,6 +126,10 @@ export default async function handler(req, res) {
     res.status(backendRes.status);
     const contentType = backendRes.headers.get('content-type') || 'application/json';
     res.setHeader('content-type', contentType);
+    const contentDisposition = backendRes.headers.get('content-disposition');
+    if (contentDisposition) {
+      res.setHeader('content-disposition', contentDisposition);
+    }
     return res.send(data);
   } catch (err) {
     return res.status(502).json({

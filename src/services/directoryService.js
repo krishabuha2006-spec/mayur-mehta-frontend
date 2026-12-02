@@ -153,13 +153,8 @@ export const directoryService = {
   },
 
   updateClientStatus: async (id, status) => {
-    try {
-      const res = await apiClient.patch(`/directory/clients/${id}`, { status });
-      return unwrapSingleItem(res, 'client');
-    } catch {
-      const res = await apiClient.patch(`/directory/clients/${id}/status`, { status });
-      return unwrapSingleItem(res, 'client');
-    }
+    const res = await apiClient.patch(`/directory/clients/${id}/status`, { status });
+    return unwrapSingleItem(res, 'client');
   },
 
   deleteClient: async (id) => {
@@ -359,8 +354,7 @@ export const directoryService = {
     formData.append('file', file);
 
     const res = await apiClient.post(`/directory/${normKind}/import`, formData, {
-      params: { dryRun: Boolean(dryRun) },
-      headers: { 'Content-Type': 'multipart/form-data' }
+      params: { dryRun: Boolean(dryRun) }
     });
     const payload = res?.data || res;
     return payload?.data || payload;

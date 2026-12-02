@@ -1,5 +1,5 @@
 import React from 'react';
-import { EyeOff, X } from 'lucide-react';
+import { EyeOff, X, GripVertical } from 'lucide-react';
 import { Skeleton } from '../../common/Skeleton/Skeleton';
 import { ErrorState } from '../../common/ErrorState/ErrorState';
 import { MESSAGES } from '../../../constants/messages';
@@ -21,7 +21,12 @@ export function WidgetCard({
   return (
     <div className={`widget-card ${compact ? 'widget-card-compact' : ''} ${className}`} style={style}>
       <div className="widget-header">
-        <h3 className="widget-title">{title}</h3>
+        <div className="widget-title-wrap">
+          <span className="widget-drag-handle" aria-hidden="true" title="Drag to reorder">
+            <GripVertical size={14} />
+          </span>
+          <h3 className="widget-title">{title}</h3>
+        </div>
 
         <div className="widget-actions">
           {onHide && (

@@ -61,26 +61,26 @@ export const notificationService = {
   },
 
   /**
-   * 3. PATCH /notifications/{id}/read - Mark single notification as read
+   * 3. PUT /notifications/{id}/read - Mark single notification as read
    */
   markAsRead: async (id) => {
-    const res = await apiClient.patch(`/notifications/${id}/read`);
+    const res = await apiClient.put(`/notifications/${id}/read`);
     return unwrapData(res);
   },
 
   /**
-   * 4. PATCH /notifications/{id}/unread - Mark single notification as unread
+   * 4. PUT /notifications/{id}/unread - Mark single notification as unread
    */
   markAsUnread: async (id) => {
-    const res = await apiClient.patch(`/notifications/${id}/unread`);
+    const res = await apiClient.put(`/notifications/${id}/unread`);
     return unwrapData(res);
   },
 
   /**
-   * 5. POST /notifications/read-all - Mark all unread notifications as read
+   * 5. PUT /notifications/read-all - Mark all unread notifications as read
    */
   markAllAsRead: async () => {
-    const res = await apiClient.post('/notifications/read-all');
+    const res = await apiClient.put('/notifications/read-all');
     return unwrapData(res);
   },
 
@@ -93,27 +93,27 @@ export const notificationService = {
   },
 
   /**
-   * 7. DELETE /notifications/clear-read - Delete all read notifications for current user
+   * 7. DELETE /notifications?scope=read - Delete all read notifications for current user
    */
   clearRead: async () => {
-    const res = await apiClient.delete('/notifications/clear-read');
+    const res = await apiClient.delete('/notifications', { params: { scope: 'read' } });
     return unwrapData(res);
   },
 
   /**
-   * 8. DELETE /notifications/clear-all - Delete all notifications (read and unread) for current user
+   * 8. DELETE /notifications?scope=all - Delete all notifications (read and unread) for current user
    */
   clearAll: async () => {
-    const res = await apiClient.delete('/notifications/clear-all');
+    const res = await apiClient.delete('/notifications', { params: { scope: 'all' } });
     return unwrapData(res);
   },
 
   /**
-   * 9. GET /settings/notifications/preferences - Get user notification preferences and muted projects
+   * 9. GET /notifications/preferences - Get user notification preferences and muted projects
    */
   getPreferences: async () => {
     try {
-      const res = await apiClient.get('/settings/notifications/preferences', { silent: true, suppressNotFound: true });
+      const res = await apiClient.get('/notifications/preferences', { silent: true, suppressNotFound: true });
       return unwrapData(res);
     } catch {
       // Default notification preferences fallback if backend route is not mounted
@@ -135,21 +135,11 @@ export const notificationService = {
   },
 
   /**
-   * 10. PATCH /settings/notifications/preferences - Update user notification preferences and project mutes
+   * 10. PUT /notifications/preferences - Update user notification preferences and project mutes
    */
   updatePreferences: async (preferences) => {
-    try {
-      const res = await apiClient.patch('/settings/notifications/preferences', preferences, { silent: true, suppressNotFound: true });
-      return unwrapData(res);
-    } catch (err) {
-      if (err?.response?.status === 404) {
-        try {
-          localStorage.setItem('mm_notif_prefs', JSON.stringify(preferences));
-        } catch {}
-        return preferences;
-      }
-      throw err;
-    }
+    const res = await apiClient.put('/notifications/preferences', preferences);
+    return unwrapData(res);
   },
 
   /**

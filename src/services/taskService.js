@@ -2,6 +2,12 @@ import { apiClient } from './apiClient';
 import { taskTemplateService } from './taskTemplateService';
 import { taskAdvancedService } from './taskAdvancedService';
 
+const emitCountsUpdated = () => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('mm:counts-updated'));
+  }
+};
+
 /**
  * Task Service - Fully aligned with Swagger v1.6.0 Spec
  * Provides endpoints for Tasks, Projects Tasks, Kanban Boards,
@@ -61,13 +67,14 @@ export const taskService = {
 
   // 3. POST /projects/{projectId}/tasks - Create a new task in project
   createProjectTask: async (projectId, data) => {
+    const isObjectId = (val) => typeof val === 'string' && /^[0-9a-fA-F]{24}$/.test(val.trim());
     const payload = {
       title: data.title?.trim(),
       priority: String(data.priority || 'MEDIUM').toUpperCase()
     };
-    if (data.description?.trim()) payload.description = data.description.trim();
-    if (data.taskTypeId) payload.taskTypeId = data.taskTypeId;
-    if (data.stageId) payload.stageId = data.stageId;
+    if (data.description?.trim()) payload.description = data.description.trim().slice(0, 5000);
+    if (isObjectId(data.taskTypeId)) payload.taskTypeId = data.taskTypeId.trim();
+    if (isObjectId(data.stageId)) payload.stageId = data.stageId.trim();
     if (data.startDate && !isNaN(new Date(data.startDate).getTime())) {
       payload.startDate = new Date(data.startDate).toISOString();
     }
@@ -75,18 +82,25 @@ export const taskService = {
       payload.dueDate = new Date(data.dueDate).toISOString();
     }
     if (data.estimatedHours && !data.estimatedMinutes) {
-      payload.estimatedMinutes = Math.round(Number(data.estimatedHours) * 60);
-    } else if (data.estimatedMinutes) {
-      payload.estimatedMinutes = Number(data.estimatedMinutes);
+      payload.estimatedMinutes = Math.max(0, Math.min(100000, Math.round(Number(data.estimatedHours) * 60)));
+    } else if (data.estimatedMinutes !== undefined && data.estimatedMinutes !== '') {
+      payload.estimatedMinutes = Math.max(0, Math.min(100000, Math.round(Number(data.estimatedMinutes))));
     }
     if (Array.isArray(data.assignees)) {
-      const cleanAssignees = data.assignees.filter(Boolean);
+      const cleanAssignees = data.assignees.filter((id) => isObjectId(String(id))).slice(0, 10);
       if (cleanAssignees.length > 0) payload.assignees = cleanAssignees;
     }
-    if (Array.isArray(data.tags)) payload.tags = data.tags.filter(Boolean);
-    if (Array.isArray(data.checklist)) payload.checklist = data.checklist.filter(Boolean);
+    if (Array.isArray(data.tags)) {
+      const cleanTags = data.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 10);
+      if (cleanTags.length > 0) payload.tags = cleanTags;
+    }
+    if (Array.isArray(data.checklist)) {
+      const cleanChecklist = data.checklist.map((c) => String(c).trim()).filter(Boolean).slice(0, 50);
+      if (cleanChecklist.length > 0) payload.checklist = cleanChecklist;
+    }
 
     const res = await apiClient.post(`/projects/${projectId}/tasks`, payload);
+    emitCountsUpdated();
     return res?.data?.data || res?.data || res;
   },
 
@@ -96,33 +110,7 @@ export const taskService = {
     if (!projectId) {
       throw new Error('Project ID is required to create a task in backend');
     }
-    const payload = {
-      title: data.title?.trim(),
-      priority: String(data.priority || 'MEDIUM').toUpperCase()
-    };
-    if (data.description?.trim()) payload.description = data.description.trim();
-    if (data.taskTypeId) payload.taskTypeId = data.taskTypeId;
-    if (data.stageId) payload.stageId = data.stageId;
-    if (data.startDate && !isNaN(new Date(data.startDate).getTime())) {
-      payload.startDate = new Date(data.startDate).toISOString();
-    }
-    if (data.dueDate && !isNaN(new Date(data.dueDate).getTime())) {
-      payload.dueDate = new Date(data.dueDate).toISOString();
-    }
-    if (data.estimatedHours && !data.estimatedMinutes) {
-      payload.estimatedMinutes = Math.round(Number(data.estimatedHours) * 60);
-    } else if (data.estimatedMinutes) {
-      payload.estimatedMinutes = Number(data.estimatedMinutes);
-    }
-    if (Array.isArray(data.assignees)) {
-      const cleanAssignees = data.assignees.filter(Boolean);
-      if (cleanAssignees.length > 0) payload.assignees = cleanAssignees;
-    }
-    if (Array.isArray(data.tags)) payload.tags = data.tags.filter(Boolean);
-    if (Array.isArray(data.checklist)) payload.checklist = data.checklist.filter(Boolean);
-
-    const res = await apiClient.post(`/projects/${projectId}/tasks`, payload);
-    return res?.data?.data || res?.data || res;
+    return taskService.createProjectTask(projectId, data);
   },
 
   // 4. GET /tasks/{id} - Get single task by ID
@@ -134,6 +122,7 @@ export const taskService = {
   // 5. PATCH /tasks/{id} - Update task fields
   updateTask: async (id, data) => {
     const res = await apiClient.patch(`/tasks/${id}`, data);
+    emitCountsUpdated();
     return res?.data?.data || res?.data || res;
   },
 
@@ -141,9 +130,11 @@ export const taskService = {
   deleteTask: async (id) => {
     try {
       const res = await apiClient.delete(`/tasks/${id}`, { silent: true, suppressNotFound: true });
+      emitCountsUpdated();
       return res?.data?.data || res?.data || res;
     } catch (err) {
       if (err?.response?.status === 404) {
+        emitCountsUpdated();
         // If task or parent project is not found on server or already soft-deleted, resolve gracefully
         return { ok: true, alreadyDeleted: true };
       }
@@ -170,6 +161,7 @@ export const taskService = {
     const reason = typeof statusOrPayload === 'object' ? statusOrPayload.reason : maybeReason;
     if (reason) payload.reason = reason;
     const res = await apiClient.put(`/tasks/${id}/status`, payload, { silent: true, suppressNotFound: true });
+    emitCountsUpdated();
     return res?.data?.data || res?.data || res;
   },
 
@@ -183,6 +175,7 @@ export const taskService = {
     if (movePayload?.afterTaskId) payload.afterTaskId = movePayload.afterTaskId;
     if (movePayload?.reason) payload.reason = movePayload.reason;
     const res = await apiClient.put(`/tasks/${id}/move`, payload, { silent: true, suppressNotFound: true });
+    emitCountsUpdated();
     return res?.data?.data || res?.data || res;
   },
 
@@ -298,6 +291,7 @@ export const taskService = {
   // 15. POST /tasks/{id}/restore - Restore a soft-deleted task from trash
   restoreTask: async (id) => {
     const res = await apiClient.post(`/tasks/${id}/restore`);
+    emitCountsUpdated();
     return res?.data?.data || res?.data || res;
   },
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { sanitizePhoneInput } from '../../../utils/validators';
 import './Input.css';
 
 export function Input({
@@ -32,10 +33,9 @@ export function Input({
     if (!onChange) return;
 
     if (isNumericRestricted) {
-      let cleanVal = e.target.value.replace(/\D/g, '');
-      if (effectiveMax) {
-        cleanVal = cleanVal.slice(0, effectiveMax);
-      }
+      const cleanVal = (isPhone || type === 'tel')
+        ? sanitizePhoneInput(e.target.value, effectiveMax || 10)
+        : (effectiveMax ? e.target.value.replace(/\D/g, '').slice(0, effectiveMax) : e.target.value.replace(/\D/g, ''));
       e.target.value = cleanVal;
       onChange(e);
       return;
@@ -65,11 +65,13 @@ export function Input({
     if (isNumericRestricted) {
       const pasteData = (e.clipboardData || window.clipboardData)?.getData('text') || '';
       const cleanPaste = pasteData.replace(/\D/g, '');
-      if (cleanPaste !== pasteData) {
+      if (cleanPaste !== pasteData || isPhone || type === 'tel') {
         e.preventDefault();
         const maxLen = effectiveMax || 999;
         const current = String(value || '');
-        const combined = (current + cleanPaste).slice(0, maxLen);
+        const combined = (isPhone || type === 'tel')
+          ? sanitizePhoneInput(cleanPaste, maxLen)
+          : (current + cleanPaste).slice(0, maxLen);
         e.target.value = combined;
         if (onChange) onChange(e);
         return;

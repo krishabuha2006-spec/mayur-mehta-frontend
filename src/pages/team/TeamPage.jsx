@@ -14,6 +14,12 @@ import { formatDate } from '../../utils/formatDate';
 import { MESSAGES } from '../../constants/messages';
 import { ROLES } from '../../constants/enums';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import {
+  extractPhoneDigits10,
+  formatPhoneE164India,
+  validatePhone,
+  validateEmail
+} from '../../utils/validators';
 import './TeamPage.css';
 
 export function TeamPage() {
@@ -31,6 +37,7 @@ export function TeamPage() {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [inviteFieldErrors, setInviteFieldErrors] = useState({});
+  const [editFieldErrors, setEditFieldErrors] = useState({});
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [selectedUserForRole, setSelectedUserForRole] = useState(null);
@@ -120,18 +127,16 @@ export function TeamPage() {
     setInviteError('');
 
     const errors = {};
-    if (!inviteForm.name?.trim()) errors.name = 'Full name is required';
-    if (!inviteForm.email?.trim()) {
-      errors.email = 'Work email is required';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteForm.email.trim())) {
-      errors.email = 'Enter a valid work email address';
+    if (!inviteForm.name?.trim()) {
+      errors.name = 'Full name is required';
+    } else if (inviteForm.name.trim().length < 2) {
+      errors.name = 'Full name must be at least 2 characters';
     }
-    if (inviteForm.mobile?.trim()) {
-      const cleanMobile = inviteForm.mobile.trim().replace(/\D/g, '');
-      if (cleanMobile.length !== 10) {
-        errors.mobile = 'Mobile number must be exactly 10 digits';
-      }
-    }
+    const emailErr = validateEmail(inviteForm.email, { required: true, label: 'Work email' });
+    if (emailErr) errors.email = emailErr;
+
+    const mobileErr = validatePhone(inviteForm.mobile, { label: 'Mobile number' });
+    if (mobileErr) errors.mobile = mobileErr;
 
     if (Object.keys(errors).length > 0) {
       setInviteFieldErrors(errors);
@@ -152,7 +157,7 @@ export function TeamPage() {
         email: inviteForm.email.trim().toLowerCase(),
         role: inviteForm.role || 'MEMBER',
         designation: inviteForm.designation?.trim() || undefined,
-        mobile: inviteForm.mobile?.trim() ? `+91${inviteForm.mobile.trim().replace(/\D/g, '')}` : undefined
+        mobile: formatPhoneE164India(inviteForm.mobile)
       };
       await teamService.inviteUser(payload);
       await fetchTeamData();
@@ -234,10 +239,11 @@ export function TeamPage() {
   // PATCH /team/users/:id - Update Member Profile & Email
   const handleOpenEditMember = async (member) => {
     setSelectedMemberForEdit(member);
+    setEditFieldErrors({});
     setEditMemberForm({
       name: member.name || '',
       email: member.email || '',
-      mobile: member.mobile || '',
+      mobile: extractPhoneDigits10(member.mobile || ''),
       designation: member.designation || ''
     });
     setEditMemberError('');
@@ -249,7 +255,7 @@ export function TeamPage() {
         setEditMemberForm({
           name: detail.name || `${detail.firstName || ''} ${detail.lastName || ''}`.trim() || member.name || '',
           email: detail.email || member.email || '',
-          mobile: detail.mobile || member.mobile || '',
+          mobile: extractPhoneDigits10(detail.mobile || member.mobile || ''),
           designation: detail.designation || member.designation || ''
         });
       }
@@ -262,20 +268,26 @@ export function TeamPage() {
     e.preventDefault();
     if (!selectedMemberForEdit) return;
 
+    const errs = {};
     if (!editMemberForm.name?.trim()) {
-      setEditMemberError('Name is required');
+      errs.name = 'Full name is required';
+    } else if (editMemberForm.name.trim().length < 2) {
+      errs.name = 'Full name must be at least 2 characters';
+    }
+    const emailErr = validateEmail(editMemberForm.email, { required: true, label: 'Work email' });
+    if (emailErr) errs.email = emailErr;
+
+    const mobileErr = validatePhone(editMemberForm.mobile, { label: 'Mobile number' });
+    if (mobileErr) errs.mobile = mobileErr;
+
+    if (Object.keys(errs).length > 0) {
+      setEditFieldErrors(errs);
+      setEditMemberError(Object.values(errs)[0]);
       return;
     }
+    setEditFieldErrors({});
 
-    let formattedMobile = undefined;
-    if (editMemberForm.mobile?.trim()) {
-      const cleanMobile = editMemberForm.mobile.trim().replace(/\D/g, '');
-      if (cleanMobile.length !== 10) {
-        setEditMemberError('Mobile number must be exactly 10 digits');
-        return;
-      }
-      formattedMobile = `+91${cleanMobile}`;
-    }
+    const formattedMobile = formatPhoneE164India(editMemberForm.mobile);
 
     setEditMemberLoading(true);
     setEditMemberError('');
@@ -854,7 +866,11 @@ export function TeamPage() {
               id="edit-member-name"
               placeholder="Enter full name"
               value={editMemberForm.name}
-              onChange={(e) => setEditMemberForm((prev) => ({ ...prev, name: e.target.value }))}
+              onChange={(e) => {
+                setEditMemberForm((prev) => ({ ...prev, name: e.target.value }));
+                if (editFieldErrors.name) setEditFieldErrors((prev) => ({ ...prev, name: '' }));
+              }}
+              error={editFieldErrors.name}
               required
             />
 
@@ -864,7 +880,11 @@ export function TeamPage() {
               type="email"
               placeholder="Enter email address"
               value={editMemberForm.email}
-              onChange={(e) => setEditMemberForm((prev) => ({ ...prev, email: e.target.value }))}
+              onChange={(e) => {
+                setEditMemberForm((prev) => ({ ...prev, email: e.target.value }));
+                if (editFieldErrors.email) setEditFieldErrors((prev) => ({ ...prev, email: '' }));
+              }}
+              error={editFieldErrors.email}
               required
             />
           </div>
@@ -877,7 +897,11 @@ export function TeamPage() {
               isPhone={true}
               placeholder="Enter 10-digit mobile number"
               value={editMemberForm.mobile}
-              onChange={(e) => setEditMemberForm((prev) => ({ ...prev, mobile: e.target.value }))}
+              onChange={(e) => {
+                setEditMemberForm((prev) => ({ ...prev, mobile: e.target.value }));
+                if (editFieldErrors.mobile) setEditFieldErrors((prev) => ({ ...prev, mobile: '' }));
+              }}
+              error={editFieldErrors.mobile}
             />
 
             <Input

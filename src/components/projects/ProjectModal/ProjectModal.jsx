@@ -7,6 +7,12 @@ import { projectService } from '../../../services/projectService';
 import { masterService } from '../../../services/masterService';
 import { teamService } from '../../../services/teamService';
 import { extractErrorMessage } from '../../../utils/errorHandler';
+import {
+  extractPhoneDigits10,
+  formatPhoneE164India,
+  validatePhone,
+  validateEmail
+} from '../../../utils/validators';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import './ProjectModal.css';
 
@@ -39,6 +45,8 @@ const initialFormState = {
   phone: '',
   address: '',
   city: 'Ahmedabad',
+  state: 'Gujarat',
+  pincode: '',
   plannedStartDate: new Date().toISOString().slice(0, 10),
   plannedEndDate: '',
   budgetRupees: '',
@@ -109,27 +117,56 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
   useEffect(() => {
     if (!isOpen) return;
     if (projectToEdit) {
+      const rawDesc = String(projectToEdit.description || '');
+      const contactMatch = rawDesc.match(/(?:^|\|\s*)Contact:\s*([^|]+)/i);
+      const parsedContact = projectToEdit.client?.contactPerson || projectToEdit.contactPerson || contactMatch?.[1]?.trim() || '';
+      const cleanDesc = rawDesc
+        .split('|')
+        .map((s) => s.trim())
+        .filter((s) => s && !/^Contact:\s*/i.test(s))
+        .join(' | ');
+      const mgrFromMembers = Array.isArray(projectToEdit.members)
+        ? projectToEdit.members.find((m) => m.role === 'MANAGER')
+        : null;
+      const resolvedManagerId =
+        projectToEdit.managerId ||
+        projectToEdit.manager?._id ||
+        projectToEdit.manager?.id ||
+        mgrFromMembers?.userId ||
+        mgrFromMembers?._id ||
+        '';
+      const rawUnit = String(projectToEdit.area?.unit || projectToEdit.areaUnit || 'SQFT').toUpperCase();
+      const normalizedUnit = rawUnit.includes('M') ? 'SQM' : 'SQFT';
+
       setFormData({
         name: projectToEdit.name || '',
-        code: projectToEdit.code || '',
-        description: projectToEdit.description || '',
+        code: projectToEdit.code || projectToEdit.projectCode || '',
+        description: cleanDesc,
         priority: projectToEdit.priority || 'MEDIUM',
         status: projectToEdit.status || 'NOT_STARTED',
         projectCategoryId: projectToEdit.projectCategoryId || '',
         projectTypeId: projectToEdit.projectTypeId || '',
         clientName: projectToEdit.client?.name || projectToEdit.clientName || '',
-        contactPerson: projectToEdit.client?.contactPerson || projectToEdit.contactPerson || '',
+        contactPerson: parsedContact,
         email: projectToEdit.client?.email || projectToEdit.email || '',
-        phone: projectToEdit.client?.phone || projectToEdit.phone || '',
-        address: projectToEdit.site?.address || projectToEdit.address || '',
+        phone: extractPhoneDigits10(projectToEdit.client?.phone || projectToEdit.phone || ''),
+        address: projectToEdit.site?.line1 || projectToEdit.site?.address || projectToEdit.address || '',
         city: projectToEdit.site?.city || projectToEdit.city || 'Ahmedabad',
-        plannedStartDate: projectToEdit.plannedStartDate ? projectToEdit.plannedStartDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        plannedEndDate: projectToEdit.plannedEndDate ? projectToEdit.plannedEndDate.slice(0, 10) : '',
+        state: projectToEdit.site?.state || projectToEdit.state || 'Gujarat',
+        pincode: projectToEdit.site?.pincode || projectToEdit.pincode || '',
+        plannedStartDate: (projectToEdit.plannedStartDate || projectToEdit.startDate)
+          ? (projectToEdit.plannedStartDate || projectToEdit.startDate).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
+        plannedEndDate: (projectToEdit.plannedEndDate || projectToEdit.expectedEndDate || projectToEdit.targetEndDate)
+          ? (projectToEdit.plannedEndDate || projectToEdit.expectedEndDate || projectToEdit.targetEndDate).slice(0, 10)
+          : '',
         budgetRupees: projectToEdit.budgetPaise ? String(projectToEdit.budgetPaise / 100) : (projectToEdit.budgetRupees || ''),
-        areaValue: projectToEdit.area?.value ? String(projectToEdit.area.value) : (projectToEdit.areaValue || ''),
-        areaUnit: projectToEdit.area?.unit || projectToEdit.areaUnit || 'SQFT',
+        areaValue: (projectToEdit.area?.value ?? projectToEdit.area?.builtUp)
+          ? String(projectToEdit.area?.value ?? projectToEdit.area?.builtUp)
+          : (projectToEdit.areaValue || ''),
+        areaUnit: normalizedUnit,
         tags: Array.isArray(projectToEdit.tags) ? projectToEdit.tags.join(', ') : '',
-        managerId: projectToEdit.managerId || '',
+        managerId: resolvedManagerId,
         applyDefaultStagesOnInit: false
       });
     } else {
@@ -147,15 +184,36 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
     const errors = {};
     if (!formData.name?.trim()) {
       errors.name = 'Project Name is required';
+    } else if (formData.name.trim().length < 2) {
+      errors.name = 'Project Name must be at least 2 characters';
     }
     if (!formData.clientName?.trim()) {
       errors.clientName = 'Client Organization / Name is required';
+    } else if (formData.clientName.trim().length < 2) {
+      errors.clientName = 'Client Name must be at least 2 characters';
     }
-    if (formData.phone?.trim() && !/^\d{10}$/.test(formData.phone.trim().replace(/\D/g, ''))) {
-      errors.phone = 'Phone number must be exactly 10 digits';
+    const phoneErr = validatePhone(formData.phone, { label: 'Client phone number' });
+    if (phoneErr) errors.phone = phoneErr;
+
+    const emailErr = validateEmail(formData.email, { label: 'Client email' });
+    if (emailErr) errors.email = emailErr;
+
+    if (formData.budgetRupees) {
+      const budgetClean = Number(String(formData.budgetRupees).replace(/[^0-9.-]/g, ''));
+      if (isNaN(budgetClean) || budgetClean < 0) {
+        errors.budgetRupees = 'Budget must be a positive number';
+      }
     }
-    if (formData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      errors.email = 'Please enter a valid email address';
+    if (formData.areaValue) {
+      const areaClean = Number(formData.areaValue);
+      if (isNaN(areaClean) || areaClean < 0) {
+        errors.areaValue = 'Built-up area cannot be negative';
+      }
+    }
+    if (formData.plannedStartDate && formData.plannedEndDate) {
+      if (new Date(formData.plannedEndDate) < new Date(formData.plannedStartDate)) {
+        errors.plannedEndDate = 'Handover date cannot be earlier than start date';
+      }
     }
 
     if (Object.keys(errors).length > 0) {
@@ -183,26 +241,35 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
     };
 
     if (formData.phone?.trim()) {
-      payload.client.phone = formData.phone.trim();
+      const formatted = formatPhoneE164India(formData.phone);
+      if (formatted) payload.client.phone = formatted;
     }
     if (formData.email?.trim()) {
-      payload.client.email = formData.email.trim();
+      payload.client.email = formData.email.trim().toLowerCase();
     }
     if (formData.address?.trim()) {
       payload.site.line1 = formData.address.trim();
+    }
+    if (formData.state?.trim()) {
+      payload.site.state = formData.state.trim();
+    }
+    if (formData.pincode?.trim()) {
+      payload.site.pincode = formData.pincode.trim();
     }
 
     if (formData.plannedEndDate) {
       payload.expectedEndDate = new Date(formData.plannedEndDate).toISOString().slice(0, 10);
     }
 
-    // Description & Contact person
+    // Description & Contact person (avoid overwriting or duplicating Contact suffix on edits)
+    const rawDesc = formData.description?.trim() || '';
     const descParts = [];
-    if (formData.description?.trim()) {
-      descParts.push(formData.description.trim());
+    if (rawDesc) {
+      descParts.push(rawDesc);
     }
-    if (formData.contactPerson?.trim()) {
-      descParts.push(`Contact: ${formData.contactPerson.trim()}`);
+    const contactStr = formData.contactPerson?.trim();
+    if (contactStr && !rawDesc.toLowerCase().includes(`contact: ${contactStr.toLowerCase()}`)) {
+      descParts.push(`Contact: ${contactStr}`);
     }
     if (descParts.length > 0) {
       payload.description = descParts.join(' | ').slice(0, 2000);
@@ -251,10 +318,6 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
       }
     }
 
-    if (formData.description?.trim()) {
-      payload.description = formData.description.trim().slice(0, 2000);
-    }
-
     if (formData.applyDefaultStagesOnInit === true) {
       payload.applyDefaultStages = true;
     }
@@ -267,6 +330,35 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           ...payload,
           expectedVersion: projectToEdit.version
         });
+
+        // Apply Manager assignment change on Edit if changed
+        const prevMgr = projectToEdit.managerId ||
+          projectToEdit.manager?._id ||
+          projectToEdit.manager?.id ||
+          (Array.isArray(projectToEdit.members) ? projectToEdit.members.find((m) => m.role === 'MANAGER')?.userId : '') ||
+          '';
+        if (formData.managerId && isObjectId(formData.managerId) && formData.managerId.trim() !== String(prevMgr)) {
+          await projectService.addProjectMember(projId, {
+            userId: formData.managerId.trim(),
+            role: 'MANAGER'
+          }).catch((mErr) => {
+            if (mErr?.response?.status !== 409) {
+              console.warn('Edit manager update note:', mErr?.message);
+            }
+          });
+        }
+
+        // Apply Status transition on Edit if status changed
+        if (formData.status && formData.status !== projectToEdit.status) {
+          await projectService.updateProjectStatus(projId, {
+            status: formData.status,
+            ...(formData.status === 'ON_HOLD' || formData.status === 'CANCELLED'
+              ? { reason: 'Updated from Edit Project modal' }
+              : {}),
+            ...(formData.status === 'COMPLETED' ? { confirmOpenStages: true } : {})
+          });
+        }
+
         setSuccessMsg(`Project "${result?.name || 'Record'}" updated successfully!`);
       } else {
         result = await projectService.createProject(payload);
@@ -435,7 +527,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
           <Input
             label="City / Location"
             id="modal-proj-city"
-            placeholder="e.g. Ahmedabad, Gujarat"
+            placeholder="e.g. Ahmedabad"
             value={formData.city}
             onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
           />
@@ -449,6 +541,23 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
         </div>
 
         <div className="form-grid-2">
+          <Input
+            label="State"
+            id="modal-proj-state"
+            placeholder="e.g. Gujarat"
+            value={formData.state}
+            onChange={(e) => setFormData((prev) => ({ ...prev, state: e.target.value }))}
+          />
+          <Input
+            label="Pincode"
+            id="modal-proj-pincode"
+            placeholder="e.g. 380054"
+            value={formData.pincode}
+            onChange={(e) => setFormData((prev) => ({ ...prev, pincode: e.target.value.replace(/[^0-9]/g, '').slice(0, 6) }))}
+          />
+        </div>
+
+        <div className="form-grid-2">
           <div className="budget-field-container">
             <Input
               label="Estimated Budget (₹)"
@@ -457,7 +566,11 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
               inputMode="numeric"
               placeholder="e.g. 50,00,000"
               value={formData.budgetRupees}
-              onChange={(e) => setFormData((prev) => ({ ...prev, budgetRupees: e.target.value }))}
+              onChange={(e) => {
+                setFormData((prev) => ({ ...prev, budgetRupees: e.target.value.replace(/[^0-9.]/g, '') }));
+                if (formErrors.budgetRupees) setFormErrors((prev) => ({ ...prev, budgetRupees: '' }));
+              }}
+              error={formErrors.budgetRupees}
             />
             {formData.budgetRupees && (
               <div className="budget-live-preview">
@@ -471,9 +584,14 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
               label="Built-up Area"
               id="modal-proj-area"
               type="number"
+              min="0"
               placeholder="e.g. 8500"
               value={formData.areaValue}
-              onChange={(e) => setFormData((prev) => ({ ...prev, areaValue: e.target.value }))}
+              onChange={(e) => {
+                setFormData((prev) => ({ ...prev, areaValue: e.target.value }));
+                if (formErrors.areaValue) setFormErrors((prev) => ({ ...prev, areaValue: '' }));
+              }}
+              error={formErrors.areaValue}
             />
             <Select
               label="Unit"
@@ -482,10 +600,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
               onChange={(e) => setFormData((prev) => ({ ...prev, areaUnit: e.target.value }))}
               options={[
                 { value: 'SQFT', label: 'Sq. Ft.' },
-                { value: 'SQM', label: 'Sq. M.' },
-                { value: 'SQYD', label: 'Sq. Yd.' },
-                { value: 'ACRE', label: 'Acres' },
-                { value: 'GUNTHA', label: 'Guntha' }
+                { value: 'SQM', label: 'Sq. M.' }
               ]}
             />
           </div>
@@ -500,23 +615,6 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
             placeholder="Select Project Manager..."
             options={usersDirectory}
           />
-          <Input
-            label="Target Handover Date"
-            id="modal-proj-handover"
-            type="date"
-            value={formData.plannedEndDate}
-            onChange={(e) => setFormData((prev) => ({ ...prev, plannedEndDate: e.target.value }))}
-          />
-        </div>
-
-        <div className="form-grid-2">
-          <Input
-            label="Project Tags"
-            id="modal-proj-tags"
-            placeholder="e.g. Luxury, High-Rise (comma separated)"
-            value={formData.tags}
-            onChange={(e) => setFormData((prev) => ({ ...prev, tags: e.target.value }))}
-          />
           <Select
             label="Status"
             id="modal-proj-status"
@@ -525,8 +623,46 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
             options={[
               { value: 'NOT_STARTED', label: 'Not Started' },
               { value: 'IN_PROGRESS', label: 'In Progress' },
-              { value: 'ON_HOLD', label: 'On Hold' }
+              { value: 'ON_HOLD', label: 'On Hold' },
+              ...(projectToEdit ? [
+                { value: 'COMPLETED', label: 'Completed' },
+                { value: 'CANCELLED', label: 'Cancelled' }
+              ] : [])
             ]}
+          />
+        </div>
+
+        <div className="form-grid-2">
+          <Input
+            label="Planned Start Date"
+            id="modal-proj-start"
+            type="date"
+            value={formData.plannedStartDate}
+            onChange={(e) => {
+              setFormData((prev) => ({ ...prev, plannedStartDate: e.target.value }));
+              if (formErrors.plannedEndDate) setFormErrors((prev) => ({ ...prev, plannedEndDate: '' }));
+            }}
+          />
+          <Input
+            label="Target Handover Date"
+            id="modal-proj-handover"
+            type="date"
+            value={formData.plannedEndDate}
+            onChange={(e) => {
+              setFormData((prev) => ({ ...prev, plannedEndDate: e.target.value }));
+              if (formErrors.plannedEndDate) setFormErrors((prev) => ({ ...prev, plannedEndDate: '' }));
+            }}
+            error={formErrors.plannedEndDate}
+          />
+        </div>
+
+        <div className="form-grid-1">
+          <Input
+            label="Project Tags"
+            id="modal-proj-tags"
+            placeholder="e.g. Luxury, High-Rise (comma separated)"
+            value={formData.tags}
+            onChange={(e) => setFormData((prev) => ({ ...prev, tags: e.target.value }))}
           />
         </div>
 

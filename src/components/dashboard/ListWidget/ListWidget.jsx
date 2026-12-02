@@ -10,6 +10,7 @@ export function ListWidget({
   widgetKey,
   title,
   scope = 'user',
+  refreshTick = 0,
   onHide,
   onRemove,
   style = {}
@@ -34,9 +35,20 @@ export function ListWidget({
 
   useEffect(() => {
     fetchData();
-  }, [widgetKey, scope]);
+  }, [widgetKey, scope, refreshTick]);
 
   const items = data?.items || [];
+  const totalCount = typeof data?.totalCount === 'number' ? data.totalCount : items.length;
+
+  const getStatusClass = (raw = '') => {
+    const s = String(raw || '').toUpperCase();
+    if (s === 'IN_PROGRESS' || s === 'ACTIVE') return 'status-progress';
+    if (s === 'NOT_STARTED') return 'status-planned';
+    if (s === 'IN_REVIEW' || s === 'PENDING') return 'status-review';
+    if (s === 'REVISION') return 'status-revision';
+    if (s === 'COMPLETED' || s === 'DONE') return 'status-done';
+    return 'status-neutral';
+  };
 
   // Refined architectural empty state messages & icons
   let EmptyIcon = Folder;
@@ -80,6 +92,11 @@ export function ListWidget({
       onRetry={fetchData}
       onHide={onHide}
       onRemove={onRemove}
+      headerAction={
+        totalCount > 0 ? (
+          <span className="list-widget-count-badge">{totalCount}</span>
+        ) : null
+      }
       style={style}
     >
       <div className="list-widget-container">
@@ -102,7 +119,14 @@ export function ListWidget({
                   <span className="item-title">{item.title || item.name}</span>
                   {item.subtitle && <span className="item-subtitle">{item.subtitle}</span>}
                 </div>
-                {item.status && <span className="item-status-tag">{item.status}</span>}
+                <div className="item-right-tags">
+                  {item.badge && <span className="item-progress-tag">{item.badge}</span>}
+                  {item.status && (
+                    <span className={`item-status-tag ${getStatusClass(item.rawStatus || item.status)}`}>
+                      {item.status}
+                    </span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

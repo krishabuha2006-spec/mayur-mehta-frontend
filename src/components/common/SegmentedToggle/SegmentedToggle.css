@@ -28,6 +28,11 @@
   color: #1E1A17;
 }
 
+.segmented-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(184, 154, 116, 0.35);
+}
+
 .segmented-md .segmented-tab {
   height: 30px;
   padding: 0 16px;
@@ -42,8 +47,13 @@
 
 .segmented-tab.selected {
   background-color: #FFFFFF;
-  color: #2E2925;
+  color: #1E1A17;
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(46, 40, 34, 0.08);
+  box-shadow: 0 1px 4px rgba(46, 40, 34, 0.1);
+}
+
+.segmented-tab.selected:focus-visible {
+  outline: none;
+  box-shadow: 0 1px 4px rgba(46, 40, 34, 0.1), 0 0 0 2px rgba(184, 154, 116, 0.35);
 }
 

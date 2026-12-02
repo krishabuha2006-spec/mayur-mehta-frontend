@@ -8,6 +8,7 @@ export function CountWidget({
   widgetKey,
   title,
   scope = 'user',
+  refreshTick = 0,
   compact = false,
   onHide,
   onRemove,
@@ -33,7 +34,7 @@ export function CountWidget({
 
   useEffect(() => {
     fetchData();
-  }, [widgetKey, scope]);
+  }, [widgetKey, scope, refreshTick]);
 
   const countValue = typeof data?.count === 'number' ? data.count : 0;
 

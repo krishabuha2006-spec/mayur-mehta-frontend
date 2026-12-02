@@ -1,9 +1,10 @@
 .mm-dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: minmax(135px, 160px) minmax(135px, 160px) minmax(230px, auto);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: minmax(154px, auto) minmax(154px, auto) auto;
   gap: 16px;
   width: 100%;
+  align-items: stretch;
 }
 
 .col-1-tall {
@@ -12,7 +13,9 @@
   height: 100%;
 }
 
-.col-1-tall .widget-card {
+.col-1-tall .widget-card,
+.col-2-tall .widget-card,
+.col-3-tall .widget-card {
   height: 100%;
 }
 
@@ -26,6 +29,12 @@
   grid-row: 2;
 }
 
+.col-2-tall {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  height: 100%;
+}
+
 .col-3-top {
   grid-column: 3;
   grid-row: 1;
@@ -34,6 +43,12 @@
 .col-3-bottom {
   grid-column: 3;
   grid-row: 2;
+}
+
+.col-3-tall {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  height: 100%;
 }
 
 .col-4-stacked {
@@ -66,29 +81,49 @@
 .row-3-chart-left {
   grid-column: 1 / span 2;
   grid-row: 3;
-  min-height: 230px;
+  min-height: 235px;
 }
 
 .row-3-chart-right {
   grid-column: 3 / span 2;
   grid-row: 3;
-  min-height: 230px;
+  min-height: 235px;
+}
+
+.row-3-chart-full {
+  grid-column: 1 / span 4;
+  grid-row: 3;
+  min-height: 235px;
 }
 
 .custom-grid-slot {
   grid-column: span 1;
 }
 
-/* Edit Mode styling */
+/* Edit Mode & Drag-and-Drop styling */
 .layout-edit-mode .widget-card {
-  outline: 2px dashed var(--color-primary);
+  outline: 2px dashed var(--color-primary, #7B6F62);
   outline-offset: -2px;
+}
+
+.layout-edit-mode .grid-cell[draggable="true"] {
+  cursor: grab;
+}
+
+.layout-edit-mode .grid-cell[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.grid-cell.is-drag-over .widget-card {
+  outline: 2px solid var(--color-primary, #7B6F62);
+  background: #F6F1EA;
+  transform: scale(0.99);
 }
 
 /* Standard Laptops & Height-Constrained Displays (Height <= 820px) */
 @media (max-height: 820px) and (min-width: 1024px) {
   .mm-dashboard-grid {
-    grid-template-rows: minmax(118px, 138px) minmax(118px, 138px) minmax(205px, auto);
+    grid-template-rows: minmax(144px, auto) minmax(144px, auto) auto;
     gap: 12px;
   }
 

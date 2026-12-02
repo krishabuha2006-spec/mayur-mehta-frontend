@@ -410,65 +410,96 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/billing/invoices - Create Invoice Draft
-   * Body: { companyId, invoiceType, seats, billingCycle, lineItems, dueDate, notes }
+   * POST /admin/companies/{companyId}/billing/invoices - Create Invoice Draft
    */
   createInvoiceDraft: async (data) => {
-    const res = await apiClient.post('/admin/billing/invoices', data);
+    const { companyId, ...rest } = data || {};
+    if (!companyId) throw new Error('companyId is required to create invoice draft');
+    const cleanBody = {
+      invoiceType: rest.invoiceType,
+      ...(rest.seats ? { seats: Number(rest.seats) } : {}),
+      ...(rest.billingCycle ? { billingCycle: rest.billingCycle } : {}),
+      ...(Array.isArray(rest.lineItems) ? { lineItems: rest.lineItems } : {}),
+      ...(rest.dueDate ? { dueDate: rest.dueDate } : {}),
+      ...(rest.notes ? { notes: rest.notes } : {})
+    };
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/invoices`, cleanBody);
     const payload = res?.data || res;
     return payload?.data || payload;
   },
 
   /**
-   * GET /admin/billing/invoices/{id} - Get Platform Invoice
+   * GET /admin/billing/invoices (or company billing lookup)
    */
-  getAdminInvoice: async (id) => {
-    const res = await apiClient.get(`/admin/billing/invoices/${id}`);
+  getAdminInvoice: async (id, companyId = '') => {
+    if (!companyId) {
+      throw new Error('companyId is required to fetch invoice details');
+    }
+    const res = await apiClient.get(`/admin/companies/${companyId}/billing/invoices/${id}`);
     const payload = res?.data || res;
-    return payload?.data || payload;
+    const inner = payload?.data || payload;
+    if (!companyId && Array.isArray(inner?.invoices || inner)) {
+      const list = Array.isArray(inner) ? inner : inner.invoices;
+      return list.find((inv) => (inv._id || inv.id) === id) || null;
+    }
+    return inner;
   },
 
   /**
-   * PUT /admin/billing/invoices/{id} - Update Draft Invoice
+   * PATCH /admin/companies/{companyId}/billing/invoices/{id} - Update Draft Invoice
    */
   updateDraftInvoice: async (id, data) => {
-    const res = await apiClient.put(`/admin/billing/invoices/${id}`, data);
+    const { companyId, ...rest } = data || {};
+    if (!companyId) throw new Error('companyId is required to update draft invoice');
+    const cleanBody = {
+      invoiceType: rest.invoiceType,
+      ...(rest.seats ? { seats: Number(rest.seats) } : {}),
+      ...(rest.billingCycle ? { billingCycle: rest.billingCycle } : {}),
+      ...(Array.isArray(rest.lineItems) ? { lineItems: rest.lineItems } : {}),
+      ...(rest.dueDate ? { dueDate: rest.dueDate } : {}),
+      ...(rest.notes ? { notes: rest.notes } : {})
+    };
+    const res = await apiClient.patch(`/admin/companies/${companyId}/billing/invoices/${id}`, cleanBody);
     const payload = res?.data || res;
     return payload?.data || payload;
   },
 
   /**
-   * DELETE /admin/billing/invoices/{id} - Delete Draft Invoice
+   * DELETE /admin/companies/{companyId}/billing/invoices/{id} - Delete Draft Invoice
    */
-  deleteDraftInvoice: async (id) => {
-    const res = await apiClient.delete(`/admin/billing/invoices/${id}`);
+  deleteDraftInvoice: async (id, companyId) => {
+    if (!companyId) throw new Error('companyId is required to delete draft invoice');
+    const res = await apiClient.delete(`/admin/companies/${companyId}/billing/invoices/${id}`);
     const payload = res?.data || res;
     return payload?.data || payload;
   },
 
   /**
-   * POST /admin/billing/invoices/{id}/issue - Issue Invoice (assigns permanent gapless FY sequence)
+   * POST /admin/companies/{companyId}/billing/invoices/{id}/issue - Issue Invoice
    */
-  issueInvoice: async (id) => {
-    const res = await apiClient.post(`/admin/billing/invoices/${id}/issue`);
+  issueInvoice: async (id, companyId) => {
+    if (!companyId) throw new Error('companyId is required to issue invoice');
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/invoices/${id}/issue`);
     const payload = res?.data || res;
     return payload?.data || payload;
   },
 
   /**
-   * POST /admin/billing/invoices/{id}/void - Void Invoice
+   * POST /admin/companies/{companyId}/billing/invoices/{id}/void - Void Invoice
    */
-  voidInvoice: async (id, reason = 'Administrative cancellation') => {
-    const res = await apiClient.post(`/admin/billing/invoices/${id}/void`, { reason });
+  voidInvoice: async (id, reason = 'Administrative cancellation', companyId) => {
+    if (!companyId) throw new Error('companyId is required to void invoice');
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/invoices/${id}/void`, { reason });
     const payload = res?.data || res;
     return payload?.data || payload;
   },
 
   /**
-   * GET /admin/billing/invoices/{id}/pdf - Download Platform Invoice PDF
+   * GET /admin/companies/{companyId}/billing/invoices/{id}/pdf - Download Platform Invoice PDF
    */
-  downloadAdminInvoicePdf: async (id, invoiceNumber = 'invoice') => {
-    const response = await apiClient.get(`/admin/billing/invoices/${id}/pdf`, {
+  downloadAdminInvoicePdf: async (id, invoiceNumber = 'invoice', companyId) => {
+    if (!companyId) throw new Error('companyId is required to download invoice PDF');
+    const response = await apiClient.get(`/admin/companies/${companyId}/billing/invoices/${id}/pdf`, {
       responseType: 'blob'
     });
     const blob = response instanceof Blob ? response : new Blob([response?.data || response], { type: 'application/pdf' });
@@ -484,10 +515,11 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/billing/invoices/{id}/resend - Resend Invoice Notification
+   * POST /admin/companies/{companyId}/billing/invoices/{id}/resend - Resend Invoice Notification
    */
-  resendInvoiceNotification: async (id) => {
-    const res = await apiClient.post(`/admin/billing/invoices/${id}/resend`);
+  resendInvoiceNotification: async (id, companyId) => {
+    if (!companyId) throw new Error('companyId is required to resend invoice notification');
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/invoices/${id}/resend`);
     const payload = res?.data || res;
     return payload?.data || payload;
   },
@@ -521,29 +553,29 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/billing/payments - Record Manual Payment
-   * Body: { invoiceId, amountPaise, method, reference, recordedAt, notes }
+   * POST /admin/companies/{companyId}/billing/invoices/{invoiceId}/payments - Record Manual Payment
    */
   recordManualPayment: async (data) => {
+    const companyId = data.companyId;
+    if (!companyId) throw new Error('companyId is required to record payment');
     const payload = {
-      invoiceId: data.invoiceId,
       amountPaise: Number(data.amountPaise),
       method: String(data.method || 'BANK_TRANSFER').toUpperCase(),
       reference: String(data.reference || '').trim(),
       recordedAt: data.recordedAt || new Date().toISOString(),
       notes: data.notes?.trim() || undefined
     };
-    const res = await apiClient.post('/admin/billing/payments', payload);
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/invoices/${data.invoiceId}/payments`, payload);
     const result = res?.data || res;
     return result?.data || result;
   },
 
   /**
-   * POST /admin/billing/payments/{id}/reverse - Reverse Payment (LIFO)
-   * Body: { reason }
+   * POST /admin/companies/{companyId}/billing/payments/{id}/reverse - Reverse Payment (LIFO)
    */
-  reversePayment: async (id, reason) => {
-    const res = await apiClient.post(`/admin/billing/payments/${id}/reverse`, {
+  reversePayment: async (id, reason, companyId) => {
+    if (!companyId) throw new Error('companyId is required to reverse payment');
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/payments/${id}/reverse`, {
       reason: String(reason).trim()
     });
     const payload = res?.data || res;
@@ -574,11 +606,10 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/billing/requests/{id}/resolve - Resolve Billing Request
-   * Body: { resolutionNotes, createInvoice, lineItems }
+   * PUT /admin/billing/requests/{id}/resolve - Resolve Billing Request
    */
   resolveBillingRequest: async (id, data = {}) => {
-    const res = await apiClient.post(`/admin/billing/requests/${id}/resolve`, {
+    const res = await apiClient.put(`/admin/billing/requests/${id}/resolve`, {
       resolutionNotes: data.resolutionNotes?.trim() || 'Request resolved by Super Admin',
       createInvoice: Boolean(data.createInvoice),
       lineItems: data.lineItems || undefined
@@ -588,11 +619,10 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/billing/requests/{id}/reject - Reject Billing Request
-   * Body: { rejectionReason }
+   * PUT /admin/billing/requests/{id}/reject - Reject Billing Request
    */
   rejectBillingRequest: async (id, rejectionReason) => {
-    const res = await apiClient.post(`/admin/billing/requests/${id}/reject`, {
+    const res = await apiClient.put(`/admin/billing/requests/${id}/reject`, {
       rejectionReason: String(rejectionReason).trim()
     });
     const payload = res?.data || res;
@@ -600,11 +630,10 @@ export const adminService = {
   },
 
   /**
-   * POST /admin/companies/{id}/billing/grace - Extend Grace Period (1..30 days)
-   * Body: { additionalDays, reason }
+   * POST /admin/companies/{id}/billing/extend-grace - Extend Grace Period (1..30 days)
    */
   extendGracePeriod: async (companyId, { additionalDays, reason }) => {
-    const res = await apiClient.post(`/admin/companies/${companyId}/billing/grace`, {
+    const res = await apiClient.post(`/admin/companies/${companyId}/billing/extend-grace`, {
       additionalDays: Number(additionalDays),
       reason: String(reason).trim()
     });

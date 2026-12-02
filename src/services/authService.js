@@ -150,26 +150,38 @@ export const authService = {
         };
       }
     } catch (err) {
-      console.warn('GET /auth/me notice:', err?.response?.status || err.message);
-    }
+      const status = err?.response?.status;
+      console.warn('GET /auth/me notice:', status || err.message);
 
-    // Check cached studio session if backend rate-limited
-    try {
-      const stored = sessionStorage.getItem('mm_user_session');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed?.user) {
-          return {
-            user: normalizeUser(parsed.user),
-            company: parsed.company || null,
-            navigation: APP_NAVIGATION,
-            headerBadges: { mailCount: 0, chatCount: 0, notificationCount: 0 },
-            permissions: [],
-            mustChangePassword: false
-          };
-        }
+      if (status === 401 || status === 403) {
+        clearAccessToken();
+        try {
+          sessionStorage.removeItem('mm_user_session');
+          localStorage.removeItem('mm_user_session');
+        } catch {}
+        return { user: null, company: null };
       }
-    } catch {}
+
+      // Only preserve transient session metadata on rate-limit/network blip if an active token exists
+      if (getAccessToken()) {
+        try {
+          const stored = sessionStorage.getItem('mm_user_session');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed?.user) {
+              return {
+                user: normalizeUser(parsed.user),
+                company: parsed.company || null,
+                navigation: APP_NAVIGATION,
+                headerBadges: { mailCount: 0, chatCount: 0, notificationCount: 0 },
+                permissions: [],
+                mustChangePassword: false
+              };
+            }
+          }
+        } catch {}
+      }
+    }
 
     return { user: null, company: null };
   },

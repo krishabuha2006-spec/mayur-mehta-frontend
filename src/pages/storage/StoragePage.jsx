@@ -38,6 +38,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
+import { Select } from '../../components/common/Select/Select';
 import { formatBytes } from '../../utils/formatBytes';
 import { formatDate } from '../../utils/formatDate';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -573,13 +574,32 @@ export function StoragePage() {
     }
   };
 
+  // Toggle Client Portal visibility on Folder or File (PUT /drive/folders|files/:id/client-sharing)
+  const handleToggleClientSharing = async (item, kind, e) => {
+    e?.stopPropagation();
+    const id = item._id || item.id;
+    const nextShared = !item.sharedWithClient;
+    try {
+      if (kind === 'FOLDER') {
+        await driveService.toggleFolderClientSharing(id, nextShared);
+        setFolders((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, sharedWithClient: nextShared } : f)));
+      } else {
+        await driveService.toggleFileClientSharing(id, nextShared);
+        setFiles((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, sharedWithClient: nextShared } : f)));
+      }
+      showToast(nextShared ? 'Shared with Client Portal' : 'Removed from Client Portal');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update client sharing'), 'error');
+    }
+  };
+
   // Helper: File Icon based on extension / mime
   const getFileIcon = (file) => {
     const name = (file.name || '').toLowerCase();
-    if (name.endsWith('.pdf')) return <FileText size={20} color="#DC2626" />;
-    if (name.endsWith('.dwg') || name.endsWith('.dxf')) return <FileCode size={20} color="#2563EB" />;
-    if (name.match(/\.(png|jpe?g|webp|gif|svg)$/)) return <ImageIcon size={20} color="#16A34A" />;
-    if (name.match(/\.(zip|rar|7z|tar)$/)) return <FileArchive size={20} color="#D97706" />;
+    if (name.endsWith('.pdf')) return <FileText size={20} color="#B5483A" />;
+    if (name.endsWith('.dwg') || name.endsWith('.dxf')) return <FileCode size={20} color="#B08D57" />;
+    if (name.match(/\.(png|jpe?g|webp|gif|svg)$/)) return <ImageIcon size={20} color="#18794E" />;
+    if (name.match(/\.(zip|rar|7z|tar)$/)) return <FileArchive size={20} color="#8C3710" />;
     return <File size={20} color="#7B6F62" />;
   };
 
@@ -760,20 +780,20 @@ export function StoragePage() {
         {/* Center: Project Selector when in Project space */}
         {activeSpace === 'PROJECT' && (
           <div className="storage-project-selector-wrap">
-            <select
-              className="storage-project-dropdown"
+            <Select
+              size="sm"
+              id="storage-project-selector"
               value={selectedProjectId}
               onChange={(e) => {
                 setSelectedProjectId(e.target.value);
                 setCurrentFolderId(null);
               }}
-            >
-              {projectsList.map((p) => (
-                <option key={p._id || p.id} value={p._id || p.id}>
-                  {p.name || p.title} ({p.code || 'PRJ'})
-                </option>
-              ))}
-            </select>
+              options={projectsList.map((p) => ({
+                value: p._id || p.id,
+                label: `${p.name || p.title} (${p.code || 'PRJ'})`
+              }))}
+              style={{ width: 'auto', minWidth: '220px' }}
+            />
 
             <button
               type="button"
@@ -979,6 +999,16 @@ export function StoragePage() {
                     </div>
 
                     <div className="folder-card-actions">
+                      {activeSpace === 'PROJECT' && (
+                        <button
+                          type="button"
+                          className="folder-mini-btn"
+                          title={folder.sharedWithClient ? 'Shared with Client (click to unshare)' : 'Share folder with Client Portal'}
+                          onClick={(e) => handleToggleClientSharing(folder, 'FOLDER', e)}
+                        >
+                          <Share2 size={14} color={folder.sharedWithClient ? '#18794E' : undefined} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="folder-mini-btn"
@@ -1098,14 +1128,24 @@ export function StoragePage() {
                             <FolderInput size={14} />
                           </button>
                           {activeSpace === 'PROJECT' && (
-                            <button
-                              type="button"
-                              className="file-action-btn"
-                              title={file.taskId ? 'Manage Linked Task' : 'Attach to Task'}
-                              onClick={(e) => handleOpenLinkTask(file, e)}
-                            >
-                              <Link2 size={14} color={file.taskId ? '#DFC38D' : undefined} />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="file-action-btn"
+                                title={file.sharedWithClient ? 'Shared with Client (click to unshare)' : 'Share with Client Portal'}
+                                onClick={(e) => handleToggleClientSharing(file, 'FILE', e)}
+                              >
+                                <Share2 size={14} color={file.sharedWithClient ? '#18794E' : undefined} />
+                              </button>
+                              <button
+                                type="button"
+                                className="file-action-btn"
+                                title={file.taskId ? 'Manage Linked Task' : 'Attach to Task'}
+                                onClick={(e) => handleOpenLinkTask(file, e)}
+                              >
+                                <Link2 size={14} color={file.taskId ? '#DFC38D' : undefined} />
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -1327,26 +1367,18 @@ export function StoragePage() {
           <p style={{ fontSize: '13px', color: '#7B6F62', margin: 0 }}>
             Select destination folder for <strong>"{itemToMove?.name}"</strong>:
           </p>
-          <div className="approval-form-group">
-            <label className="approval-form-label" htmlFor="move-destination">
-              Target Folder Destination
-            </label>
-            <select
-              id="move-destination"
-              className="approval-form-select"
-              value={targetMoveFolderId}
-              onChange={(e) => setTargetMoveFolderId(e.target.value)}
-            >
-              <option value="ROOT">/ [Root of Space]</option>
-              {folders
+          <Select
+            label="Target Folder Destination"
+            id="move-destination"
+            value={targetMoveFolderId}
+            onChange={(e) => setTargetMoveFolderId(e.target.value)}
+            options={[
+              { value: 'ROOT', label: '/ [Root of Space]' },
+              ...folders
                 .filter((f) => (f._id || f.id) !== itemToMove?.id)
-                .map((f) => (
-                  <option key={f._id || f.id} value={f._id || f.id}>
-                    📁 {f.name}
-                  </option>
-                ))}
-            </select>
-          </div>
+                .map((f) => ({ value: f._id || f.id, label: `📁 ${f.name}` }))
+            ]}
+          />
           <div className="approval-modal-actions">
             <Button
               type="button"
@@ -1380,32 +1412,26 @@ export function StoragePage() {
             Link file <strong>"{fileToLink?.name}"</strong> directly to a project task for execution and review:
           </p>
           <div className="approval-form-group">
-            <label className="approval-form-label" htmlFor="task-select">
-              Select Project Task
-            </label>
             {loadingTasks ? (
               <div style={{ padding: '10px 0', fontSize: '13px', color: '#7B6F62' }}>
                 Loading tasks for {selectedProjectObj?.name || 'project'}...
               </div>
             ) : (
-              <select
+              <Select
+                label="Select Project Task"
                 id="task-select"
-                className="approval-form-select"
                 value={selectedTaskId}
                 onChange={(e) => setSelectedTaskId(e.target.value)}
-              >
-                {fileToLink?.taskId && (
-                  <option value="DETACH" style={{ color: '#DC2626' }}>
-                    -- Detach / Unlink from current Task --
-                  </option>
-                )}
-                <option value="">-- Choose a Task --</option>
-                {projectTasksList.map((t) => (
-                  <option key={t._id || t.id} value={t._id || t.id}>
-                    #{t.taskNo || ''} {t.title} [{t.status || 'TODO'}]
-                  </option>
-                ))}
-              </select>
+                placeholder="-- Choose a Task --"
+                options={[
+                  ...(fileToLink?.taskId ? [{ value: 'DETACH', label: '-- Detach / Unlink from current Task --' }] : []),
+                  { value: '', label: '-- Choose a Task --' },
+                  ...projectTasksList.map((t) => ({
+                    value: t._id || t.id,
+                    label: `#${t.taskNo || ''} ${t.title} [${t.status || 'TODO'}]`
+                  }))
+                ]}
+              />
             )}
           </div>
           <div className="approval-modal-actions">

@@ -190,7 +190,8 @@ export function extractErrorMessage(err, fallback = 'Unable to process your requ
       TIMER_NOT_RUNNING: 'No active timer is currently running.',
       TEMPLATE_NOT_FOUND: 'The requested task template was not found.',
       TEMPLATE_NAME_EXISTS: 'A task template with this blueprint name already exists in your studio workspace.',
-      TEMPLATE_IN_USE: 'This template cannot be removed because it is referenced in an active workflow.'
+      TEMPLATE_IN_USE: 'This template cannot be removed because it is referenced in an active workflow.',
+      INTERNAL_ERROR: 'Backend server error occurred while processing this request (check server / storage logs).'
     };
 
     if (code && SYSTEM_ERROR_MESSAGES[code]) {
@@ -265,7 +266,7 @@ export function extractErrorMessage(err, fallback = 'Unable to process your requ
     return 'The server took too long to respond. Please check your connection and try again.';
   }
 
-  if (err.message === 'Network Error' || !err.response) {
+  if (err.message === 'Network Error' || (err.isAxiosError && !err.response)) {
     return 'Unable to connect to the server. Please verify your internet connection.';
   }
 

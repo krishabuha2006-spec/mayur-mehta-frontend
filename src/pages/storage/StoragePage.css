@@ -665,3 +665,32 @@
   border: none;
   border-radius: 4px;
 }
+
+@media (max-width: 1024px) {
+  .storage-table-card {
+    overflow-x: auto;
+  }
+
+  .storage-table {
+    min-width: 640px;
+  }
+}
+
+@media (max-width: 640px) {
+  .storage-header-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .storage-actions {
+    width: 100%;
+  }
+
+  .folders-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .file-preview-iframe {
+    height: 360px;
+  }
+}

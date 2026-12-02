@@ -1,52 +1,89 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ListWidget } from '../ListWidget/ListWidget';
 import { CountWidget } from '../CountWidget/CountWidget';
 import { ChartWidget } from '../ChartWidget/ChartWidget';
 import { WIDGET_TYPES } from '../../../constants/enums';
 import './WidgetGrid.css';
 
+const COMPACT_COUNT_KEYS = new Set(['project-task', 'office-task', 'overdue-task', 'personal-task']);
+const MAIN_KNOWN_KEYS = new Set(['project-ongoing', 'approval-pending', 'revision-pending', 'today-task', 'followup-task']);
+
 export function WidgetGrid({
   widgets = [],
   scope = 'user',
+  refreshTick = 0,
   isLocked = true,
   onHideWidget,
-  onRemoveWidget
+  onRemoveWidget,
+  onReorderWidgets
 }) {
-  const visibleWidgets = widgets.filter((w) => w.visible !== false);
+  const [dragKey, setDragKey] = useState(null);
+  const [dragOverKey, setDragOverKey] = useState(null);
 
-  // Group widgets according to the reference dashboard layout
-  const ongoingWidget = visibleWidgets.find((w) => w.key === 'project-ongoing');
-  const approvalWidget = visibleWidgets.find((w) => w.key === 'approval-pending');
-  const revisionWidget = visibleWidgets.find((w) => w.key === 'revision-pending');
-  const todayWidget = visibleWidgets.find((w) => w.key === 'today-task');
-  const followupWidget = visibleWidgets.find((w) => w.key === 'followup-task');
+  const visibleWidgets = [...widgets]
+    .filter((w) => w && w.visible !== false)
+    .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
 
-  // Col 4 stacked number cards
-  const col4Widgets = visibleWidgets.filter((w) =>
-    ['project-task', 'office-task', 'overdue-task', 'personal-task'].includes(w.key)
+  // Partition into reference slots while preserving user's custom order
+  const mainWidgets = visibleWidgets.filter(
+    (w) => w.type !== WIDGET_TYPES.CHART && !w.compact && !COMPACT_COUNT_KEYS.has(w.key)
   );
-
-  // Row 3 wide charts
-  const statusChartWidget = visibleWidgets.find((w) => w.key === 'status-task');
-  const pendingChartWidget = visibleWidgets.find((w) => w.key === 'pending-task');
-
-  // Any other added/custom widgets
-  const customWidgets = visibleWidgets.filter(
-    (w) =>
-      ![
-        'project-ongoing',
-        'approval-pending',
-        'revision-pending',
-        'today-task',
-        'followup-task',
-        'project-task',
-        'office-task',
-        'overdue-task',
-        'personal-task',
-        'status-task',
-        'pending-task'
-      ].includes(w.key)
+  const compactWidgets = visibleWidgets.filter(
+    (w) => w.type !== WIDGET_TYPES.CHART && (w.compact || COMPACT_COUNT_KEYS.has(w.key))
   );
+  const chartWidgets = visibleWidgets.filter((w) => w.type === WIDGET_TYPES.CHART);
+
+  const primaryMain = mainWidgets.filter((w) => MAIN_KNOWN_KEYS.has(w.key)).slice(0, 5);
+  const extraCustomMain = mainWidgets.filter((w) => !primaryMain.some((p) => p.key === w.key));
+
+  const slot0Widget = primaryMain[0] || null; // Tall Col 1
+  const slot1Widget = primaryMain[1] || null; // Col 2 Top
+  const slot2Widget = primaryMain[2] || null; // Col 2 Bottom
+  const slot3Widget = primaryMain[3] || null; // Col 3 Top
+  const slot4Widget = primaryMain[4] || null; // Col 3 Bottom
+
+  const handleDragStart = (e, key) => {
+    if (isLocked) return;
+    setDragKey(key);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', key);
+    }
+  };
+
+  const handleDragOver = (e, key) => {
+    if (isLocked || !dragKey || dragKey === key) return;
+    e.preventDefault();
+    if (dragOverKey !== key) setDragOverKey(key);
+  };
+
+  const handleDrop = (e, targetKey) => {
+    if (isLocked) return;
+    e.preventDefault();
+    const sourceKey = dragKey || e.dataTransfer?.getData('text/plain');
+    setDragKey(null);
+    setDragOverKey(null);
+    if (sourceKey && targetKey && sourceKey !== targetKey && onReorderWidgets) {
+      onReorderWidgets(sourceKey, targetKey);
+    }
+  };
+
+  const handleDragEnd = () => {
+    setDragKey(null);
+    setDragOverKey(null);
+  };
+
+  const dragPropsFor = (widgetKey) =>
+    isLocked
+      ? {}
+      : {
+          draggable: true,
+          onDragStart: (e) => handleDragStart(e, widgetKey),
+          onDragOver: (e) => handleDragOver(e, widgetKey),
+          onDragLeave: () => dragOverKey === widgetKey && setDragOverKey(null),
+          onDrop: (e) => handleDrop(e, widgetKey),
+          onDragEnd: handleDragEnd
+        };
 
   const renderWidgetContent = (widget) => {
     if (!widget) return null;
@@ -55,7 +92,8 @@ export function WidgetGrid({
       widgetKey: widget.key,
       title: widget.title,
       scope,
-      compact: widget.compact || false,
+      refreshTick,
+      compact: widget.compact || COMPACT_COUNT_KEYS.has(widget.key) || false,
       onHide: () => onHideWidget(widget.key),
       onRemove: () => onRemoveWidget(widget.key)
     };
@@ -74,47 +112,92 @@ export function WidgetGrid({
 
   return (
     <div className={`mm-dashboard-grid ${!isLocked ? 'layout-edit-mode' : ''}`}>
-      {/* Column 1: Tall Ongoing Projects (spans 2 rows) */}
-      <div className="grid-cell col-1-tall">
-        {renderWidgetContent(ongoingWidget)}
-      </div>
+      {/* Column 1: Primary Tall Slot */}
+      {slot0Widget && (
+        <div
+          className={`grid-cell col-1-tall ${dragOverKey === slot0Widget.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(slot0Widget.key)}
+        >
+          {renderWidgetContent(slot0Widget)}
+        </div>
+      )}
 
-      {/* Column 2: Stacked Approval (Row 1) & Revision (Row 2) */}
-      <div className="grid-cell col-2-top">
-        {renderWidgetContent(approvalWidget)}
-      </div>
-      <div className="grid-cell col-2-bottom">
-        {renderWidgetContent(revisionWidget)}
-      </div>
+      {/* Column 2: Dual or Tall Slot */}
+      {slot1Widget && (
+        <div
+          className={`grid-cell ${slot2Widget ? 'col-2-top' : 'col-2-tall'} ${dragOverKey === slot1Widget.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(slot1Widget.key)}
+        >
+          {renderWidgetContent(slot1Widget)}
+        </div>
+      )}
+      {slot2Widget && (
+        <div
+          className={`grid-cell ${slot1Widget ? 'col-2-bottom' : 'col-2-tall'} ${dragOverKey === slot2Widget.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(slot2Widget.key)}
+        >
+          {renderWidgetContent(slot2Widget)}
+        </div>
+      )}
 
-      {/* Column 3: Stacked Today Task (Row 1) & Follow-up Task (Row 2) */}
-      <div className="grid-cell col-3-top">
-        {renderWidgetContent(todayWidget)}
-      </div>
-      <div className="grid-cell col-3-bottom">
-        {renderWidgetContent(followupWidget)}
-      </div>
+      {/* Column 3: Dual or Tall Slot */}
+      {slot3Widget && (
+        <div
+          className={`grid-cell ${slot4Widget ? 'col-3-top' : 'col-3-tall'} ${dragOverKey === slot3Widget.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(slot3Widget.key)}
+        >
+          {renderWidgetContent(slot3Widget)}
+        </div>
+      )}
+      {slot4Widget && (
+        <div
+          className={`grid-cell ${slot3Widget ? 'col-3-bottom' : 'col-3-tall'} ${dragOverKey === slot4Widget.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(slot4Widget.key)}
+        >
+          {renderWidgetContent(slot4Widget)}
+        </div>
+      )}
 
-      {/* Column 4: 4 Stacked Compact Number Cards */}
-      <div className="grid-cell col-4-stacked">
-        {col4Widgets.map((w) => (
-          <div key={w.key} className="col-4-card-slot">
-            {renderWidgetContent(w)}
-          </div>
-        ))}
-      </div>
+      {/* Column 4: Stacked Compact Number Cards */}
+      {compactWidgets.length > 0 && (
+        <div className="grid-cell col-4-stacked">
+          {compactWidgets.map((w) => (
+            <div
+              key={w.key}
+              className={`col-4-card-slot ${dragOverKey === w.key ? 'is-drag-over' : ''}`}
+              {...dragPropsFor(w.key)}
+            >
+              {renderWidgetContent(w)}
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* Row 3: 2 Wide Charts spanning 2 columns each */}
-      <div className="grid-cell row-3-chart-left">
-        {renderWidgetContent(statusChartWidget)}
-      </div>
-      <div className="grid-cell row-3-chart-right">
-        {renderWidgetContent(pendingChartWidget)}
-      </div>
+      {/* Row 3: Wide Charts */}
+      {chartWidgets[0] && (
+        <div
+          className={`grid-cell ${chartWidgets[1] ? 'row-3-chart-left' : 'row-3-chart-full'} ${dragOverKey === chartWidgets[0].key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(chartWidgets[0].key)}
+        >
+          {renderWidgetContent(chartWidgets[0])}
+        </div>
+      )}
+      {chartWidgets[1] && (
+        <div
+          className={`grid-cell ${chartWidgets[0] ? 'row-3-chart-right' : 'row-3-chart-full'} ${dragOverKey === chartWidgets[1].key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(chartWidgets[1].key)}
+        >
+          {renderWidgetContent(chartWidgets[1])}
+        </div>
+      )}
 
-      {/* Custom Dynamic Added Widgets */}
-      {customWidgets.map((w) => (
-        <div key={w.key} className="grid-cell custom-grid-slot">
+      {/* Extra Custom Widgets */}
+      {extraCustomMain.map((w) => (
+        <div
+          key={w.key}
+          className={`grid-cell custom-grid-slot ${dragOverKey === w.key ? 'is-drag-over' : ''}`}
+          {...dragPropsFor(w.key)}
+        >
           {renderWidgetContent(w)}
         </div>
       ))}

@@ -3,14 +3,16 @@ import { authService } from '../services/authService';
 import { companyService } from '../services/companyService';
 import { permissionService } from '../services/permissionService';
 import { billingService } from '../services/billingService';
-import { getAccessToken, clearAccessToken, isTokenExpired } from '../services/apiClient';
+import { notificationService } from '../services/notificationService';
+import { getAccessToken, clearAccessToken, isTokenExpired, decodeJwtPayload } from '../services/apiClient';
 
 export const AuthContext = createContext(null);
 
 const getStoredTenantSession = () => {
   try {
-    const raw = sessionStorage.getItem('mm_user_session') || localStorage.getItem('mm_user_session');
+    const raw = sessionStorage.getItem('mm_user_session');
     if (raw) return JSON.parse(raw);
+    localStorage.removeItem('mm_user_session');
   } catch {
     // ignore
   }
@@ -51,7 +53,10 @@ export function AuthProvider({ children }) {
         path.startsWith('/auth/') ||
         path.startsWith('/unsubscribe') ||
         path.startsWith('/public/') ||
-        path.startsWith('/portal');
+        path === '/portal' ||
+        path.startsWith('/portal/') ||
+        path === '/vendor' ||
+        path.startsWith('/vendor/');
 
       // If user is on a public route and has no active token, mark unauthenticated
       if (isPublicRoute && !getAccessToken()) {
@@ -123,8 +128,8 @@ export function AuthProvider({ children }) {
               plan: bootstrap.company?.plan || 'PRO',
               planCode: (bootstrap.company?.plan || 'pro').toLowerCase(),
               status: bootstrap.company?.status || 'ACTIVE',
-              seats: bootstrap.seats?.limit || 10,
-              seatsUsed: bootstrap.seats?.used || 1
+              seats: bootstrap.seats?.limit ?? 10,
+              seatsUsed: bootstrap.seats?.used ?? 0
             });
             if (bootstrap.unreadChats !== undefined) {
               setHeaderBadges((prev) => ({
@@ -135,6 +140,17 @@ export function AuthProvider({ children }) {
           }
         } catch (bootErr) {
           console.debug('Bootstrap load notice:', bootErr?.message);
+        }
+
+        // Fetch live unread notification count
+        try {
+          const unreadNotifications = await notificationService.getUnreadCount();
+          setHeaderBadges((prev) => ({
+            ...prev,
+            notificationCount: Math.min(999, Math.max(0, Number(unreadNotifications) || 0))
+          }));
+        } catch {
+          // non-fatal
         }
       } else {
         // Both token and silent refresh failed - clear invalid session
@@ -167,11 +183,18 @@ export function AuthProvider({ children }) {
     loadCurrentUser();
 
     const handleLogoutEvent = () => {
+      clearAccessToken();
       setUser(null);
       setCompany(null);
+      setSubscription(null);
       setBootstrapData(null);
+      setHeaderBadges({ mailCount: 0, chatCount: 0, notificationCount: 0 });
       setNavigation([]);
       setPermissions([]);
+      try {
+        sessionStorage.removeItem('mm_user_session');
+        localStorage.removeItem('mm_user_session');
+      } catch {}
     };
 
     const handleUpgradeEvent = (e) => {
@@ -193,16 +216,29 @@ export function AuthProvider({ children }) {
       }));
     };
 
+    const handleNotificationsUpdated = async () => {
+      if (!getAccessToken()) return;
+      try {
+        const unread = await notificationService.getUnreadCount();
+        setHeaderBadges((prev) => ({
+          ...prev,
+          notificationCount: Math.min(999, Math.max(0, Number(unread) || 0))
+        }));
+      } catch {}
+    };
+
     window.addEventListener('auth:logout', handleLogoutEvent);
     window.addEventListener('app:upgrade-required', handleUpgradeEvent);
     window.addEventListener('billing:restricted', handleRestrictedEvent);
     window.addEventListener('company:suspended', handleSuspendedEvent);
+    window.addEventListener('mm:notifications-updated', handleNotificationsUpdated);
 
     return () => {
       window.removeEventListener('auth:logout', handleLogoutEvent);
       window.removeEventListener('app:upgrade-required', handleUpgradeEvent);
       window.removeEventListener('billing:restricted', handleRestrictedEvent);
       window.removeEventListener('company:suspended', handleSuspendedEvent);
+      window.removeEventListener('mm:notifications-updated', handleNotificationsUpdated);
     };
   }, [loadCurrentUser]);
 
@@ -246,8 +282,8 @@ export function AuthProvider({ children }) {
             plan: bootstrap.company?.plan || 'PRO',
             planCode: (bootstrap.company?.plan || 'pro').toLowerCase(),
             status: bootstrap.company?.status || 'ACTIVE',
-            seats: bootstrap.seats?.limit || 10,
-            seatsUsed: bootstrap.seats?.used || 1
+            seats: bootstrap.seats?.limit ?? 10,
+            seatsUsed: bootstrap.seats?.used ?? 0
           });
           if (bootstrap.unreadChats !== undefined) {
             setHeaderBadges((prev) => ({
@@ -259,6 +295,14 @@ export function AuthProvider({ children }) {
       } catch (bootErr) {
         console.warn('Initial session bootstrap notice:', bootErr?.message);
       }
+
+      try {
+        const unreadNotifications = await notificationService.getUnreadCount();
+        setHeaderBadges((prev) => ({
+          ...prev,
+          notificationCount: Math.min(999, Math.max(0, Number(unreadNotifications) || 0))
+        }));
+      } catch {}
 
       try {
         sessionStorage.setItem('mm_user_session', JSON.stringify({
@@ -308,6 +352,7 @@ export function AuthProvider({ children }) {
   };
 
   const hasPermission = useCallback((permissionKey, actionName = null) => {
+    if (!user) return false;
     if (!permissionKey) return true;
     const r = (user?.role || '').toUpperCase().replace(/[-\s]/g, '_');
 
@@ -326,8 +371,8 @@ export function AuthProvider({ children }) {
     const modUpper = (mod || '').toUpperCase();
     const actLower = (act || '').toLowerCase();
 
-    // Check custom permissions & overrides from backend (/permissions/me)
-    if (Array.isArray(permissions)) {
+    // Check explicit permissions & overrides from backend (/permissions/me)
+    if (Array.isArray(permissions) && permissions.length > 0) {
       if (permissions.includes('*') || permissions.includes(permissionKey)) return true;
 
       // Object format from M1.5: { moduleKey: 'PROJECT', actions: ['view', 'edit'], dataScope: 'ALL' }
@@ -335,9 +380,13 @@ export function AuthProvider({ children }) {
         (p) => typeof p === 'object' && p?.moduleKey?.toUpperCase() === modUpper
       );
       if (matchedMod) {
-        if (!actLower || matchedMod.actions?.includes('*') || matchedMod.actions?.map(a => a.toLowerCase()).includes(actLower)) {
-          return true;
-        }
+        if (matchedMod.enabled === false) return false;
+        const allowedActions = Array.isArray(matchedMod.actions)
+          ? matchedMod.actions.map((a) => String(a).toLowerCase())
+          : [];
+        if (allowedActions.includes('*')) return true;
+        if (!actLower) return allowedActions.length > 0;
+        return allowedActions.includes(actLower);
       }
 
       // String format: 'PROJECT:view' or 'PROJECT.*'
@@ -346,29 +395,25 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // Role-based capability defaults (M1.5 standard role defaults)
-    if (r === 'ADMIN' || r === 'FIRM_ADMIN') return true; // Admins default to full tenant access unless overridden
+    // Role-based capability defaults when no module-level override matched
+    if (r === 'ADMIN' || r === 'FIRM_ADMIN') return true;
 
-    // MEMBER role defaults: view and update on projects, tasks, drawings
+    // MEMBER role defaults: view/read access and create/edit on core execution modules
     if (r === 'MEMBER') {
       if (!actLower || actLower === 'view' || actLower === 'read') return true;
       if (['PROJECT', 'TASK', 'DRAWING'].includes(modUpper) && ['create', 'edit'].includes(actLower)) return true;
     }
 
     return false;
-  }, [user?.role, permissions]);
+  }, [user, permissions]);
 
   const isImpersonating = Boolean(
     sessionStorage.getItem('mm_impersonating') === 'true' ||
     (() => {
       const tok = getAccessToken();
       if (!tok) return false;
-      try {
-        const payload = JSON.parse(atob(tok.split('.')[1]));
-        return Boolean(payload?.imp || payload?.impersonated);
-      } catch {
-        return false;
-      }
+      const payload = decodeJwtPayload(tok);
+      return Boolean(payload?.imp || payload?.impersonated);
     })()
   );
 

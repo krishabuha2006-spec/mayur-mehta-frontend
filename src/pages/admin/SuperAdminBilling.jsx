@@ -67,6 +67,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
 
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
+    companyId: '',
     invoiceId: '',
     amountInr: '',
     method: 'BANK_TRANSFER',
@@ -172,21 +173,27 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
       setEditingDraftId(null);
       loadBillingData();
     } catch (err) {
-      if (err?.response?.status === 404) {
-        onNotification?.('Backend Route Missing: POST /api/v1/admin/billing/invoices is not implemented or mounted on the backend server yet.', 'error');
-      } else {
-        onNotification?.(extractErrorMessage(err) || 'Failed to create invoice draft.', 'error');
-      }
+      onNotification?.(extractErrorMessage(err) || 'Failed to save draft invoice.', 'error');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Handle View Invoice Details (GET /admin/billing/invoices/:id)
+  const resolveEntityCompanyId = (entity, fallbackInvoiceId) => {
+    const direct = entity?.companyId?._id || entity?.companyId?.id || entity?.companyId;
+    if (direct) return direct;
+    const invId = fallbackInvoiceId || entity?.invoiceId?._id || entity?.invoiceId;
+    if (!invId) return '';
+    const linked = invoices.find((x) => (x._id || x.id) === invId);
+    return linked?.companyId?._id || linked?.companyId?.id || linked?.companyId || '';
+  };
+
+  // Handle View Invoice Details (GET /admin/companies/:companyId/billing/invoices/:id)
   const handleOpenViewInvoice = async (inv) => {
     setViewInvoiceModal(inv);
     try {
-      const detail = await adminService.getAdminInvoice(inv._id || inv.id);
+      const companyId = resolveEntityCompanyId(inv);
+      const detail = await adminService.getAdminInvoice(inv._id || inv.id, companyId);
       if (detail) setViewInvoiceModal((prev) => ({ ...(prev || {}), ...detail }));
     } catch {}
   };
@@ -211,8 +218,12 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     setCreateInvoiceOpen(true);
   };
 
-  // Handle Issue Invoice (POST /admin/billing/invoices/:id/issue)
-  const handleIssueInvoice = async (invoiceId) => {
+  // Handle Issue Invoice (POST /admin/companies/:companyId/billing/invoices/:id/issue)
+  const handleIssueInvoice = async (invOrId) => {
+    const inv = typeof invOrId === 'object' ? invOrId : invoices.find((x) => (x._id || x.id) === invOrId);
+    const invoiceId = inv ? (inv._id || inv.id) : invOrId;
+    const companyId = resolveEntityCompanyId(inv, invoiceId);
+
     const ok = await confirm({
       title: 'Issue Financial Invoice?',
       message: 'Issue this invoice? This will freeze line snapshots and assign a permanent, gapless Financial Year invoice sequence number.',
@@ -224,7 +235,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
 
     setActionLoading(true);
     try {
-      await adminService.issueInvoice(invoiceId);
+      await adminService.issueInvoice(invoiceId, companyId);
       onNotification?.('Invoice issued with permanent gapless sequence number.', 'success');
       loadBillingData();
     } catch (err) {
@@ -234,13 +245,14 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
   };
 
-  // Handle Void Invoice (POST /admin/billing/invoices/:id/void)
+  // Handle Void Invoice (POST /admin/companies/:companyId/billing/invoices/:id/void)
   const handleVoidInvoice = async (e) => {
     e.preventDefault();
     if (!selectedInvoiceForVoid) return;
     setActionLoading(true);
     try {
-      await adminService.voidInvoice(selectedInvoiceForVoid._id || selectedInvoiceForVoid.id, voidReason);
+      const companyId = resolveEntityCompanyId(selectedInvoiceForVoid);
+      await adminService.voidInvoice(selectedInvoiceForVoid._id || selectedInvoiceForVoid.id, voidReason, companyId);
       onNotification?.(`Invoice ${selectedInvoiceForVoid.invoiceNumber} voided.`, 'success');
       setVoidModalOpen(false);
       loadBillingData();
@@ -251,8 +263,12 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
   };
 
-  // Handle Delete Draft Invoice (DELETE /admin/billing/invoices/:id)
-  const handleDeleteDraft = async (invoiceId) => {
+  // Handle Delete Draft Invoice (DELETE /admin/companies/:companyId/billing/invoices/:id)
+  const handleDeleteDraft = async (invOrId) => {
+    const inv = typeof invOrId === 'object' ? invOrId : invoices.find((x) => (x._id || x.id) === invOrId);
+    const invoiceId = inv ? (inv._id || inv.id) : invOrId;
+    const companyId = resolveEntityCompanyId(inv, invoiceId);
+
     const ok = await confirm({
       title: 'Delete Draft Invoice?',
       message: 'Are you sure you want to delete this draft invoice permanently? This cannot be undone.',
@@ -264,7 +280,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
 
     setActionLoading(true);
     try {
-      await adminService.deleteDraftInvoice(invoiceId);
+      await adminService.deleteDraftInvoice(invoiceId, companyId);
       onNotification?.('Draft invoice deleted.', 'success');
       loadBillingData();
     } catch (err) {
@@ -274,27 +290,31 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
   };
 
-  // Handle Resend Notification (POST /admin/billing/invoices/:id/resend)
-  const handleResendInvoice = async (invoiceId) => {
+  // Handle Resend Notification (POST /admin/companies/:companyId/billing/invoices/:id/resend)
+  const handleResendInvoice = async (invOrId) => {
+    const inv = typeof invOrId === 'object' ? invOrId : invoices.find((x) => (x._id || x.id) === invOrId);
+    const invoiceId = inv ? (inv._id || inv.id) : invOrId;
+    const companyId = resolveEntityCompanyId(inv, invoiceId);
     try {
-      await adminService.resendInvoiceNotification(invoiceId);
+      await adminService.resendInvoiceNotification(invoiceId, companyId);
       onNotification?.('Invoice notification email dispatched to firm owner.', 'success');
     } catch (err) {
       onNotification?.(extractErrorMessage(err) || 'Failed to resend invoice email.', 'error');
     }
   };
 
-  // Handle Download PDF (GET /admin/billing/invoices/:id/pdf)
+  // Handle Download PDF (GET /admin/companies/:companyId/billing/invoices/:id/pdf)
   const handleDownloadPdf = async (inv) => {
+    const companyId = resolveEntityCompanyId(inv);
     try {
-      await adminService.downloadAdminInvoicePdf(inv._id || inv.id, inv.invoiceNumber || 'invoice');
+      await adminService.downloadAdminInvoicePdf(inv._id || inv.id, inv.invoiceNumber || 'invoice', companyId);
       onNotification?.(`Invoice ${inv.invoiceNumber} downloaded.`, 'success');
     } catch (err) {
       onNotification?.('Failed to download invoice PDF.', 'error');
     }
   };
 
-  // Handle Record Manual Payment (POST /admin/billing/payments)
+  // Handle Record Manual Payment (POST /admin/companies/:companyId/billing/payments)
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     if (!paymentForm.invoiceId) {
@@ -311,9 +331,11 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
       return;
     }
 
+    const companyId = paymentForm.companyId || resolveEntityCompanyId(null, paymentForm.invoiceId);
     setActionLoading(true);
     try {
       await adminService.recordManualPayment({
+        companyId,
         invoiceId: paymentForm.invoiceId,
         amountPaise,
         method: paymentForm.method,
@@ -322,7 +344,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
       });
       onNotification?.('Payment recorded successfully! Subscription & seat limits atomically updated.', 'success');
       setRecordPaymentOpen(false);
-      setPaymentForm({ invoiceId: '', amountInr: '', method: 'BANK_TRANSFER', reference: '', notes: '' });
+      setPaymentForm({ companyId: '', invoiceId: '', amountInr: '', method: 'BANK_TRANSFER', reference: '', notes: '' });
       loadBillingData();
     } catch (err) {
       onNotification?.(extractErrorMessage(err) || 'Failed to record payment.', 'error');
@@ -331,7 +353,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
   };
 
-  // Handle Reverse Payment (POST /admin/billing/payments/:id/reverse)
+  // Handle Reverse Payment (POST /admin/companies/:companyId/billing/payments/:id/reverse)
   const handleReversePayment = async (e) => {
     e.preventDefault();
     if (!selectedPaymentForReverse) return;
@@ -341,7 +363,8 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
     }
     setActionLoading(true);
     try {
-      await adminService.reversePayment(selectedPaymentForReverse._id || selectedPaymentForReverse.id, reverseReason);
+      const companyId = resolveEntityCompanyId(selectedPaymentForReverse);
+      await adminService.reversePayment(selectedPaymentForReverse._id || selectedPaymentForReverse.id, reverseReason, companyId);
       onNotification?.('Payment reversed. Applied subscription effects reverted in LIFO order.', 'success');
       setReversePaymentOpen(false);
       setSelectedPaymentForReverse(null);
@@ -812,6 +835,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
                                   title="Record Payment against this invoice"
                                   onClick={() => {
                                     setPaymentForm({
+                                      companyId: resolveEntityCompanyId(inv),
                                       invoiceId: inv._id || inv.id,
                                       amountInr: (inv.totalPaise / 100).toString(),
                                       method: 'BANK_TRANSFER',
@@ -1273,6 +1297,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
                   const selectedInv = invoices.find((i) => (i._id || i.id) === e.target.value);
                   setPaymentForm((prev) => ({
                     ...prev,
+                    companyId: resolveEntityCompanyId(selectedInv),
                     invoiceId: e.target.value,
                     amountInr: selectedInv ? ((selectedInv.totalPaise - (selectedInv.paidPaise || 0)) / 100).toString() : prev.amountInr
                   }));

@@ -4,14 +4,23 @@ import { X } from 'lucide-react';
 import { IconButton } from '../IconButton/IconButton';
 import './Modal.css';
 
+const MODAL_SIZE_MAP = {
+  sm: '440px',
+  md: '580px',
+  lg: '780px',
+  xl: '960px'
+};
+
 export function Modal({
   isOpen,
   onClose,
   title,
   children,
-  maxWidth = '500px',
+  size,
+  maxWidth,
   showClose = true
 }) {
+  const resolvedMaxWidth = maxWidth || (size && MODAL_SIZE_MAP[size]) || '500px';
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen) {
@@ -43,7 +52,7 @@ export function Modal({
     >
       <div
         className="modal-container"
-        style={{ maxWidth }}
+        style={{ maxWidth: resolvedMaxWidth }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
