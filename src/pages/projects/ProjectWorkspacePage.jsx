@@ -39,6 +39,7 @@ import { directoryService } from '../../services/directoryService';
 import { timeService } from '../../services/timeService';
 import { drawingService } from '../../services/drawingService';
 import { rfqService } from '../../services/rfqService';
+import { approvalService } from '../../services/approvalService';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Drawer } from '../../components/common/Drawer/Drawer';
@@ -303,6 +304,9 @@ export function ProjectWorkspacePage() {
   const [drawingSummary, setDrawingSummary] = useState(null);
   const [drawingAttention, setDrawingAttention] = useState([]);
   const [projectRfqs, setProjectRfqs] = useState([]);
+  const [projectApprovals, setProjectApprovals] = useState([]);
+  const [projectQuotations, setProjectQuotations] = useState([]);
+  const [projectBoards, setProjectBoards] = useState([]);
 
   // Drive state for drawing/document tabs
   const [driveFolders, setDriveFolders] = useState([]);
@@ -324,7 +328,7 @@ export function ProjectWorkspacePage() {
 
   // Dashboard filters & UI
   const [taskStatusChip, setTaskStatusChip] = useState('ALL');
-  const [chartRange, setChartRange] = useState('today');
+  const [chartRange, setChartRange] = useState('all');
   const [siteSubTab, setSiteSubTab] = useState('visit-logs');
 
   // Register + Drive state for Process Dwg., GFC Dwg., AOM/MOM, Quotations, 3D (persisted in MongoDB Tasks)
@@ -382,7 +386,7 @@ export function ProjectWorkspacePage() {
     if (!projectId) return;
     setLoading(true);
     try {
-      const [projRes, listRes, tasksRes, summaryRes, stagesRes, membersRes, partnersRes, timeRes, actRes, dwgSumRes, dwgListRes, dwgAttRes, rfqRes] =
+      const [projRes, listRes, tasksRes, summaryRes, stagesRes, membersRes, partnersRes, timeRes, actRes, dwgSumRes, dwgListRes, dwgAttRes, rfqRes, appRes, quotRes, boardRes] =
         await Promise.allSettled([
           projectService.getProjectById(projectId),
           projectService.getProjects({ limit: 50 }),
@@ -396,7 +400,10 @@ export function ProjectWorkspacePage() {
           drawingService.getProjectDrawingsSummary(projectId),
           drawingService.getProjectDrawings(projectId, { limit: 100 }),
           drawingService.getProjectAttentionDrawings(projectId),
-          rfqService.getRfqs({ projectId, limit: 100 })
+          rfqService.getRfqs({ projectId, limit: 100 }),
+          approvalService.listBackendApprovals({ projectId }),
+          rfqService.getClientQuotations({ projectId }),
+          libraryService.getBoards({ projectId })
         ]);
 
       if (projRes.status === 'fulfilled' && projRes.value) setProject(projRes.value);
@@ -456,9 +463,29 @@ export function ProjectWorkspacePage() {
       if (timeRes.status === 'fulfilled') setProjectTime(timeRes.value || null);
       if (actRes.status === 'fulfilled') setActivityLogs(Array.isArray(actRes.value) ? actRes.value : []);
       if (dwgSumRes.status === 'fulfilled') setDrawingSummary(dwgSumRes.value || null);
-      if (dwgListRes.status === 'fulfilled') setProjectDrawings(dwgListRes.value?.items || []);
-      if (dwgAttRes.status === 'fulfilled') setDrawingAttention(dwgAttRes.value?.items || []);
-      if (rfqRes.status === 'fulfilled') setProjectRfqs(rfqRes.value?.items || []);
+      if (dwgListRes.status === 'fulfilled') {
+        const dwgVal = dwgListRes.value;
+        setProjectDrawings(Array.isArray(dwgVal) ? dwgVal : (dwgVal?.items || []));
+      }
+      if (dwgAttRes.status === 'fulfilled') {
+        const attVal = dwgAttRes.value;
+        setDrawingAttention(Array.isArray(attVal) ? attVal : (attVal?.items || []));
+      }
+      if (rfqRes.status === 'fulfilled') {
+        const rfqVal = rfqRes.value;
+        setProjectRfqs(Array.isArray(rfqVal) ? rfqVal : (rfqVal?.items || []));
+      }
+      if (appRes.status === 'fulfilled') {
+        setProjectApprovals(Array.isArray(appRes.value) ? appRes.value : []);
+      }
+      if (quotRes.status === 'fulfilled') {
+        const qVal = quotRes.value;
+        setProjectQuotations(Array.isArray(qVal) ? qVal : (qVal?.items || []));
+      }
+      if (boardRes.status === 'fulfilled') {
+        const bVal = boardRes.value;
+        setProjectBoards(Array.isArray(bVal) ? bVal : (bVal?.boards || bVal?.items || []));
+      }
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to load project workspace'), 'error');
     } finally {
@@ -666,8 +693,16 @@ export function ProjectWorkspacePage() {
         targetTab: r.tab,
         badge: WORKSPACE_TABS.find((t) => t.id === r.tab)?.label || 'Pending'
       }));
-    return [...fromDrawings, ...fromTasks, ...fromRegs];
-  }, [tasks, projectDrawings, registerItems]);
+    const fromApprovals = projectApprovals
+      .filter((a) => !['APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'].includes(String(a.status || '').toUpperCase()))
+      .map((a) => ({
+        id: a._id || a.id,
+        title: a.title || a.code || 'Client Approval',
+        targetTab: 'process_dwg',
+        badge: String(a.type || 'Approval').replace(/_/g, ' ')
+      }));
+    return [...fromApprovals, ...fromDrawings, ...fromTasks, ...fromRegs];
+  }, [tasks, projectDrawings, registerItems, projectApprovals]);
 
   const revisionItems = useMemo(() => {
     const fromTasks = tasks
@@ -700,8 +735,26 @@ export function ProjectWorkspacePage() {
     [tasks]
   );
 
-  // Review Matrix counts derived dynamically from live Drawings, RFQs, DB registers + project tasks
+  // Review Matrix counts derived dynamically from live Drawings, Approvals, Quotations, RFQs, Boards, Registers & Tasks
   const reviewMatrix = useMemo(() => {
+    const matchApprovals = (types) =>
+      projectApprovals.filter((a) => {
+        const tp = String(a.type || '').toUpperCase();
+        return types.some((kw) => tp.includes(kw));
+      });
+    const countApprovalsByState = (list) => {
+      let pending = 0;
+      let revision = 0;
+      let approved = 0;
+      list.forEach((a) => {
+        const st = String(a.status || '').toUpperCase();
+        if (st.includes('REV') || st.includes('CHANGE') || st === 'REJECTED') revision += 1;
+        else if (st === 'APPROVED') approved += 1;
+        else if (!['WITHDRAWN', 'CANCELLED'].includes(st)) pending += 1;
+      });
+      return { pending, revision, approved };
+    };
+
     return REVIEW_ROWS.map((row) => {
       const tabRegs = registerItems.filter((r) => r.tab === row.tabId);
       const matchingTasks = tasks.filter((t) => {
@@ -710,20 +763,40 @@ export function ProjectWorkspacePage() {
       });
       const isRevisionTask = (t) =>
         Array.isArray(t.tags) && t.tags.some((tg) => String(tg).toLowerCase().includes('rev'));
+      const todoInProgTasks = matchingTasks.filter((t) => (t.status === 'TODO' || t.status === 'IN_PROGRESS') && !isRevisionTask(t)).length;
+      const revTasks = matchingTasks.filter((t) => isRevisionTask(t) && t.status !== 'DONE').length;
+      const inReviewTasks = matchingTasks.filter((t) => t.status === 'IN_REVIEW').length;
 
       if (row.tabId === 'process_dwg') {
-        const wipCount = projectDrawings.filter((d) => ['DRAFT', 'WIP'].includes(d.status)).length;
-        const reviewCount = projectDrawings.filter((d) => d.status === 'ISSUED_FOR_REVIEW').length;
-        const reviseCount = projectDrawings.filter((d) => d.status === 'REVISE').length;
-        const approvedCount = projectDrawings.filter((d) => ['APPROVED', 'GFC'].includes(d.status)).length;
+        const dwgs = projectDrawings.filter((d) => String(d.kind || '').toUpperCase() !== 'MODEL_3D');
+        const wipCount = dwgs.filter((d) => ['DRAFT', 'WIP'].includes(d.status)).length;
+        const reviewCount = dwgs.filter((d) => d.status === 'ISSUED_FOR_REVIEW').length;
+        const reviseCount = dwgs.filter((d) => d.status === 'REVISE').length;
+        const approvedCount = dwgs.filter((d) => ['APPROVED', 'GFC'].includes(d.status)).length;
+        const appCounts = countApprovalsByState(matchApprovals(['DRAWING', 'SHEET', 'GFC']));
         return {
           ...row,
-          officeApproval: wipCount + matchingTasks.filter((t) => (t.status === 'TODO' || t.status === 'IN_PROGRESS') && !isRevisionTask(t)).length,
-          officeRevision: reviseCount + matchingTasks.filter((t) => isRevisionTask(t) && t.status !== 'DONE').length,
-          clientApproval: reviewCount + matchingTasks.filter((t) => t.status === 'IN_REVIEW').length,
-          clientRevision: reviseCount,
-          finalApproval: approvedCount,
-          matchingRegs: projectDrawings,
+          officeApproval: wipCount + todoInProgTasks + tabRegs.filter((r) => r.officeReview === 'Pending').length,
+          officeRevision: reviseCount + revTasks + tabRegs.filter((r) => r.officeReview === 'Revision').length,
+          clientApproval: reviewCount + inReviewTasks + appCounts.pending + tabRegs.filter((r) => r.clientReview === 'Pending').length,
+          clientRevision: reviseCount + appCounts.revision + tabRegs.filter((r) => r.clientReview === 'Revision').length,
+          finalApproval: approvedCount + appCounts.approved + tabRegs.filter((r) => r.finalReview === 'Pending').length,
+          matchingRegs: dwgs,
+          matchingTasks
+        };
+      }
+
+      if (row.tabId === '3d') {
+        const models = projectDrawings.filter((d) => String(d.kind || '').toUpperCase() === 'MODEL_3D');
+        const appCounts = countApprovalsByState(matchApprovals(['3D', 'RENDER', 'MODEL']));
+        return {
+          ...row,
+          officeApproval: models.filter((d) => ['DRAFT', 'WIP'].includes(d.status)).length + todoInProgTasks + tabRegs.filter((r) => r.officeReview === 'Pending').length,
+          officeRevision: models.filter((d) => d.status === 'REVISE').length + revTasks + tabRegs.filter((r) => r.officeReview === 'Revision').length,
+          clientApproval: models.filter((d) => d.status === 'ISSUED_FOR_REVIEW').length + inReviewTasks + appCounts.pending + tabRegs.filter((r) => r.clientReview === 'Pending').length,
+          clientRevision: appCounts.revision + tabRegs.filter((r) => r.clientReview === 'Revision').length,
+          finalApproval: models.filter((d) => ['APPROVED', 'GFC'].includes(d.status)).length + appCounts.approved + tabRegs.filter((r) => r.finalReview === 'Pending').length,
+          matchingRegs: [...models, ...tabRegs],
           matchingTasks
         };
       }
@@ -732,47 +805,54 @@ export function ProjectWorkspacePage() {
         const draftRfqs = projectRfqs.filter((q) => String(q.status).toUpperCase() === 'DRAFT').length;
         const openRfqs = projectRfqs.filter((q) => String(q.status).toUpperCase() === 'OPEN').length;
         const revisionRfqs = projectRfqs.filter((q) => String(q.status).toUpperCase().includes('REV')).length;
+        const draftQuots = projectQuotations.filter((q) => String(q.status).toUpperCase() === 'DRAFT').length;
+        const pendingQuots = projectQuotations.filter((q) => ['SENT', 'SUBMITTED', 'IN_REVIEW', 'PENDING'].includes(String(q.status).toUpperCase())).length;
+        const approvedQuots = projectQuotations.filter((q) => String(q.status).toUpperCase() === 'APPROVED').length;
+        const revQuots = projectQuotations.filter((q) => ['REJECTED', 'REVISED', 'CHANGES_REQUESTED'].includes(String(q.status).toUpperCase())).length;
+        const appCounts = countApprovalsByState(matchApprovals(['QUOT', 'BOQ', 'COMMERCIAL']));
         return {
           ...row,
-          officeApproval: draftRfqs,
-          officeRevision: revisionRfqs,
-          clientApproval: openRfqs,
-          clientRevision: 0,
-          finalApproval: 0,
-          matchingRegs: projectRfqs,
+          officeApproval: draftRfqs + draftQuots + todoInProgTasks,
+          officeRevision: revisionRfqs + revTasks,
+          clientApproval: openRfqs + pendingQuots + inReviewTasks + appCounts.pending,
+          clientRevision: revQuots + appCounts.revision,
+          finalApproval: approvedQuots + appCounts.approved,
+          matchingRegs: [...projectRfqs, ...projectQuotations, ...tabRegs],
           matchingTasks
         };
       }
 
-      const officeApproval =
-        tabRegs.filter((r) => r.officeReview === 'Pending').length +
-        matchingTasks.filter((t) => (t.status === 'TODO' || t.status === 'IN_PROGRESS') && !isRevisionTask(t)).length;
+      if (row.tabId === 'materials') {
+        const draftBoards = projectBoards.filter((b) => String(b.status || 'DRAFT').toUpperCase() === 'DRAFT').length;
+        const activeBoards = projectBoards.filter((b) => ['PUBLISHED', 'SHARED', 'ACTIVE'].includes(String(b.status || '').toUpperCase())).length;
+        const appCounts = countApprovalsByState(matchApprovals(['MATERIAL', 'FINISH', 'SAMPLE', 'MOOD']));
+        return {
+          ...row,
+          officeApproval: draftBoards + todoInProgTasks + tabRegs.filter((r) => r.officeReview === 'Pending').length,
+          officeRevision: revTasks + tabRegs.filter((r) => r.officeReview === 'Revision').length,
+          clientApproval: activeBoards + inReviewTasks + appCounts.pending + tabRegs.filter((r) => r.clientReview === 'Pending').length,
+          clientRevision: appCounts.revision + tabRegs.filter((r) => r.clientReview === 'Revision').length,
+          finalApproval: appCounts.approved + tabRegs.filter((r) => r.finalReview === 'Pending').length,
+          matchingRegs: [...projectBoards, ...tabRegs],
+          matchingTasks
+        };
+      }
 
-      const officeRevision =
-        tabRegs.filter((r) => r.officeReview === 'Revision').length +
-        matchingTasks.filter((t) => isRevisionTask(t) && t.status !== 'DONE').length;
-
-      const clientApproval =
-        tabRegs.filter((r) => r.clientReview === 'Pending').length +
-        matchingTasks.filter((t) => t.status === 'IN_REVIEW').length;
-
-      const clientRevision = tabRegs.filter((r) => r.clientReview === 'Revision').length;
-      const finalApproval = tabRegs.filter((r) => r.finalReview === 'Pending').length;
-
+      const appCounts = countApprovalsByState(matchApprovals(['REF', 'CONCEPT', 'DESIGN', 'MOOD']));
       return {
         ...row,
-        officeApproval,
-        officeRevision,
-        clientApproval,
-        clientRevision,
-        finalApproval,
+        officeApproval: todoInProgTasks + tabRegs.filter((r) => r.officeReview === 'Pending').length,
+        officeRevision: revTasks + tabRegs.filter((r) => r.officeReview === 'Revision').length,
+        clientApproval: inReviewTasks + appCounts.pending + tabRegs.filter((r) => r.clientReview === 'Pending').length,
+        clientRevision: appCounts.revision + tabRegs.filter((r) => r.clientReview === 'Revision').length,
+        finalApproval: appCounts.approved + tabRegs.filter((r) => r.finalReview === 'Pending').length,
         matchingRegs: tabRegs,
         matchingTasks
       };
     });
-  }, [tasks, registerItems, projectDrawings, projectRfqs]);
+  }, [tasks, registerItems, projectDrawings, projectRfqs, projectApprovals, projectQuotations, projectBoards]);
 
-  // Task Type - Log range-filtered stats (Today vs Last 15 Days)
+  // Task Type - Log range-filtered stats (All vs Today vs Last 15 Days)
   const chartLogStats = useMemo(() => {
     const now = new Date();
     const todayStr = toLocalYmd(now);
@@ -783,16 +863,18 @@ export function ProjectWorkspacePage() {
     windowEnd.setDate(windowEnd.getDate() + 15);
     windowEnd.setHours(23, 59, 59, 999);
 
-    const scoped = tasks.filter((t) => {
-      const dates = [t.dueDate, t.updatedAt, t.createdAt].filter(Boolean);
-      if (chartRange === 'today') {
-        return dates.some((d) => toLocalYmd(d) === todayStr);
-      }
-      return dates.some((d) => {
-        const dt = new Date(d);
-        return !Number.isNaN(dt.getTime()) && dt >= windowStart && dt <= windowEnd;
-      });
-    });
+    const scoped = chartRange === 'all'
+      ? tasks
+      : tasks.filter((t) => {
+          const dates = [t.dueDate, t.updatedAt, t.createdAt].filter(Boolean);
+          if (chartRange === 'today') {
+            return dates.some((d) => toLocalYmd(d) === todayStr);
+          }
+          return dates.some((d) => {
+            const dt = new Date(d);
+            return !Number.isNaN(dt.getTime()) && dt >= windowStart && dt <= windowEnd;
+          });
+        });
 
     return {
       total: scoped.length,
@@ -1318,6 +1400,13 @@ export function ProjectWorkspacePage() {
                 <div className="pw-range-toggle">
                   <button
                     type="button"
+                    className={`pw-range-btn ${chartRange === 'all' ? 'is-active' : ''}`}
+                    onClick={() => setChartRange('all')}
+                  >
+                    All Tasks
+                  </button>
+                  <button
+                    type="button"
                     className={`pw-range-btn ${chartRange === 'today' ? 'is-active' : ''}`}
                     onClick={() => setChartRange('today')}
                   >
@@ -1353,17 +1442,30 @@ export function ProjectWorkspacePage() {
                   );
                 })}
                 <div style={{ fontSize: '11.5px', color: '#7B6F62', display: 'flex', justifyContent: 'space-between', paddingTop: '2px' }}>
-                  <span>Showing {chartRange === 'today' ? "today's" : 'last 15 days'} task activity</span>
+                  <span>
+                    Showing {chartRange === 'all' ? 'all project' : chartRange === 'today' ? "today's" : 'last 15 days'} task activity
+                  </span>
                   <strong>{chartLogStats.total} of {tasks.length} total</strong>
                 </div>
-                {projectTime && (
-                  <div style={{ marginTop: '6px', padding: '10px 12px', background: '#FAF8F5', border: '1px solid #E8E3DB', borderRadius: '8px', fontSize: '12px', color: '#7B6F62', display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Total Project Time Logged:</span>
-                    <strong style={{ color: '#1E1A17' }}>
-                      {((projectTime.totalMinutes || 0) / 60).toFixed(1)} hrs
-                    </strong>
-                  </div>
-                )}
+                {(projectTime || tasks.length > 0) && (() => {
+                  const reportMinutes =
+                    projectTime?.totalMinutes ??
+                    projectTime?.summary?.totalMinutes ??
+                    projectTime?.minutes ??
+                    (Array.isArray(projectTime?.items)
+                      ? projectTime.items.reduce((sum, item) => sum + Number(item.minutes || item.totalMinutes || 0), 0)
+                      : 0);
+                  const fallbackTaskMinutes = tasks.reduce((sum, t) => sum + Number(t.loggedMinutes || 0), 0);
+                  const totalMinutes = Number(reportMinutes || fallbackTaskMinutes || 0);
+                  return (
+                    <div style={{ marginTop: '6px', padding: '10px 12px', background: '#FAF8F5', border: '1px solid #E8E3DB', borderRadius: '8px', fontSize: '12px', color: '#7B6F62', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Total Project Time Logged:</span>
+                      <strong style={{ color: '#1E1A17' }}>
+                        {(totalMinutes / 60).toFixed(1)} hrs
+                      </strong>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

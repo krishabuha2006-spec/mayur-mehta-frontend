@@ -102,14 +102,14 @@ export const APP_NAVIGATION = [
       { id: 'nav-rep-5', label: 'Consolidate Time', route: `${ROUTES.REPORTS}?tab=consolidate-time` }
     ]
   },
-  {
-    id: 'nav-knowledge-base',
-    label: 'Knowledge Base',
-    iconKey: 'BookOpen',
-    route: ROUTES.KNOWLEDGE_BASE,
-    order: 10,
-    permission: null
-  },
+  // {
+  //   id: 'nav-knowledge-base',
+  //   label: 'Knowledge Base',
+  //   iconKey: 'BookOpen',
+  //   route: ROUTES.KNOWLEDGE_BASE,
+  //   order: 10,
+  //   permission: null
+  // },
   {
     id: 'nav-support-ticket',
     label: 'Support Ticket',

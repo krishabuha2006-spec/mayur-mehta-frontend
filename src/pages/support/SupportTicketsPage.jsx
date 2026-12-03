@@ -1,12 +1,45 @@
-import React, { useState } from 'react';
-import { Ticket, Plus, Mail, CheckCircle2, Clock } from 'lucide-react';
-import { config } from '../../config/config';
+import React, { useState, useMemo } from 'react';
+import {
+  Ticket,
+  Plus,
+  CheckCircle2,
+  Clock,
+  Search,
+  Trash2,
+  RotateCcw,
+  Inbox
+} from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Input } from '../../components/common/Input/Input';
+import { Select } from '../../components/common/Select/Select';
+import { EmptyState } from '../../components/common/EmptyState/EmptyState';
 import { Toast } from '../../components/common/Toast/Toast';
+import './SupportTicketsPage.css';
 
 const TICKETS_STORAGE_KEY = 'mm_studio_support_tickets';
+
+const CATEGORY_OPTIONS = [
+  { value: 'Technical Issue', label: 'Technical Issue' },
+  { value: 'Access & Permissions', label: 'Access & Permissions' },
+  { value: 'Billing & Subscription', label: 'Billing & Subscription' },
+  { value: 'Feature Request', label: 'Feature Request' }
+];
+
+const PRIORITY_OPTIONS = [
+  { value: 'LOW', label: 'Low' },
+  { value: 'NORMAL', label: 'Normal' },
+  { value: 'HIGH', label: 'High' },
+  { value: 'URGENT', label: 'Urgent' }
+];
+
+const PRIORITY_BADGE_MAP = {
+  LOW: 'neutral',
+  NORMAL: 'info',
+  HIGH: 'warning',
+  URGENT: 'danger'
+};
 
 export function SupportTicketsPage() {
   const { user } = useAuth();
@@ -28,12 +61,15 @@ export function SupportTicketsPage() {
       setTickets([]);
     }
   }, [storageKey]);
+
   const [form, setForm] = useState({
     subject: '',
     category: 'Technical Issue',
     priority: 'NORMAL',
     description: ''
   });
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
 
   const showToast = (message, type = 'success') => {
@@ -41,10 +77,17 @@ export function SupportTicketsPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const persistTickets = (next) => {
+    setTickets(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {}
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.subject.trim() || !form.description.trim()) {
-      showToast('Subject and description are required.', 'error');
+      showToast('Subject and details are required.', 'error');
       return;
     }
 
@@ -59,12 +102,7 @@ export function SupportTicketsPage() {
       createdAt: new Date().toISOString()
     };
 
-    const updated = [newTicket, ...tickets];
-    setTickets(updated);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch {}
-
+    persistTickets([newTicket, ...tickets]);
     setForm({ subject: '', category: 'Technical Issue', priority: 'NORMAL', description: '' });
     showToast(`Support ticket ${newTicket.id} logged.`);
   };
@@ -73,181 +111,233 @@ export function SupportTicketsPage() {
     const updated = tickets.map((t) =>
       t.id === id ? { ...t, status: t.status === 'OPEN' ? 'RESOLVED' : 'OPEN' } : t
     );
-    setTickets(updated);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch {}
+    persistTickets(updated);
   };
 
+  const deleteTicket = (id) => {
+    persistTickets(tickets.filter((t) => t.id !== id));
+    showToast('Ticket removed from local log.');
+  };
+
+  const counts = useMemo(() => {
+    const open = tickets.filter((t) => t.status === 'OPEN').length;
+    const resolved = tickets.filter((t) => t.status === 'RESOLVED').length;
+    return { total: tickets.length, open, resolved };
+  }, [tickets]);
+
+  const filteredTickets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (t.id || '').toLowerCase().includes(q) ||
+        (t.subject || '').toLowerCase().includes(q) ||
+        (t.description || '').toLowerCase().includes(q) ||
+        (t.category || '').toLowerCase().includes(q)
+      );
+    });
+  }, [tickets, statusFilter, searchQuery]);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingBottom: '32px' }}>
+    <div className="support-page">
       {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
+      {/* Header */}
+      <header className="support-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <Ticket size={18} color="#7B6F62" />
-            <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#7B6F62' }}>
-              Studio Helpdesk &amp; Requests
-            </span>
+          <div className="support-eyebrow">
+            <Ticket size={15} />
+            <span>Studio Helpdesk &amp; Requests</span>
           </div>
-          <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 700, color: '#1E1A17', letterSpacing: '-0.02em' }}>
-            Support Ticket
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: '#7B6F62' }}>
-            Raise studio support issues, feature requests, or contact {config.supportEmail}.
+          <h1 className="support-title">Support Ticket</h1>
+          <p className="support-subtitle">
+            Raise studio support issues, access requests, or feature requests.
           </p>
         </div>
+      </header>
 
-        <a
-          href={`mailto:${config.supportEmail}?subject=Archezy%20Studio%20Support%20Request`}
-          style={{ textDecoration: 'none' }}
-        >
-          <Button size="sm" variant="secondary" icon={Mail}>
-            Email {config.supportEmail}
-          </Button>
-        </a>
+      {/* KPI Strip */}
+      <div className="support-kpi-strip">
+        <div className="support-kpi-card">
+          <div>
+            <div className="support-kpi-label">Total Logged</div>
+            <div className="support-kpi-val">{counts.total}</div>
+          </div>
+          <div className="support-kpi-icon">
+            <Inbox size={18} />
+          </div>
+        </div>
+        <div className="support-kpi-card">
+          <div>
+            <div className="support-kpi-label">Open Tickets</div>
+            <div className="support-kpi-val">{counts.open}</div>
+          </div>
+          <div className="support-kpi-icon is-open">
+            <Clock size={18} />
+          </div>
+        </div>
+        <div className="support-kpi-card">
+          <div>
+            <div className="support-kpi-label">Resolved</div>
+            <div className="support-kpi-val">{counts.resolved}</div>
+          </div>
+          <div className="support-kpi-icon is-resolved">
+            <CheckCircle2 size={18} />
+          </div>
+        </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '18px', alignItems: 'start' }}>
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            background: '#FFFEFC',
-            border: '1px solid #E5DFD5',
-            borderRadius: '14px',
-            padding: '18px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px'
-          }}
-        >
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1E1A17' }}>Log New Support Ticket</h3>
+      {/* Main 2-Column Grid */}
+      <div className="support-grid">
+        {/* Left: Log Ticket Form */}
+        <form onSubmit={handleSubmit} className="support-card">
+          <div>
+            <h3 className="support-card-title">Log New Support Ticket</h3>
+            <p className="support-card-subtitle">Provide clear details so your request can be tracked easily.</p>
+          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#4A4036' }}>Subject *</label>
-            <input
-              type="text"
-              placeholder="Brief summary of the issue or request..."
-              value={form.subject}
-              onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
-              required
-              style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #DCD4C7', fontSize: '13px' }}
+          <Input
+            label="Subject *"
+            id="support-subject"
+            placeholder="Brief summary of the issue or request..."
+            value={form.subject}
+            onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
+            required
+          />
+
+          <div className="support-form-row-2">
+            <Select
+              label="Category"
+              id="support-category"
+              value={form.category}
+              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+              options={CATEGORY_OPTIONS}
+            />
+            <Select
+              label="Priority"
+              id="support-priority"
+              value={form.priority}
+              onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
+              options={PRIORITY_OPTIONS}
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-              <label style={{ fontSize: '12px', fontWeight: 600, color: '#4A4036' }}>Category</label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #DCD4C7', fontSize: '13px', background: '#FFFEFC' }}
-              >
-                <option value="Technical Issue">Technical Issue</option>
-                <option value="Access & Permissions">Access &amp; Permissions</option>
-                <option value="Billing & Subscription">Billing &amp; Subscription</option>
-                <option value="Feature Request">Feature Request</option>
-              </select>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-              <label style={{ fontSize: '12px', fontWeight: 600, color: '#4A4036' }}>Priority</label>
-              <select
-                value={form.priority}
-                onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
-                style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #DCD4C7', fontSize: '13px', background: '#FFFEFC' }}
-              >
-                <option value="LOW">Low</option>
-                <option value="NORMAL">Normal</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#4A4036' }}>Details *</label>
+          <div className="support-field">
+            <label htmlFor="support-details" className="support-field-label">
+              Details *
+            </label>
             <textarea
+              id="support-details"
               rows={4}
+              className="support-textarea"
               placeholder="Describe steps, project or module affected..."
               value={form.description}
               onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
               required
-              style={{ padding: '8px 11px', borderRadius: '8px', border: '1px solid #DCD4C7', fontSize: '13px', fontFamily: 'inherit' }}
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div className="support-form-footer">
+            <span className="support-local-hint">Saved in this browser session log</span>
             <Button type="submit" variant="primary" icon={Plus}>
               Submit Ticket
             </Button>
           </div>
         </form>
 
-        <div
-          style={{
-            background: '#FFFEFC',
-            border: '1px solid #E5DFD5',
-            borderRadius: '14px',
-            padding: '18px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px'
-          }}
-        >
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1E1A17' }}>
-            Recent Studio Tickets ({tickets.length})
-          </h3>
-          {tickets.length === 0 ? (
-            <div style={{ padding: '32px 12px', textAlign: 'center', color: '#7B6F62', fontSize: '13px' }}>
-              No support tickets logged yet. Use the form on the left to submit a request.
+        {/* Right: Recent Tickets List */}
+        <div className="support-card">
+          <div className="support-card-header">
+            <div>
+              <h3 className="support-card-title">Recent Studio Tickets ({filteredTickets.length})</h3>
+              <p className="support-card-subtitle">Track status or mark requests as resolved.</p>
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {tickets.map((t) => (
-                <div
-                  key={t.id}
-                  style={{
-                    background: '#FAF8F5',
-                    border: '1px solid #EAE3D8',
-                    borderRadius: '10px',
-                    padding: '12px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px'
-                  }}
+          </div>
+
+          <div className="support-toolbar">
+            <div className="support-filter-pills">
+              {[
+                { id: 'ALL', label: `All (${counts.total})` },
+                { id: 'OPEN', label: `Open (${counts.open})` },
+                { id: 'RESOLVED', label: `Resolved (${counts.resolved})` }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`support-filter-pill ${statusFilter === tab.id ? 'is-active' : ''}`}
+                  onClick={() => setStatusFilter(tab.id)}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 700, fontSize: '13.5px', color: '#1E1A17' }}>
-                      {t.id} · {t.subject}
-                    </span>
-                    <Badge variant={t.status === 'RESOLVED' ? 'success' : 'warning'}>{t.status}</Badge>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="support-search-box">
+              <Search size={14} className="support-search-icon" />
+              <input
+                type="text"
+                className="support-search-input"
+                placeholder="Search tickets..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {filteredTickets.length === 0 ? (
+            <EmptyState
+              icon={Ticket}
+              title={tickets.length === 0 ? 'No Support Tickets Yet' : 'No Matching Tickets'}
+              description={
+                tickets.length === 0
+                  ? 'Use the form on the left to log a support issue or feature request.'
+                  : 'Try adjusting your status filter or search query.'
+              }
+            />
+          ) : (
+            <div className="support-tickets-list">
+              {filteredTickets.map((t) => (
+                <div key={t.id} className="support-ticket-item">
+                  <div className="support-ticket-top">
+                    <div className="support-ticket-title-row">
+                      <span className="card-code-pill">{t.id}</span>
+                      <span className="support-ticket-subject">{t.subject}</span>
+                    </div>
+                    <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                      <Badge variant={PRIORITY_BADGE_MAP[t.priority] || 'neutral'}>{t.priority}</Badge>
+                      <Badge variant={t.status === 'RESOLVED' ? 'success' : 'warning'}>{t.status}</Badge>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '12px', color: '#6B5F53' }}>{t.description}</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px', color: '#8A7F73', marginTop: '2px' }}>
-                    <span>
-                      <Clock size={12} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                      {new Date(t.createdAt).toLocaleDateString('en-IN')} · {t.category} ({t.priority})
+
+                  <div className="support-ticket-desc">{t.description}</div>
+
+                  <div className="support-ticket-footer">
+                    <span className="support-ticket-meta">
+                      <Clock size={12} />
+                      <span>{new Date(t.createdAt).toLocaleDateString('en-IN')}</span>
+                      <span>•</span>
+                      <span>{t.category}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleStatus(t.id)}
-                      style={{
-                        background: 'none',
-                        border: '1px solid #DCD4C7',
-                        borderRadius: '6px',
-                        padding: '3px 8px',
-                        fontSize: '11.5px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        color: '#1E1A17',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <CheckCircle2 size={12} /> {t.status === 'OPEN' ? 'Mark Resolved' : 'Reopen'}
-                    </button>
+
+                    <div className="support-ticket-actions">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={t.status === 'OPEN' ? CheckCircle2 : RotateCcw}
+                        onClick={() => toggleStatus(t.id)}
+                      >
+                        {t.status === 'OPEN' ? 'Mark Resolved' : 'Reopen'}
+                      </Button>
+                      <button
+                        type="button"
+                        className="support-icon-btn"
+                        title="Delete ticket"
+                        onClick={() => deleteTicket(t.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

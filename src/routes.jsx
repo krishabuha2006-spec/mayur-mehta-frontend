@@ -29,7 +29,7 @@ import { ChatPage } from './pages/chat/ChatPage';
 import { TeamPage } from './pages/team/TeamPage';
 import { BillingPage } from './pages/billing/BillingPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
-import { KnowledgeBasePage } from './pages/support/KnowledgeBasePage';
+// import { KnowledgeBasePage } from './pages/support/KnowledgeBasePage';
 import { SupportTicketsPage } from './pages/support/SupportTicketsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { SuperAdminPage } from './pages/admin/SuperAdminPage';
@@ -121,7 +121,7 @@ export function AppRoutes() {
           }
         />
         <Route path={ROUTES.REPORTS} element={<ReportsPage />} />
-        <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} />
+        {/* <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} /> */}
         <Route path={ROUTES.SUPPORT} element={<SupportTicketsPage />} />
         <Route path={ROUTES.SETTINGS} element={<SettingsPage />} />
       </Route>

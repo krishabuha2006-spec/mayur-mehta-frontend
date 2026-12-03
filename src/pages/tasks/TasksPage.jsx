@@ -6,6 +6,8 @@ import {
   MoreVertical,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Check,
   Plus,
   CheckCircle2,
   Clock,
@@ -49,6 +51,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { taskService } from '../../services/taskService';
 import { projectService } from '../../services/projectService';
 import { teamService } from '../../services/teamService';
+import { masterService } from '../../services/masterService';
 import { taskAdvancedService } from '../../services/taskAdvancedService';
 import { timeService } from '../../services/timeService';
 import { chatService } from '../../services/chatService';
@@ -66,7 +69,7 @@ import './TasksPage.css';
 export const TASK_STATUS_CONFIG = {
   TODO: { label: 'To Do', badge: 'neutral', isDone: false },
   IN_PROGRESS: { label: 'In Progress', badge: 'warning', isDone: false },
-  IN_REVIEW: { label: 'Review & Approvals', badge: 'info', isDone: false },
+  IN_REVIEW: { label: 'In Review', badge: 'info', isDone: false },
   DONE: { label: 'Completed', badge: 'success', isDone: true },
   CANCELLED: { label: 'Cancelled', badge: 'danger', isDone: false }
 };
@@ -84,10 +87,86 @@ export const normalizeTaskStatus = (raw) => {
 const KANBAN_COLUMNS = [
   { id: 'TODO', label: 'To Do', color: 'var(--primary)', match: ['TODO', 'PENDING', 'NOT_STARTED'] },
   { id: 'IN_PROGRESS', label: 'In Progress', color: 'var(--warning)', match: ['IN_PROGRESS'] },
-  { id: 'IN_REVIEW', label: 'Review & Approvals', color: 'var(--info)', match: ['IN_REVIEW', 'REVIEW'] },
+  { id: 'IN_REVIEW', label: 'In Review', color: 'var(--info)', match: ['IN_REVIEW', 'REVIEW'] },
   { id: 'DONE', label: 'Completed', color: 'var(--success)', match: ['DONE', 'COMPLETED'] },
   { id: 'CANCELLED', label: 'Cancelled', color: '#9E9286', match: ['CANCELLED', 'CANCELED'] }
 ];
+
+const STATUS_MENU_OPTIONS = [
+  { value: 'TODO', label: 'To Do', dotColor: 'var(--primary)' },
+  { value: 'IN_PROGRESS', label: 'In Progress', dotColor: 'var(--warning)' },
+  { value: 'IN_REVIEW', label: 'In Review', dotColor: 'var(--info)' },
+  { value: 'DONE', label: 'Completed', dotColor: 'var(--success)' },
+  { value: 'CANCELLED', label: 'Cancelled', dotColor: 'var(--danger)' }
+];
+
+function TaskStatusDropdown({ status, title, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  const currentOpt = STATUS_MENU_OPTIONS.find((o) => o.value === status) || STATUS_MENU_OPTIONS[0];
+
+  return (
+    <div className="task-status-dropdown" ref={wrapRef}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Change status for ${title}`}
+        className={`task-inline-status-trigger status-${String(status || 'TODO').toLowerCase()}`}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>{currentOpt.label}</span>
+        <ChevronDown size={13} className={`task-status-chevron ${open ? 'is-open' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="task-status-menu" role="listbox">
+          {STATUS_MENU_OPTIONS.map((opt) => {
+            const isSelected = opt.value === status;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`task-status-menu-item ${isSelected ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setOpen(false);
+                  if (!isSelected) onChange(opt.value);
+                }}
+              >
+                <span className="task-status-menu-left">
+                  <span className="task-status-dot" style={{ backgroundColor: opt.dotColor }} />
+                  <span>{opt.label}</span>
+                </span>
+                {isSelected && <Check size={13} className="task-status-check" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function TasksPage() {
   const { user } = useAuth();
@@ -190,6 +269,7 @@ export function TasksPage() {
 
   const projectOptionsRef = useRef([]);
   const assigneeOptionsRef = useRef([]);
+  const taskTypeOptionsRef = useRef([]);
   projectOptionsRef.current = projectOptions;
   assigneeOptionsRef.current = assigneeOptions;
 
@@ -255,22 +335,48 @@ export function TasksPage() {
         taskList = Array.isArray(res) ? res : (res?.data || []);
         const formattedTrash = taskList
           .filter((t) => !Array.isArray(t?.tags) || !t.tags.includes('REGISTER'))
-          .map((t, idx) => ({
-            id: t.id || t._id || `trash_${idx}`,
-            title: t.title || t.name || 'Untitled Task',
-            project: t.project?.name || t.project?.title || t.projectName || 'Studio Project',
-            projectId: t.project?.id || t.project?._id || t.projectId || null,
-            assignee: t.assignee?.name || t.assignees?.[0]?.name || 'Unassigned',
-            assigneeLetter: ((t.assignee?.name || t.assignees?.[0]?.name || 'U')[0] || 'U').toUpperCase(),
-            priority: String(t.priority || 'MEDIUM').toUpperCase(),
-            category: t.taskType?.name || t.category || 'Architectural Task',
-            dueDate: t.dueDate || null,
-            status: normalizeTaskStatus(t.status),
-            reviewStatus: t.reviewStatus || t.review?.status || null,
-            checklist: [],
-            comments: [],
-            loggedHours: 0
-          }));
+          .map((t, idx) => {
+            const projId = t.project?.id || t.project?._id || t.projectId || (typeof t.project === 'string' ? t.project : null);
+            const matchedProj = projectOptionsRef.current.find((p) => p.value === projId || p.id === projId || p._id === projId);
+            const rawAss = (Array.isArray(t.assignees) && t.assignees[0]) || t.assignee;
+            const assId = typeof rawAss === 'string' ? rawAss : (rawAss?.id || rawAss?._id || rawAss?.userId || null);
+            const matchedAss = assId ? assigneeOptionsRef.current.find((u) => u.value === assId || u.id === assId || u._id === assId) : null;
+            const assName =
+              (typeof rawAss === 'object' && (rawAss?.name || [rawAss?.firstName, rawAss?.lastName].filter(Boolean).join(' '))) ||
+              matchedAss?.label ||
+              'Unassigned';
+            const rawTypeId = typeof t.taskTypeId === 'string' ? t.taskTypeId : (t.taskTypeId?._id || t.taskTypeId?.id || t.taskType?._id || t.taskType?.id || null);
+            const matchedType = rawTypeId ? taskTypeOptionsRef.current.find((tt) => tt.value === rawTypeId) : null;
+            const categoryLabel =
+              t.taskType?.name ||
+              t.taskTypeId?.name ||
+              matchedType?.label ||
+              t.category ||
+              t.stageId?.name ||
+              t.stage?.name ||
+              'General';
+
+            return {
+              id: t.id || t._id || `trash_${idx}`,
+              code: t.code || t.taskCode || null,
+              taskNumber: t.taskNumber || null,
+              title: t.title || t.name || 'Untitled Task',
+              project: t.project?.name || t.project?.title || matchedProj?.label || t.projectName || '—',
+              projectId: projId,
+              assigneeId: assId,
+              assignee: assName,
+              assigneeLetter: (assName?.[0] || 'U').toUpperCase(),
+              priority: String(t.priority || 'MEDIUM').toUpperCase(),
+              taskTypeId: rawTypeId,
+              category: categoryLabel,
+              dueDate: t.dueDate || null,
+              status: normalizeTaskStatus(t.status),
+              reviewStatus: t.reviewStatus || t.review?.status || null,
+              checklist: [],
+              comments: [],
+              loggedHours: 0
+            };
+          });
         setTrashTasks(formattedTrash);
         setLoading(false);
         return;
@@ -348,7 +454,20 @@ export function TasksPage() {
           const projId = t.project?.id || t.project?._id || t.projectId || (typeof t.project === 'string' ? t.project : null);
           const matchedProj = projectOptionsRef.current.find((p) => p.value === projId || p.id === projId || p._id === projId);
           const filterProj = selectedProjectFilter ? projectOptionsRef.current.find((p) => p.value === selectedProjectFilter) : null;
-          const projName = t.project?.name || t.project?.title || matchedProj?.label || t.projectName || (filterProj ? filterProj.label : '') || 'Studio Project';
+          const projName = t.project?.name || t.project?.title || matchedProj?.label || t.projectName || (filterProj ? filterProj.label : '') || '—';
+
+          // Resolve task type / category dynamically
+          const rawTypeId = typeof t.taskTypeId === 'string' ? t.taskTypeId : (t.taskTypeId?._id || t.taskTypeId?.id || t.taskType?._id || t.taskType?.id || null);
+          const matchedTaskType = rawTypeId ? taskTypeOptionsRef.current.find((tt) => tt.value === rawTypeId) : null;
+          const resolvedCategory =
+            t.taskType?.name ||
+            t.taskTypeId?.name ||
+            matchedTaskType?.label ||
+            t.category ||
+            t.stageId?.name ||
+            t.stage?.name ||
+            (Array.isArray(t.tags) ? t.tags.find((tg) => tg && !tg.startsWith('TAB_') && tg !== 'REGISTER') : null) ||
+            'General';
 
           const myUserId = user?.id || user?._id;
           const isMine = taskScope === 'user' || !!(
@@ -358,14 +477,18 @@ export function TasksPage() {
 
           return {
             id: t.id || t._id || `task_${idx}`,
+            code: t.code || t.taskCode || null,
+            taskNumber: t.taskNumber || null,
             title: t.title || t.name || 'Untitled Task',
             project: projName,
             projectId: projId,
+            assigneeId,
             assignee: assigneeName || 'Unassigned',
             assigneeLetter: (assigneeName?.[0] || 'U').toUpperCase(),
             isMyTask: isMine,
             priority: String(t.priority || 'MEDIUM').toUpperCase(),
-            category: t.taskType?.name || t.category || 'Architectural Task',
+            taskTypeId: rawTypeId,
+            category: resolvedCategory,
             dueDate: t.dueDate || null,
             status: normalizeTaskStatus(t.status),
             reviewStatus: t.reviewStatus || t.review?.status || null,
@@ -390,46 +513,77 @@ export function TasksPage() {
     }
   }, [taskScope, statusFilter, selectedProjectFilter, user]);
 
-  // Initial Metadata Load: Projects & Team Directory (strictly 1 time on mount)
+  // Initial Metadata Load: Projects, Team Directory & Task Types (strictly 1 time on mount)
   useEffect(() => {
     let isMounted = true;
     const loadMetadata = async () => {
       try {
-        const [projRes, teamRes] = await Promise.allSettled([
+        const [projRes, teamRes, typesRes] = await Promise.allSettled([
           projectService.getProjects(),
-          teamService.getDirectory()
+          teamService.getDirectory(),
+          masterService.getItemsByType('TASK_TYPE')
         ]);
 
         if (!isMounted) return;
 
+        let loadedProjects = [];
         if (projRes.status === 'fulfilled') {
           const projs = Array.isArray(projRes.value) ? projRes.value : (projRes.value?.data || []);
           if (projs.length > 0) {
-            setProjectOptions(
-              projs
-                .filter((p) => p && (p._id || p.id))
-                .map((p) => ({
-                  value: p._id || p.id,
-                  label: p.title || p.name || p.code || 'Untitled Project',
-                  sublabel: `${p.city || 'Ahmedabad'} • ${p.type || 'Project'}`
-                }))
-            );
+            loadedProjects = projs
+              .filter((p) => p && (p._id || p.id))
+              .map((p) => ({
+                value: p._id || p.id,
+                label: p.title || p.name || p.code || 'Untitled Project',
+                sublabel: [p.city, p.type].filter(Boolean).join(' • ') || 'Project'
+              }));
+            setProjectOptions(loadedProjects);
           }
         }
 
+        let loadedAssignees = [];
         if (teamRes.status === 'fulfilled') {
           const users = Array.isArray(teamRes.value) ? teamRes.value : (teamRes.value?.data || teamRes.value?.users || []);
           if (users.length > 0) {
-            setAssigneeOptions(
-              users
-                .filter((u) => u && (u._id || u.id))
-                .map((u) => ({
-                  value: u._id || u.id,
-                  label: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'Team Member',
-                  sublabel: u.designation || u.role || 'Studio Member'
-                }))
-            );
+            loadedAssignees = users
+              .filter((u) => u && (u._id || u.id))
+              .map((u) => ({
+                value: u._id || u.id,
+                label: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || 'Team Member',
+                sublabel: u.designation || u.role || 'Studio Member'
+              }));
+            setAssigneeOptions(loadedAssignees);
           }
+        }
+
+        let loadedTaskTypes = [];
+        if (typesRes.status === 'fulfilled') {
+          const tItems = Array.isArray(typesRes.value) ? typesRes.value : (typesRes.value?.items || typesRes.value?.data || []);
+          if (tItems.length > 0) {
+            loadedTaskTypes = tItems
+              .filter((tt) => tt && (tt._id || tt.id))
+              .map((tt) => ({ value: tt._id || tt.id, label: tt.name || tt.title || 'General' }));
+            taskTypeOptionsRef.current = loadedTaskTypes;
+          }
+        }
+
+        // Re-resolve already-loaded tasks so metadata never races with fetchTasks
+        if (loadedProjects.length > 0 || loadedAssignees.length > 0 || loadedTaskTypes.length > 0) {
+          setTasks((prev) =>
+            prev.map((t) => {
+              const mp = t.projectId ? loadedProjects.find((p) => p.value === t.projectId) : null;
+              const ma = t.assigneeId ? loadedAssignees.find((u) => u.value === t.assigneeId) : null;
+              const mt = t.taskTypeId ? loadedTaskTypes.find((tt) => tt.value === t.taskTypeId) : null;
+              const nextAssignee = ma?.label || t.assignee;
+              return {
+                ...t,
+                project: mp?.label || t.project,
+                assignee: nextAssignee,
+                assigneeLetter: (nextAssignee?.[0] || 'U').toUpperCase(),
+                category: mt?.label || t.category
+              };
+            })
+          );
         }
       } catch (err) {
         console.warn('Metadata load notice:', err?.message);
@@ -546,15 +700,7 @@ export function TasksPage() {
     }
 
     try {
-      if (normStatus === 'IN_REVIEW' && prevStatus !== 'IN_REVIEW') {
-        try {
-          await taskAdvancedService.submitForReview(taskId, 'Submitted for lead review', { silent: true });
-        } catch {
-          await taskService.updateTaskStatus(taskId, normStatus);
-        }
-      } else {
-        await taskService.updateTaskStatus(taskId, normStatus);
-      }
+      await taskService.updateTaskStatus(taskId, normStatus);
       showToast(`Moved to ${TASK_STATUS_CONFIG[normStatus]?.label || normStatus}`, 'success');
       fetchTaskSummary();
     } catch (err) {
@@ -586,18 +732,8 @@ export function TasksPage() {
 
     let moved = false;
     try {
-      if (normStatus === 'IN_REVIEW' && prevStatus !== 'IN_REVIEW') {
-        try {
-          await taskAdvancedService.submitForReview(taskId, 'Submitted for lead review', { silent: true });
-          moved = true;
-        } catch {
-          await taskService.moveTask(taskId, { status: normStatus });
-          moved = true;
-        }
-      } else {
-        await taskService.moveTask(taskId, { status: normStatus });
-        moved = true;
-      }
+      await taskService.moveTask(taskId, { status: normStatus });
+      moved = true;
     } catch (moveErr) {
       // If move failed (e.g. 404 Project not found or project-level ordering restriction), fallback to status update
       try {
@@ -1545,24 +1681,27 @@ export function TasksPage() {
                         }}
                       />
                     </td>
-                    <td className="td-title-cell">
-                      <button
-                        type="button"
-                        className={`task-check-circle ${t.status === 'DONE' ? 'checked' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleTaskStatus(t);
-                        }}
-                      >
-                        <CheckCircle2 size={16} />
-                      </button>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="card-code-pill">
-                          {t.code || `TSK-${String(t.taskNumber || (safeTaskPage - 1) * TASKS_PER_PAGE + idx + 1).padStart(4, '0')}`}
-                        </span>
-                        <span className={`task-title-text ${t.status === 'DONE' ? 'completed' : ''}`}>
-                          {t.title}
-                        </span>
+                    <td className="td-title-cell-wrap">
+                      <div className="td-title-cell">
+                        <button
+                          type="button"
+                          className={`task-check-circle ${t.status === 'DONE' ? 'checked' : ''}`}
+                          title={t.status === 'DONE' ? 'Mark as To Do' : 'Mark as Completed'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleTaskStatus(t);
+                          }}
+                        >
+                          <CheckCircle2 size={16} />
+                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <span className="card-code-pill">
+                            {t.code || `TSK-${String(t.taskNumber || (safeTaskPage - 1) * TASKS_PER_PAGE + idx + 1).padStart(4, '0')}`}
+                          </span>
+                          <span className={`task-title-text ${t.status === 'DONE' ? 'completed' : ''}`}>
+                            {t.title}
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="td-project">{t.project}</td>
@@ -1581,13 +1720,21 @@ export function TasksPage() {
                     <td>
                       <div className="due-date-pill">
                         <Calendar size={13} />
-                        <span>{formatDate(t.dueDate)}</span>
+                        <span>{t.dueDate ? formatDate(t.dueDate) : '—'}</span>
                       </div>
                     </td>
-                    <td>
-                      <Badge variant={TASK_STATUS_CONFIG[t.status]?.badge || 'neutral'}>
-                        {TASK_STATUS_CONFIG[t.status]?.label || t.status}
-                      </Badge>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {statusFilter === 'trash' ? (
+                        <Badge variant={TASK_STATUS_CONFIG[t.status]?.badge || 'neutral'}>
+                          {TASK_STATUS_CONFIG[t.status]?.label || t.status}
+                        </Badge>
+                      ) : (
+                        <TaskStatusDropdown
+                          status={t.status}
+                          title={t.title}
+                          onChange={(nextStatus) => handleStatusChange(t.id, nextStatus)}
+                        />
+                      )}
                     </td>
                     <td className="td-action" onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
