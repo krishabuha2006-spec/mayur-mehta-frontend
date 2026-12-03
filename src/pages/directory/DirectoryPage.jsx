@@ -2242,11 +2242,15 @@ export function DirectoryPage() {
                                 setPartnerDetailTab('basic');
                               }}
                             >
-                              <User size={15} />
+                              {(p.name?.[0] || 'P').toUpperCase()}
                             </div>
                           </td>
-                          <td>{catName}</td>
-                          <td style={{ color: companyName === '--' ? '#9A8F83' : '#1E1A17' }}>{companyName}</td>
+                          <td>
+                            <span style={{ fontWeight: 500, color: '#1E1A17' }}>{catName}</span>
+                          </td>
+                          <td style={{ color: companyName === '--' ? '#8C8277' : '#1E1A17' }}>
+                            {companyName === '--' ? (p.code || '—') : companyName}
+                          </td>
                           <td>
                             <button
                               type="button"
@@ -2259,7 +2263,9 @@ export function DirectoryPage() {
                               {p.name}
                             </button>
                           </td>
-                          <td>{cityName}</td>
+                          <td style={{ textTransform: cityName === '--' ? 'none' : 'capitalize', color: cityName === '--' ? '#8C8277' : '#1E1A17' }}>
+                            {cityName === '--' ? '—' : cityName}
+                          </td>
                           <td>
                             {phone?.number ? (
                               <a
@@ -2282,88 +2288,84 @@ export function DirectoryPage() {
                             </span>
                           </td>
                           <td className="acvc-td-action">
-                            <div className="acvc-row-action-wrap">
+                            <Dropdown
+                              align="right"
+                              usePortal={true}
+                              menuClassName="acvc-portal-dropdown-menu"
+                              trigger={
+                                <button
+                                  type="button"
+                                  className="acvc-row-dots-btn"
+                                  aria-label={`Actions for ${p.name}`}
+                                >
+                                  <MoreVertical size={14} />
+                                </button>
+                              }
+                            >
                               <button
                                 type="button"
-                                className="acvc-row-dots-btn"
-                                onClick={() => setOpenRowMenuId((cur) => (cur === pid ? null : pid))}
-                                aria-label={`Actions for ${p.name}`}
+                                className="dropdown-item"
+                                onClick={() => {
+                                  setSelectedPartnerDetail(p);
+                                  setPartnerDetailTab('basic');
+                                }}
                               >
-                                <MoreVertical size={14} />
+                                <FileText size={14} />
+                                <span>View Details</span>
                               </button>
-                              {openRowMenuId === pid && (
-                                <div className="acvc-dropdown-menu" onMouseLeave={() => setOpenRowMenuId(null)}>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      setSelectedPartnerDetail(p);
-                                      setPartnerDetailTab('basic');
-                                    }}
-                                  >
-                                    <FileText size={14} /> View Details
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isAnon}
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleOpenEditPartner(p);
-                                    }}
-                                  >
-                                    <Edit2 size={14} /> Edit Partner
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleOpenShare('partners', p);
-                                    }}
-                                  >
-                                    <Share2 size={14} /> Share Contact
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleDownloadVCard('partners', p);
-                                    }}
-                                  >
-                                    <Download size={14} /> Download vCard
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isAnon}
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleTogglePartnerStatus(p);
-                                    }}
-                                  >
-                                    <Check size={14} /> {isActive ? 'Mark Inactive' : 'Mark Active'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isAnon}
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleOpenAnonymise('partners', p);
-                                    }}
-                                  >
-                                    <ShieldAlert size={14} /> Anonymise
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="is-danger"
-                                    onClick={() => {
-                                      setOpenRowMenuId(null);
-                                      handleDeletePartner(p);
-                                    }}
-                                  >
-                                    <Trash2 size={14} /> Delete Partner
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                disabled={isAnon}
+                                onClick={() => handleOpenEditPartner(p)}
+                              >
+                                <Edit2 size={14} />
+                                <span>Edit Partner</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                onClick={() => handleOpenShare('partners', p)}
+                              >
+                                <Share2 size={14} />
+                                <span>Share Contact</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                onClick={() => handleDownloadVCard('partners', p)}
+                              >
+                                <Download size={14} />
+                                <span>Download vCard</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                disabled={isAnon}
+                                onClick={() => handleTogglePartnerStatus(p)}
+                              >
+                                <Check size={14} />
+                                <span>{isActive ? 'Mark Inactive' : 'Mark Active'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="dropdown-item"
+                                disabled={isAnon}
+                                onClick={() => handleOpenAnonymise('partners', p)}
+                              >
+                                <ShieldAlert size={14} />
+                                <span>Anonymise</span>
+                              </button>
+                              <div className="dropdown-divider" />
+                              <button
+                                type="button"
+                                className="dropdown-item danger"
+                                onClick={() => handleDeletePartner(p)}
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete Partner</span>
+                              </button>
+                            </Dropdown>
                           </td>
                         </tr>
                       );
