@@ -152,7 +152,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
         invoiceType: newInvoiceForm.invoiceType,
         seats: Number(newInvoiceForm.seats) || 10,
         billingCycle: newInvoiceForm.billingCycle,
-        dueDate: newInvoiceForm.dueDate ? new Date(newInvoiceForm.dueDate).toISOString() : undefined,
+        dueDate: newInvoiceForm.dueDate ? new Date(`${newInvoiceForm.dueDate}T23:59:59`).toISOString() : undefined,
         notes: newInvoiceForm.notes?.trim() || undefined,
         lineItems: [
           {

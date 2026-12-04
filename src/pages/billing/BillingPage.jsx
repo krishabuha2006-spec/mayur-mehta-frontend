@@ -1392,6 +1392,15 @@ export function BillingPage() {
                             >
                               View
                             </Button>
+                            {(req.status === 'PENDING' || req.status === 'OPEN') && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleCancelRequest(req._id || req.id)}
+                              >
+                                Cancel
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1727,6 +1736,18 @@ export function BillingPage() {
               )}
             </div>
             <div className="modal-actions-row" style={{ marginTop: '1.25rem' }}>
+              {(selectedRequest.status === 'PENDING' || selectedRequest.status === 'OPEN') && (
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    const id = selectedRequest._id || selectedRequest.id;
+                    setSelectedRequest(null);
+                    handleCancelRequest(id);
+                  }}
+                >
+                  Cancel Request
+                </Button>
+              )}
               <Button variant="secondary" onClick={() => setSelectedRequest(null)}>Close</Button>
             </div>
           </div>

@@ -266,11 +266,12 @@ export const billingService = {
   },
 
   /**
-   * Resolve single Payment from GET /billing/payments list (no standalone GET /billing/payments/{id} on backend)
+   * GET /billing/payments/{id} - Get Payment Details
    */
   getPayment: async (id) => {
-    const { payments } = await billingService.getPayments({ limit: 100 });
-    return payments.find((p) => (p._id || p.id) === id) || null;
+    const res = await apiClient.get(`/billing/payments/${id}`);
+    const payload = res?.data || res;
+    return payload?.data || payload;
   },
 
   /**
@@ -319,18 +320,30 @@ export const billingService = {
   },
 
   /**
-   * Resolve single Billing Request from GET /billing/requests list (no standalone GET /billing/requests/{id} on backend)
+   * GET /billing/requests/{id} - Get Billing Request Details
    */
   getBillingRequest: async (id) => {
-    const list = await billingService.getBillingRequests();
-    return list.find((r) => (r._id || r.id) === id) || null;
+    const res = await apiClient.get(`/billing/requests/${id}`);
+    const payload = res?.data || res;
+    return payload?.data || payload;
   },
 
   /**
-   * Request cancellation is not currently mounted in live OpenAPI v3.2.0
+   * POST /billing/requests/{id}/cancel (with DELETE /billing/requests/{id} fallback)
    */
-  cancelBillingRequest: async () => {
-    throw new Error('Cancelling billing requests is not supported by the current backend API.');
+  cancelBillingRequest: async (id, reason = '') => {
+    try {
+      const res = await apiClient.post(`/billing/requests/${id}/cancel`, reason ? { reason } : {});
+      const payload = res?.data || res;
+      return payload?.data || payload;
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const res = await apiClient.delete(`/billing/requests/${id}`);
+        const payload = res?.data || res;
+        return payload?.data || payload;
+      }
+      throw err;
+    }
   }
 };
 

@@ -141,7 +141,11 @@ export function SupportTicketsPage() {
 
   return (
     <div className="support-page">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && (
+        <div className="toast-container">
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
 
       {/* Header */}
       <header className="support-header">

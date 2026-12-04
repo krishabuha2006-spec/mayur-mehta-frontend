@@ -269,6 +269,34 @@ export const vendorPortalService = {
     return unwrapList(res, ['updates', 'items']);
   },
 
+  /** POST /vendor/uploads - Upload external vendor site photos or quote attachments */
+  uploadFiles: async (vendorLinkId, files = [], { kind = 'WORK_UPDATE', refId = '', companyId = '' } = {}) => {
+    if (!vendorLinkId) {
+      throw new Error('Active vendor link ID is required to upload files');
+    }
+    const list = Array.isArray(files) ? files.filter(Boolean) : [files].filter(Boolean);
+    if (list.length === 0) return { files: [], fileIds: [] };
+
+    const fd = new FormData();
+    fd.append('kind', kind);
+    if (refId) fd.append('refId', refId);
+    list.forEach((file) => fd.append('files', file));
+
+    const cfg = companyConfig(companyId, {
+      headers: {
+        'x-vendor-link-id': vendorLinkId,
+        'Content-Type': undefined
+      }
+    });
+    const res = await apiClient.post('/vendor/uploads', fd, cfg);
+    const payload = unwrapPayload(res);
+    const uploaded = Array.isArray(payload) ? payload : (payload?.files || payload?.items || []);
+    const fileIds =
+      payload?.fileIds ||
+      uploaded.map((f) => f?._id || f?.id || f?.fileId || (typeof f === 'string' ? f : '')).filter(Boolean);
+    return { files: uploaded, fileIds };
+  },
+
   /** POST /vendor/work-orders/{id}/updates - Milestone progress update (JSON) */
   submitWorkOrderUpdate: async (workOrderId, companyId = '', data = {}) => {
     const summaryText =

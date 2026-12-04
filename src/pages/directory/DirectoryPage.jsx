@@ -67,7 +67,7 @@ import './DirectoryPage.css';
 
 export function DirectoryPage() {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
 
   // Active Tab: 'clients' | 'partners' | 'employees' | 'projects'
@@ -84,7 +84,19 @@ export function DirectoryPage() {
     } else if (urlTab === 'acvc') {
       setActiveTab('partners');
     }
-  }, [urlTab]);
+
+    if (searchParams.get('action') === 'create') {
+      if (urlTab === 'clients') {
+        handleOpenCreateClient();
+      } else {
+        setActiveTab('partners');
+        handleOpenCreatePartner();
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [urlTab, searchParams, setSearchParams]);
 
   // Loading States
   const [loading, setLoading] = useState(true);

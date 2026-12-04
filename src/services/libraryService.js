@@ -433,7 +433,10 @@ export const libraryService = {
 
   // GET /library/boards - List company & accessible project boards
   getBoards: async (params = {}) => {
-    const res = await apiClient.get('/library/boards', { params });
+    const cleanParams = {};
+    if (params.projectId) cleanParams.projectId = params.projectId;
+    if (params.status) cleanParams.status = params.status;
+    const res = await apiClient.get('/library/boards', { params: cleanParams, silent: true });
     return unwrapLibraryList(res, 'boards');
   },
 

@@ -22,20 +22,18 @@ export function Toast({
     }
   };
 
-  const defaultTitle = type === 'success' ? 'Success' : (type === 'error' ? 'Notice' : (type === 'warning' ? 'Warning' : 'Information'));
-
   return (
     <div className={`mm-toast mm-toast-${type} ${className}`} role="alert">
       <div className="mm-toast-icon-wrap">
         {getIcon()}
       </div>
       <div className="mm-toast-body">
-        <div className="mm-toast-title">{title || defaultTitle}</div>
+        {title && <div className="mm-toast-title">{title}</div>}
         <div className="mm-toast-message">{message}</div>
       </div>
       {onClose && (
         <button type="button" className="mm-toast-close" onClick={onClose} aria-label="Dismiss">
-          <X size={15} />
+          <X size={14} />
         </button>
       )}
     </div>

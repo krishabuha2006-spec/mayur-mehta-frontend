@@ -51,6 +51,7 @@ export function VendorPortalPage() {
   const { code: urlCode } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const photoInputRef = useRef(null);
 
   const requestedView = (searchParams.get('view') || '').toUpperCase();
   const urlResetToken = searchParams.get('token') || '';
@@ -111,6 +112,7 @@ export function VendorPortalPage() {
   const [woDetail, setWoDetail] = useState(null);
   const [woUpdates, setWoUpdates] = useState([]);
   const [updForm, setUpdForm] = useState({ progressPercent: '', milestone: '', notes: '', photoUrls: '' });
+  const [updPhotos, setUpdPhotos] = useState([]);
   const [submittingUpd, setSubmittingUpd] = useState(false);
 
   const [toast, setToast] = useState(null);
@@ -486,18 +488,34 @@ export function VendorPortalPage() {
     const wid = getId(woDetail);
     try {
       const summaryText = [updForm.milestone.trim(), updForm.notes.trim()].filter(Boolean).join(' — ');
-      const photoUrls = String(updForm.photoUrls || '')
+      const typedUrls = String(updForm.photoUrls || '')
         .split(/[\n,]+/)
         .map((s) => s.trim())
         .filter((s) => /^https?:\/\//i.test(s));
 
+      let uploadedIds = [];
+      if (updPhotos.length > 0) {
+        const activeLink = links.find((l) => {
+          const cid = l?.companyId?._id || l?.companyId || l?.company?._id || getId(l);
+          return !selectedCompanyId || String(cid) === String(selectedCompanyId);
+        }) || links[0];
+        const linkId = activeLink ? getId(activeLink) : '';
+        const uploadRes = await vendorPortalService.uploadFiles(linkId, updPhotos, {
+          kind: 'WORK_UPDATE',
+          refId: wid,
+          companyId: selectedCompanyId
+        });
+        uploadedIds = uploadRes?.fileIds || [];
+      }
+
       await vendorPortalService.submitWorkOrderUpdate(wid, selectedCompanyId, {
         progressPercent: Number(updForm.progressPercent),
         summary: summaryText || undefined,
-        photos: photoUrls
+        photos: [...uploadedIds, ...typedUrls]
       });
       showToast('Milestone progress update submitted (pending firm verification).');
       setUpdForm({ progressPercent: '', milestone: '', notes: '', photoUrls: '' });
+      setUpdPhotos([]);
       openWoModal(woDetail);
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to submit milestone progress update'), 'error');
@@ -552,7 +570,11 @@ export function VendorPortalPage() {
   if (viewMode !== 'PORTAL') {
     return (
       <div className="vp-root">
-        {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+        {toast && (
+          <div className="toast-container">
+            <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+          </div>
+        )}
         <div className="vp-auth-shell">
           <div className="vp-auth-card">
             <div className="vp-auth-brand">
@@ -754,7 +776,11 @@ export function VendorPortalPage() {
   // AUTHENTICATED VENDOR PORTAL
   return (
     <div className="vp-root">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && (
+        <div className="toast-container">
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
 
       <header className="vp-topbar">
         <div className="vp-topbar-brand">
@@ -1355,6 +1381,48 @@ export function VendorPortalPage() {
                   value={updForm.notes}
                   onChange={(e) => setUpdForm((p) => ({ ...p, notes: e.target.value }))}
                 />
+              </div>
+
+              <div className="vp-input-group">
+                <label>Optional Site Photos (Upload Files)</label>
+                <div
+                  className="vp-upload-zone"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => photoInputRef.current?.click()}
+                  onKeyDown={(e) => e.key === 'Enter' && photoInputRef.current?.click()}
+                >
+                  <div className="vp-upload-hint">
+                    <ImageIcon size={18} color="#7B6F62" />
+                    <span>Click to attach site photos (JPG / PNG / WebP)</span>
+                  </div>
+                  <Badge variant="neutral">{updPhotos.length} selected</Badge>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    style={{ display: 'none' }}
+                    onChange={(e) => setUpdPhotos(Array.from(e.target.files || []))}
+                  />
+                </div>
+                {updPhotos.length > 0 && (
+                  <div className="vp-upload-chips">
+                    {updPhotos.map((file, fIdx) => (
+                      <span key={`${file.name}-${fIdx}`} className="vp-upload-chip">
+                        <span>{file.name}</span>
+                        <button
+                          type="button"
+                          className="vp-upload-chip-remove"
+                          onClick={() => setUpdPhotos((prev) => prev.filter((_, idx) => idx !== fIdx))}
+                          aria-label="Remove photo"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="vp-input-group">

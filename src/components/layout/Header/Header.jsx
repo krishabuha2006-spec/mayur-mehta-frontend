@@ -248,11 +248,12 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
           {/* Quick Create Dropdown Menu */}
           <Dropdown
             align="right"
+            menuClassName="quick-create-dropdown-menu"
             trigger={
               <IconButton
                 icon={Plus}
                 variant="primary"
-                title="Create new task or project"
+                title="Create new task, project, member or contact"
                 ariaLabel="Quick add"
               />
             }
@@ -260,38 +261,60 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
             <div className="quick-create-menu-header">
               <span className="quick-create-menu-title">Create New</span>
             </div>
-            <button
-              type="button"
-              className="dropdown-item"
-              onClick={() => setQuickTaskOpen(true)}
-            >
-              <CheckSquare size={16} className="dropdown-item-icon" />
-              <span>New Task</span>
-            </button>
-            <button
-              type="button"
-              className="dropdown-item"
-              onClick={() => setQuickProjectOpen(true)}
-            >
-              <FolderPlus size={16} className="dropdown-item-icon" />
-              <span>New Project</span>
-            </button>
-            <button
-              type="button"
-              className="dropdown-item"
-              onClick={() => navigate(ROUTES.TEAM)}
-            >
-              <UserPlus size={16} className="dropdown-item-icon" />
-              <span>Invite Member</span>
-            </button>
-            <button
-              type="button"
-              className="dropdown-item"
-              onClick={() => navigate(ROUTES.DIRECTORY)}
-            >
-              <Building size={16} className="dropdown-item-icon" />
-              <span>Directory Contact</span>
-            </button>
+            <div className="quick-create-menu-list">
+              <button
+                type="button"
+                className="dropdown-item quick-create-item"
+                onClick={() => setQuickTaskOpen(true)}
+              >
+                <span className="quick-create-item-icon">
+                  <CheckSquare size={15} />
+                </span>
+                <span className="quick-create-item-content">
+                  <span className="quick-create-item-label">New Task</span>
+                  <span className="quick-create-item-sub">Assign &amp; track studio work</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item quick-create-item"
+                onClick={() => setQuickProjectOpen(true)}
+              >
+                <span className="quick-create-item-icon">
+                  <FolderPlus size={15} />
+                </span>
+                <span className="quick-create-item-content">
+                  <span className="quick-create-item-label">New Project</span>
+                  <span className="quick-create-item-sub">Start a new architecture job</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item quick-create-item"
+                onClick={() => navigate(`${ROUTES.TEAM}?action=invite`)}
+              >
+                <span className="quick-create-item-icon">
+                  <UserPlus size={15} />
+                </span>
+                <span className="quick-create-item-content">
+                  <span className="quick-create-item-label">Invite Member</span>
+                  <span className="quick-create-item-sub">Add teammate to workspace</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item quick-create-item"
+                onClick={() => navigate(`${ROUTES.DIRECTORY}?tab=partners&action=create`)}
+              >
+                <span className="quick-create-item-icon">
+                  <Building size={15} />
+                </span>
+                <span className="quick-create-item-content">
+                  <span className="quick-create-item-label">Directory Contact</span>
+                  <span className="quick-create-item-sub">Add partner, vendor or client</span>
+                </span>
+              </button>
+            </div>
           </Dropdown>
 
           {/* Mail Dropdown with Live Dispatches & Outbox */}

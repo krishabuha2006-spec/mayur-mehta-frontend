@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UserPlus, Sparkles, Shield, Trash2, Mail, Info, CheckCircle2, RotateCw, Unlock, Edit2, Search, Filter, History, UserCheck, X, ShieldCheck, Users } from 'lucide-react';
 import { teamService } from '../../services/teamService';
 import { Button } from '../../components/common/Button/Button';
@@ -24,6 +24,7 @@ import './TeamPage.css';
 
 export function TeamPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user: currentUser, setUpgradeModalOpen } = useAuth();
   const [seats, setSeats] = useState({ used: 0, max: 10, available: 10, plan: 'FREE' });
   const [members, setMembers] = useState([]);
@@ -120,6 +121,20 @@ export function TeamPage() {
       setInviteModalOpen(true);
     }
   };
+
+  useEffect(() => {
+    if (searchParams.get('action') === 'invite' && !loading) {
+      if (isAtLimit) {
+        setUpgradeModalOpen(true);
+      } else {
+        setInviteError('');
+        setInviteModalOpen(true);
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, loading, isAtLimit, setUpgradeModalOpen]);
 
   // POST /team/users - Invite Member
   const handleInviteSubmit = async (e) => {

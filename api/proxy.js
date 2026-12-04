@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id, Pragma, Cache-Control, x-vendor-company-id');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id, Pragma, Cache-Control, x-vendor-company-id, x-vendor-link-id');
     return res.status(originAllowed || !requestOrigin ? 200 : 403).end();
   }
 

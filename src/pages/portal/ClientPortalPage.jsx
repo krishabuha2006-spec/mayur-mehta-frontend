@@ -769,11 +769,13 @@ export function ClientPortalPage() {
   return (
     <div className="client-portal-wrapper">
       {alertMessage && (
-        <Toast
-          type={alertMessage.type === 'error' ? 'error' : 'success'}
-          message={alertMessage.message}
-          onClose={() => setAlertMessage(null)}
-        />
+        <div className="toast-container">
+          <Toast
+            type={alertMessage.type === 'error' ? 'error' : 'success'}
+            message={alertMessage.message}
+            onClose={() => setAlertMessage(null)}
+          />
+        </div>
       )}
 
       {/* Top Header */}

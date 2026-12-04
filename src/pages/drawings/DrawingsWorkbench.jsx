@@ -543,6 +543,10 @@ export function DrawingsWorkbench({
       showToast('Drawing Number and Title are required.', 'error');
       return;
     }
+    if (!createPrimaryFile) {
+      showToast('Please attach a Primary Sheet or 3D Model file.', 'error');
+      return;
+    }
 
     const chosenKind = createForm.kind || 'SHEET';
     if (createPrimaryFile) {
@@ -1228,7 +1232,11 @@ export function DrawingsWorkbench({
 
   return (
     <div className="dwg-workbench">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && (
+        <div className="toast-container">
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
 
       {/* Project-Level KPI Strip (Clickable Filter Tiles) */}
       {isProjectMode && (
@@ -2199,8 +2207,8 @@ export function DrawingsWorkbench({
             <div className="dwg-input-group">
               <label>
                 {createForm.kind === 'MODEL_3D'
-                  ? 'Primary 3D Model / Archive File (.zip, .glb, .skp, .rvt)'
-                  : 'Primary Sheet File (PDF, PNG, JPG, WebP)'}
+                  ? 'Primary 3D Model / Archive File (.zip, .glb, .skp, .rvt) *'
+                  : 'Primary Sheet File (PDF, PNG, JPG, WebP) *'}
               </label>
               <div className="dwg-upload-box">
                 <input

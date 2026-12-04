@@ -616,7 +616,7 @@ export function ProjectWorkspacePage() {
       libraryService.getItems({ kind, limit: 50 })
         .then((res) => setLibraryItems(res?.items || []))
         .catch(() => setLibraryItems([]));
-      libraryService.getBoards({ limit: 20 })
+      libraryService.getBoards({ projectId })
         .then((res) => setLibraryBoards(res?.items || res?.boards || []))
         .catch(() => setLibraryBoards([]));
     } else if (activeTab === 'chat') {

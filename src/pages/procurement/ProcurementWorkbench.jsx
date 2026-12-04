@@ -285,11 +285,30 @@ export function ProcurementWorkbench({
     if (selectedRfq) openInspector(getId(selectedRfq), inspectorTab);
   };
 
+  const todayInputDate = new Date().toISOString().slice(0, 10);
+
+  const toFutureDueIso = (dateStr) => {
+    if (!dateStr) return undefined;
+    const endOfDay = new Date(`${dateStr}T23:59:59`);
+    if (Number.isNaN(endOfDay.getTime())) return undefined;
+    return endOfDay.toISOString();
+  };
+
+  const isDueDateInPast = (dateStr) => {
+    if (!dateStr) return false;
+    const endOfDay = new Date(`${dateStr}T23:59:59`);
+    return Number.isNaN(endOfDay.getTime()) || endOfDay.getTime() <= Date.now();
+  };
+
   const handleCreateRfq = async (e) => {
     e.preventDefault();
     const targetPid = projectId || createForm.projectId;
     if (!targetPid || !createForm.title.trim()) {
       showToast('Project and RFQ title are required.', 'error');
+      return;
+    }
+    if (isDueDateInPast(createForm.dueDate)) {
+      showToast('Submission due date must be today or a future date.', 'error');
       return;
     }
 
@@ -299,7 +318,7 @@ export function ProcurementWorkbench({
         projectId: targetPid,
         title: createForm.title.trim(),
         category: createForm.category || undefined,
-        dueDate: createForm.dueDate ? new Date(createForm.dueDate).toISOString() : undefined,
+        dueDate: toFutureDueIso(createForm.dueDate),
         description: createForm.description.trim() || undefined,
         drawingIds: createForm.drawingIds.length > 0 ? createForm.drawingIds : undefined
       });
@@ -325,12 +344,16 @@ export function ProcurementWorkbench({
   const handleSaveDraft = async (e) => {
     e.preventDefault();
     if (!selectedRfq) return;
+    if (isDueDateInPast(draftForm.dueDate)) {
+      showToast('Submission due date must be today or a future date.', 'error');
+      return;
+    }
     setSavingDraft(true);
     try {
       await rfqService.updateRfq(getId(selectedRfq), {
         title: draftForm.title?.trim(),
         category: draftForm.category || undefined,
-        dueDate: draftForm.dueDate ? new Date(draftForm.dueDate).toISOString() : undefined,
+        dueDate: toFutureDueIso(draftForm.dueDate),
         description: draftForm.description?.trim() || undefined
       });
       showToast('Draft RFQ updated.');
@@ -394,8 +417,13 @@ export function ProcurementWorkbench({
     setSubmittingGate(true);
     try {
       if (gatePrompt.type === 'reopen') {
+        if (isDueDateInPast(gateDueDate)) {
+          showToast('New submission due date must be today or a future date.', 'error');
+          setSubmittingGate(false);
+          return;
+        }
         await rfqService.reopenRfq(getId(selectedRfq), {
-          dueDate: gateDueDate ? new Date(gateDueDate).toISOString() : undefined,
+          dueDate: toFutureDueIso(gateDueDate),
           reason: gateReason.trim() || undefined
         });
         showToast('RFQ reopened with updated due date.');
@@ -549,9 +577,13 @@ export function ProcurementWorkbench({
       showToast('Select a valid due date first.', 'warning');
       return;
     }
+    if (isDueDateInPast(val)) {
+      showToast('Vendor deadline must be today or a future date.', 'error');
+      return;
+    }
     try {
       await rfqService.updateInviteDueDate(getId(selectedRfq), inviteId, {
-        dueDate: new Date(val).toISOString()
+        dueDate: toFutureDueIso(val)
       });
       showToast('Vendor deadline extended.');
       refreshInspector();
@@ -665,7 +697,11 @@ export function ProcurementWorkbench({
 
   return (
     <div className="rfq-workbench">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+      {toast && (
+        <div className="toast-container">
+          <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />
+        </div>
+      )}
 
       {/* Procurement Module Switcher (RFQs & Comparison | Work Orders | Client Quotations) */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', background: '#FFFEFC', border: '1px solid #E5DFD5', borderRadius: '12px', padding: '8px 12px' }}>
@@ -890,6 +926,7 @@ export function ProcurementWorkbench({
               <input
                 type="date"
                 className="rfq-input"
+                min={todayInputDate}
                 value={createForm.dueDate}
                 onChange={(e) => setCreateForm((p) => ({ ...p, dueDate: e.target.value }))}
               />
@@ -1090,6 +1127,7 @@ export function ProcurementWorkbench({
                           <input
                             type="date"
                             className="rfq-input"
+                            min={todayInputDate}
                             value={draftForm.dueDate || ''}
                             onChange={(e) => setDraftForm((p) => ({ ...p, dueDate: e.target.value }))}
                           />
@@ -1445,6 +1483,7 @@ export function ProcurementWorkbench({
                                     <input
                                       type="date"
                                       className="rfq-input"
+                                      min={todayInputDate}
                                       style={{ width: '140px', padding: '5px 8px' }}
                                       value={inviteDueEdits[invId] ?? toInputDate(inv.dueDate || selectedRfq.dueDate)}
                                       onChange={(e) => setInviteDueEdits((p) => ({ ...p, [invId]: e.target.value }))}
@@ -1753,6 +1792,7 @@ export function ProcurementWorkbench({
               <input
                 type="date"
                 className="rfq-input"
+                min={todayInputDate}
                 value={gateDueDate}
                 onChange={(e) => setGateDueDate(e.target.value)}
                 required

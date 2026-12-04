@@ -99,8 +99,9 @@ async function appendDrawingMultipartFiles(fd, data = {}) {
 
 /**
  * Normalize drawing metadata payload to conform strictly to backend Zod schema:
- * Required/allowed keys: drawingNo, title, kind ('SHEET' | 'MODEL_3D'), area, sheetSize, scale, description.
- * Folds UI-only discipline/stage labels into description so Zod .strict() never rejects unrecognized keys.
+ * Allowed keys: drawingNo, title, kind ('SHEET' | 'MODEL_3D'), sheetSize, scale, description,
+ * disciplineId, stageId, areaIds, taskId, tags.
+ * Folds free-text UI labels (discipline, stage, area) into description so Zod .strict() never rejects them.
  */
 function buildStrictDrawingScalarPayload(raw = {}) {
   const out = {};
@@ -113,7 +114,12 @@ function buildStrictDrawingScalarPayload(raw = {}) {
   const rawKind = String(raw.kind || '').toUpperCase().trim();
   out.kind = rawKind === 'MODEL_3D' ? 'MODEL_3D' : 'SHEET';
 
-  if (raw.area && String(raw.area).trim()) out.area = String(raw.area).trim();
+  if (raw.disciplineId && String(raw.disciplineId).trim()) out.disciplineId = String(raw.disciplineId).trim();
+  if (raw.stageId && String(raw.stageId).trim()) out.stageId = String(raw.stageId).trim();
+  if (Array.isArray(raw.areaIds) && raw.areaIds.length > 0) out.areaIds = raw.areaIds;
+  if (raw.taskId && String(raw.taskId).trim()) out.taskId = String(raw.taskId).trim();
+  if (Array.isArray(raw.tags) && raw.tags.length > 0) out.tags = raw.tags;
+
   if (raw.sheetSize && String(raw.sheetSize).trim()) {
     const normSize = String(raw.sheetSize).trim().toUpperCase();
     out.sheetSize = ['A0', 'A1', 'A2', 'A3', 'A4', 'OTHER'].includes(normSize) ? normSize : 'OTHER';
@@ -126,12 +132,16 @@ function buildStrictDrawingScalarPayload(raw = {}) {
   }
   const disc = raw.discipline ? String(raw.discipline).trim() : '';
   const stg = raw.stage ? String(raw.stage).trim() : '';
+  const areaText = raw.area ? String(raw.area).trim() : '';
   const combinedDesc = descParts.join(' | ');
   if (disc && !combinedDesc.toLowerCase().includes('discipline:')) {
     descParts.push(`Discipline: ${disc}`);
   }
   if (stg && !combinedDesc.toLowerCase().includes('stage:')) {
     descParts.push(`Stage: ${stg}`);
+  }
+  if (areaText && !combinedDesc.toLowerCase().includes('area:')) {
+    descParts.push(`Area: ${areaText}`);
   }
   if (raw.reviewMeta && typeof raw.reviewMeta === 'object') {
     const metaJson = `__REV_META__:${JSON.stringify(raw.reviewMeta)}`;
