@@ -1073,7 +1073,8 @@ export function ProjectWorkspacePage() {
 
   const handleToggleStageStatus = async (stage) => {
     const stageId = stage._id || stage.id;
-    const next = stage.status === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
+    const isDone = stage.status === 'DONE' || stage.status === 'COMPLETED';
+    const next = isDone ? 'IN_PROGRESS' : 'DONE';
     try {
       await projectService.updateProjectStage(projectId, stageId, { status: next });
       loadWorkspace();
@@ -2496,7 +2497,7 @@ export function ProjectWorkspacePage() {
                 onClick={() => handleToggleStageStatus(st)}
               >
                 <span style={{ fontWeight: 600 }}>{st.name}</span>
-                <Badge variant={st.status === 'COMPLETED' ? 'success' : 'neutral'}>{st.status || 'PENDING'}</Badge>
+                <Badge variant={(st.status === 'DONE' || st.status === 'COMPLETED') ? 'success' : 'neutral'}>{st.status || 'NOT_STARTED'}</Badge>
               </div>
             ))}
           </div>

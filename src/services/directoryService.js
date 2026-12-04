@@ -253,8 +253,14 @@ export const directoryService = {
     return unwrapSingleItem(res, 'employee');
   },
 
-  inviteEmployee: async (id, roleId) => {
-    const res = await apiClient.post(`/directory/employees/${id}/invite`, { roleId });
+  inviteEmployee: async (id, roleOrOptions = 'MEMBER') => {
+    const body = typeof roleOrOptions === 'string'
+      ? { role: roleOrOptions }
+      : {
+          role: roleOrOptions?.role || 'MEMBER',
+          ...(roleOrOptions?.permissionGroupId ? { permissionGroupId: roleOrOptions.permissionGroupId } : {})
+        };
+    const res = await apiClient.post(`/directory/employees/${id}/invite`, body);
     return unwrapSingleItem(res);
   },
 
@@ -266,19 +272,18 @@ export const directoryService = {
     return normalizeSummary(res);
   },
 
-  lookup: async (q, kind) => {
+  lookup: async (q, kinds) => {
     const params = { q };
-    if (kind) params.kind = kind;
+    if (kinds) params.kinds = Array.isArray(kinds) ? kinds.join(',') : kinds;
     const res = await apiClient.get('/directory/lookup', { params });
     return unwrapDirectoryArray(res, 'results');
   },
 
-  checkDuplicates: async ({ phone, email, kind, excludeId }) => {
+  checkDuplicates: async ({ phone, email, kind }) => {
     const params = {};
     if (phone) params.phone = phone;
     if (email) params.email = email;
     if (kind) params.kind = kind;
-    if (excludeId) params.excludeId = excludeId;
     const res = await apiClient.get('/directory/duplicates', { params });
     const payload = res?.data || res;
     return payload?.data || payload;
@@ -436,11 +441,14 @@ export const directoryService = {
   },
 
   /**
-   * Step 2: Claim confirmToken and bind active ClientLink
+   * Step 2: Claim 10-char Connect Code and bind active ClientLink
    * POST /directory/clients/{id}/portal/claim
    */
-  claimClientConnectCode: async (clientId, confirmToken) => {
-    const res = await apiClient.post(`/directory/clients/${clientId}/portal/claim`, { confirmToken });
+  claimClientConnectCode: async (clientId, code, expiresAt) => {
+    const res = await apiClient.post(`/directory/clients/${clientId}/portal/claim`, {
+      code: String(code || '').trim().toUpperCase(),
+      ...(expiresAt ? { expiresAt } : {})
+    });
     const payload = res?.data || res;
     return payload?.data || payload;
   },
@@ -469,12 +477,22 @@ export const directoryService = {
 
   /**
    * Update client portal link access expiration date
-   * PATCH /directory/clients/{id}/portal/links/{linkId/expiry
+   * PATCH /directory/clients/{id}/portal/links/{linkId}/expiry
    */
-  updateClientPortalLinkExpiry: async (clientId, linkId, accessExpiresAt) => {
+  updateClientPortalLinkExpiry: async (clientId, linkId, expiresAt) => {
     const res = await apiClient.patch(`/directory/clients/${clientId}/portal/links/${linkId}/expiry`, {
-      accessExpiresAt
+      expiresAt
     });
+    const payload = res?.data || res;
+    return payload?.data || payload;
+  },
+
+  /**
+   * Enable or disable Client Portal visibility for a project
+   * PUT /projects/{id}/client-portal
+   */
+  setProjectClientPortal: async (projectId, enabled) => {
+    const res = await apiClient.put(`/projects/${projectId}/client-portal`, { enabled: Boolean(enabled) });
     const payload = res?.data || res;
     return payload?.data || payload;
   }

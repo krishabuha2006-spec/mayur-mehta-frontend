@@ -200,10 +200,10 @@ export function WorkOrdersPanel({ projectId = null, projectsList = [], showToast
     setSavingProgress(true);
     const id = getId(selectedWo);
     try {
+      const summaryText = [progressForm.milestone.trim(), progressForm.notes.trim()].filter(Boolean).join(' — ');
       await rfqService.addWorkOrderUpdate(id, {
         progressPercent: Number(progressForm.progressPercent),
-        milestone: progressForm.milestone.trim() || undefined,
-        notes: progressForm.notes.trim() || undefined
+        ...(summaryText ? { summary: summaryText } : {})
       });
       showToast('Verified progress update recorded.');
       setProgressForm({ progressPercent: '', notes: '', milestone: '' });

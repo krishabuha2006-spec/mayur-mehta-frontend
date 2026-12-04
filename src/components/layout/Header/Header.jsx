@@ -44,6 +44,7 @@ import { Input } from '../../common/Input/Input';
 import { Button } from '../../common/Button/Button';
 import { authService } from '../../../services/authService';
 import { teamService } from '../../../services/teamService';
+import { companyService } from '../../../services/companyService';
 import { extractErrorMessage } from '../../../utils/errorHandler';
 import { MESSAGES } from '../../../constants/messages';
 import { ROUTES } from '../../../constants/routes';
@@ -125,6 +126,29 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
 
   const userLetter = user?.avatarLetter || user?.firstName?.[0] || 'M';
   const hasCustomLogo = company?.branding?.hasLogo || company?.logo?.hasLogo;
+  const [companyLogoUrl, setCompanyLogoUrl] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+    if (!hasCustomLogo) {
+      setCompanyLogoUrl(null);
+      return;
+    }
+    companyService.getLogoBlob()
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setCompanyLogoUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) setCompanyLogoUrl(null);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [hasCustomLogo]);
 
   // Auto-open modal if backend flagged that password change is required
   useEffect(() => {
@@ -215,13 +239,13 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
             title={sidebarExpanded ? 'Click logo to collapse sidebar (icons only)' : 'Click logo to expand sidebar (icons + names)'}
             style={{ cursor: 'pointer' }}
           >
-            {hasCustomLogo ? (
+            {hasCustomLogo && companyLogoUrl ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <img
-                  src="/api/v1/company/logo"
+                  src={companyLogoUrl}
                   alt={company?.name || 'Company Logo'}
                   style={{ maxHeight: '32px', maxWidth: '140px', objectFit: 'contain' }}
-                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  onError={() => setCompanyLogoUrl(null)}
                 />
                 <span className="header-company-title-text" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', letterSpacing: '0.04em' }}>
                   {company?.name}

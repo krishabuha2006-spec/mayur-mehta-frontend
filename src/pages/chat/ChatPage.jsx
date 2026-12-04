@@ -806,16 +806,18 @@ export function ChatPage() {
 
                             {isMe && (
                               <div className="chat-message-actions-overlay">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingMessage(m._id || m.id);
-                                    setEditText(bodyText);
-                                  }}
-                                  title="Edit message (within 15m)"
-                                >
-                                  <Edit2 size={13} />
-                                </button>
+                                {activeThread?.scopeType !== 'client' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMessage(m._id || m.id);
+                                      setEditText(bodyText);
+                                    }}
+                                    title="Edit message (within 15m)"
+                                  >
+                                    <Edit2 size={13} />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteMessage(m._id || m.id)}

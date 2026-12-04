@@ -1287,10 +1287,11 @@ export function DirectoryPage() {
 
   const handleClaimConnectCode = async () => {
     const cId = portalModalClient?._id || portalModalClient?.id;
-    if (!cId || !connectCodePreview?.confirmToken) return;
+    const code = (connectCodePreview?.code || connectCodeInput || '').trim().toUpperCase();
+    if (!cId || !code) return;
     setPortalActionLoading(true);
     try {
-      await directoryService.claimClientConnectCode(cId, connectCodePreview.confirmToken);
+      await directoryService.claimClientConnectCode(cId, code);
       showNotice('Client portal link activated.', 'success');
       setConnectCodeInput('');
       setConnectCodePreview(null);

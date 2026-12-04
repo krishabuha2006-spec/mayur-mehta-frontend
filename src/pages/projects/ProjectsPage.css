@@ -631,15 +631,29 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  display: inline-block;
-  max-width: 220px;
-  vertical-align: middle;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .td-title-cell {
   cursor: pointer;
-  min-width: 140px;
-  max-width: 240px;
+  min-width: 260px;
+  max-width: 340px;
+  overflow: hidden;
+}
+
+.td-title-flex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.td-title-flex .card-code-pill {
+  flex-shrink: 0;
 }
 
 .td-title-cell:hover .proj-name-link {

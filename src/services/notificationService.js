@@ -169,8 +169,8 @@ export const notificationService = {
   /**
    * 12. POST /public/notifications/unsubscribe - Public one-click unsubscribe
    */
-  unsubscribePublic: async ({ token, categories }) => {
-    const res = await apiClient.post('/public/notifications/unsubscribe', { token, categories });
+  unsubscribePublic: async ({ token }) => {
+    const res = await apiClient.post('/public/notifications/unsubscribe', { token }, { params: { token } });
     return unwrapData(res);
   }
 };

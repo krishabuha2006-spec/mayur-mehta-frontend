@@ -696,7 +696,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
             <Select
               options={projectOptions}
               value={targetProjectId}
-              onChange={(val) => setTargetProjectId(val)}
+              onChange={(e) => setTargetProjectId(e?.target?.value ?? e)}
               placeholder="Select project..."
               required
             />
@@ -873,7 +873,7 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
             <Select
               options={projectOptions}
               value={fromProjectForm.projectId}
-              onChange={(val) => setFromProjectForm({ ...fromProjectForm, projectId: val })}
+              onChange={(e) => setFromProjectForm({ ...fromProjectForm, projectId: e?.target?.value ?? e })}
               placeholder="Select project..."
               required
             />

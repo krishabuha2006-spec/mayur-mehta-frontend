@@ -287,7 +287,7 @@ export const drawingService = {
   getProjectDrawings: async (projectId, params = {}) => {
     if (!projectId) return { items: [], pagination: { total: 0, page: 1, limit: 50 } };
     const cleanParams = {};
-    if (params.discipline) cleanParams.discipline = params.discipline;
+    if (params.disciplineId || params.discipline) cleanParams.disciplineId = params.disciplineId || params.discipline;
     if (params.status) cleanParams.status = params.status;
     if (params.gfcState) cleanParams.gfcState = params.gfcState;
     if (params.search || params.q) cleanParams.search = params.search || params.q;
@@ -518,16 +518,21 @@ export const drawingService = {
     if (!(dataOrFormData instanceof FormData)) {
       const fd = new FormData();
       const noteParts = [];
-      if (dataOrFormData.versionLabel && String(dataOrFormData.versionLabel).trim()) {
-        noteParts.push(`[${String(dataOrFormData.versionLabel).trim()}]`);
-      }
       if (dataOrFormData.changeSummary && String(dataOrFormData.changeSummary).trim()) {
         noteParts.push(String(dataOrFormData.changeSummary).trim());
       }
       if (dataOrFormData.notes && String(dataOrFormData.notes).trim()) {
         noteParts.push(String(dataOrFormData.notes).trim());
       }
-      const scalarPayload = noteParts.length > 0 ? { notes: noteParts.join(' — ') } : {};
+      if (dataOrFormData.note && String(dataOrFormData.note).trim()) {
+        noteParts.push(String(dataOrFormData.note).trim());
+      }
+      const scalarPayload = {
+        ...(dataOrFormData.revisionLabel || dataOrFormData.versionLabel
+          ? { revisionLabel: String(dataOrFormData.revisionLabel || dataOrFormData.versionLabel).trim() }
+          : {}),
+        ...(noteParts.length > 0 ? { note: noteParts.join(' — ') } : {})
+      };
       appendScalarFields(fd, scalarPayload, DRAWING_FILE_KEYS);
       await appendDrawingMultipartFiles(fd, dataOrFormData);
       body = fd;
@@ -572,14 +577,12 @@ export const drawingService = {
    * Edit drawing version metadata / notes
    */
   updateDrawingVersion: async (drawingId, versionId, data = {}) => {
-    const noteParts = [];
-    if (data.versionLabel && String(data.versionLabel).trim()) {
-      noteParts.push(`[${String(data.versionLabel).trim()}]`);
-    }
-    if (data.notes && String(data.notes).trim()) {
-      noteParts.push(String(data.notes).trim());
-    }
-    const payload = noteParts.length > 0 ? { notes: noteParts.join(' — ') } : { notes: '' };
+    const rev = data.revisionLabel || data.versionLabel;
+    const noteText = data.note !== undefined ? data.note : data.notes;
+    const payload = {
+      ...(rev !== undefined ? { revisionLabel: String(rev).trim() } : {}),
+      ...(noteText !== undefined ? { note: String(noteText).trim() } : {})
+    };
     const res = await apiClient.patch(`/drawings/${drawingId}/versions/${versionId}`, payload);
     const result = unwrapPayload(res);
     return result?.version || result;
@@ -654,10 +657,31 @@ export const drawingService = {
         `/drawings/${drawingId}/versions/${versionId}/files/${fileId}/preview`,
         { responseType: 'blob' }
       );
-      const blob = res instanceof Blob ? res : new Blob([res?.data || res]);
+      const rawBlob = res instanceof Blob ? res : new Blob([res?.data || res]);
+      let mimeType = rawBlob.type || '';
+      if (!mimeType || mimeType === 'application/octet-stream') {
+        const header = new Uint8Array(await rawBlob.slice(0, 12).arrayBuffer());
+        if (header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46) {
+          mimeType = 'application/pdf';
+        } else if (header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) {
+          mimeType = 'image/png';
+        } else if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+          mimeType = 'image/jpeg';
+        } else if (header[0] === 0x47 && header[1] === 0x49 && header[2] === 0x46 && header[3] === 0x38) {
+          mimeType = 'image/gif';
+        } else if (
+          header[0] === 0x52 && header[1] === 0x49 && header[2] === 0x46 && header[3] === 0x46 &&
+          header[8] === 0x57 && header[9] === 0x45 && header[10] === 0x42 && header[11] === 0x50
+        ) {
+          mimeType = 'image/webp';
+        } else {
+          mimeType = 'application/pdf';
+        }
+      }
+      const typedBlob = rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
       return {
-        url: window.URL.createObjectURL(blob),
-        mimeType: blob.type || 'application/pdf'
+        url: window.URL.createObjectURL(typedBlob),
+        mimeType
       };
     } catch (err) {
       throw await parseBlobAxiosError(err);

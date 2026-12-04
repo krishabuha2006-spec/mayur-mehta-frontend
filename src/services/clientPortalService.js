@@ -23,11 +23,11 @@ export const clientPortalService = {
   /**
    * POST /client/auth/register - Self-service registration with anti-enumeration
    */
-  register: async ({ email, password, fullName, phone }) => {
+  register: async ({ email, password, fullName, name, phone }) => {
     const res = await apiClient.post('/client/auth/register', {
       email: String(email).trim().toLowerCase(),
       password,
-      fullName: String(fullName).trim(),
+      name: String(name || fullName || '').trim(),
       phone: phone ? String(phone).trim() : undefined
     });
     return unwrapPayload(res);
@@ -143,8 +143,12 @@ export const clientPortalService = {
   /**
    * PATCH /client/me - Update name or phone
    */
-  updateProfile: async (data) => {
-    const res = await apiClient.patch('/client/me', data);
+  updateProfile: async (data = {}) => {
+    const payload = {
+      ...((data.name || data.fullName) ? { name: String(data.name || data.fullName).trim() } : {}),
+      ...(data.phone !== undefined ? { phone: data.phone } : {})
+    };
+    const res = await apiClient.patch('/client/me', payload);
     return unwrapPayload(res);
   },
 

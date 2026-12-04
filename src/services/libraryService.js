@@ -158,7 +158,7 @@ export const libraryService = {
           ...it,
           isFavourite: it.isFavourite || favs.includes(it._id || it.id)
         }));
-        if (params.favourites === 'true') {
+        if (params.favourite === true || params.favourite === 'true' || params.favourites === 'true') {
           data.items = data.items.filter((it) => it.isFavourite);
         }
       }
@@ -336,7 +336,7 @@ export const libraryService = {
 
   // POST /library/items/{id}/photos - Multipart photo upload (batches of max 10 files per backend limit)
   uploadPhotos: async (id, fileList, onBatchProgress) => {
-    return uploadInBatches(`/library/items/${id}/photos`, 'photos', fileList, onBatchProgress);
+    return uploadInBatches(`/library/items/${id}/photos`, 'files', fileList, onBatchProgress);
   },
 
   // PUT /library/items/{id}/photos/order - Reorder live photos (exact set of fileIds)
@@ -353,7 +353,7 @@ export const libraryService = {
 
   // POST /library/items/{id}/datasheets - Multipart PDF datasheet upload (batches of max 10 files)
   uploadDatasheets: async (id, fileList, onBatchProgress) => {
-    return uploadInBatches(`/library/items/${id}/datasheets`, 'datasheets', fileList, onBatchProgress);
+    return uploadInBatches(`/library/items/${id}/datasheets`, 'files', fileList, onBatchProgress);
   },
 
   // PATCH /library/photos/{fileId} - Update photo caption or name
@@ -477,8 +477,14 @@ export const libraryService = {
   },
 
   // POST /library/boards/{id}/entries - Add REFERENCE or MATERIAL item to board
-  addBoardEntry: async (boardId, { itemId, note, areaId }) => {
-    const res = await apiClient.post(`/library/boards/${boardId}/entries`, { itemId, note, areaId });
+  addBoardEntry: async (boardId, { itemId, note, areaName, areaId, quantityNote }) => {
+    const body = {
+      itemId,
+      ...(note ? { note } : {}),
+      ...(areaName || areaId ? { areaName: areaName || areaId } : {}),
+      ...(quantityNote ? { quantityNote } : {})
+    };
+    const res = await apiClient.post(`/library/boards/${boardId}/entries`, body);
     return unwrapSingleItem(res, 'entry');
   },
 

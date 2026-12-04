@@ -308,7 +308,7 @@ export function TasksPage() {
   const fetchTaskSummary = useCallback(async () => {
     try {
       const summary = selectedProjectFilter
-        ? await taskService.getProjectTaskSummary(selectedProjectFilter)
+        ? await taskService.getProjectTasksSummary(selectedProjectFilter)
         : await taskService.getTasksSummary();
       if (summary) {
         setSummaryStats({
@@ -2546,7 +2546,7 @@ export function TasksPage() {
         <div style={{ padding: '4px 0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', gap: '6px' }}>
-              {['day', 'task', 'project'].map((grp) => (
+              {(timeReportProjectId ? ['day', 'task', 'user'] : ['day', 'task', 'project']).map((grp) => (
                 <button
                   key={grp}
                   type="button"

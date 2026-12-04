@@ -195,18 +195,24 @@ export const approvalService = {
 
   // POST /projects/{projectId}/approvals - Create & dispatch new client approval request
   createProjectApproval: async (projectId, data) => {
+    const ALLOWED_TYPES = ['FILE', 'BOARD', 'LIBRARY_ITEM', 'DRAWING', 'QUOTATION'];
+    const rawType = String(data.type || 'DRAWING').toUpperCase();
+    const validType = ALLOWED_TYPES.includes(rawType) ? rawType : 'DRAWING';
+    const messageText = String(data.message || data.notes || data.description || '').trim();
+
     const body = {
       title: String(data.title || '').trim(),
-      description: String(data.notes || data.description || '').trim() || undefined,
-      category: data.type || 'CLIENT_APPROVAL',
-      dueDate: data.dueDate || undefined,
+      type: validType,
+      decisionRule: data.decisionRule || 'ALL',
+      ...(messageText ? { message: messageText } : {}),
+      ...(data.dueDate ? { dueDate: data.dueDate } : {}),
       items: Array.isArray(data.items) && data.items.length > 0
         ? data.items
         : [{
             title: String(data.title || '').trim(),
-            drawingNo: String(data.drawingNo || '').trim() || undefined,
+            ...(String(data.drawingNo || '').trim() ? { drawingNo: String(data.drawingNo).trim() } : {}),
             version: data.version || 'R1',
-            notes: String(data.notes || '').trim() || undefined
+            ...(messageText ? { note: messageText } : {})
           }]
     };
     const res = await apiClient.post(`/projects/${projectId}/approvals`, body);
@@ -218,13 +224,12 @@ export const approvalService = {
   },
 
   // POST /approvals/{id}/revise - Create new revision of an approval request
-  reviseApproval: async (id, { notes, title, version, dueDate } = {}) => {
+  reviseApproval: async (id, { message, notes, title, items } = {}) => {
+    const msgText = (message || notes || '').trim();
     const res = await apiClient.post(`/approvals/${id}/revise`, {
-      notes: notes?.trim() || undefined,
-      reason: notes?.trim() || undefined,
-      title: title?.trim() || undefined,
-      version: version || undefined,
-      dueDate: dueDate || undefined
+      ...(title?.trim() ? { title: title.trim() } : {}),
+      ...(msgText ? { message: msgText } : {}),
+      ...(Array.isArray(items) && items.length > 0 ? { items } : {})
     });
     const payload = res?.data !== undefined ? res.data : res;
     emitCountsUpdated();
@@ -272,11 +277,13 @@ export const approvalService = {
   },
 
   // POST /approvals/{id}/items/{itemId}/decision-on-behalf - Record client decision on behalf
-  decisionOnBehalf: async (id, itemId, { decision, comment, notes } = {}) => {
+  decisionOnBehalf: async (id, itemId, { decision, reason, comment, notes } = {}) => {
+    const reasonText = (reason || comment || notes || '').trim() || 'Recorded by studio on behalf of client';
+    const commentText = (comment || notes || '').trim();
     const res = await apiClient.post(`/approvals/${id}/items/${itemId}/decision-on-behalf`, {
       decision,
-      comment: comment?.trim() || undefined,
-      notes: notes?.trim() || comment?.trim() || undefined
+      reason: reasonText,
+      ...(commentText ? { comment: commentText } : {})
     });
     const payload = res?.data !== undefined ? res.data : res;
     emitCountsUpdated();

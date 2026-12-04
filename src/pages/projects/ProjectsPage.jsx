@@ -1043,7 +1043,7 @@ export function ProjectsPage() {
     }
     payload.site = siteData;
 
-    // Timeline dates (Recognized keys: startDate, expectedEndDate)
+    // Timeline dates (Live Backend Zod Schema: startDate, expectedEndDate)
     if (formData.plannedStartDate) {
       try {
         payload.startDate = new Date(formData.plannedStartDate).toISOString().slice(0, 10);
@@ -1136,15 +1136,25 @@ export function ProjectsPage() {
         const created = await projectService.createProject(payload);
         const codeDisplay = created?.projectCode || created?.code || created?.name || 'New Project';
 
-        // Assign Project Manager if selected
+        // Assign Project Manager if selected (avoid 409 if creator/manager is already in created.members)
         if (formData.managerId && isObjectId(formData.managerId) && (created?._id || created?.id)) {
+          const projId = created._id || created.id;
+          const mgrId = formData.managerId.trim();
+          const existingMember = Array.isArray(created.members)
+            ? created.members.find((m) => String(m.userId || m.user?._id || m.user?.id || m._id || m.id) === mgrId)
+            : null;
           try {
-            await projectService.addProjectMember(created._id || created.id, {
-              userId: formData.managerId.trim(),
-              role: 'MANAGER'
-            });
+            if (existingMember) {
+              if (existingMember.role !== 'MANAGER') {
+                await projectService.updateProjectMember(projId, mgrId, { role: 'MANAGER' });
+              }
+            } else {
+              await projectService.addProjectMember(projId, {
+                userId: mgrId,
+                role: 'MANAGER'
+              });
+            }
           } catch (mErr) {
-            // 409 conflict is expected if backend auto-assigned manager during project creation
             if (mErr?.response?.status !== 409) {
               console.warn('Manager assignment note:', mErr?.message);
             }
@@ -2255,7 +2265,7 @@ export function ProjectsPage() {
                       className="td-title-cell"
                       title={`${proj.name} (${proj.projectCode || proj.code || 'PRJ'})`}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div className="td-title-flex">
                         <span className="card-code-pill">{proj.projectCode || proj.code || 'PRJ-0001'}</span>
                         <strong className="proj-name-link">{proj.name}</strong>
                       </div>
@@ -3274,8 +3284,8 @@ export function ProjectsPage() {
                     <div className="mode-toggle-group">
                       <button
                         type="button"
-                        className={`mode-btn ${(viewModalProject.progress?.mode || 'AUTO') === 'AUTO' ? 'active' : ''}`}
-                        onClick={() => handleToggleProgressMode('AUTO')}
+                        className={`mode-btn ${(viewModalProject.progress?.mode || 'STAGES') === 'STAGES' || viewModalProject.progress?.mode === 'AUTO' ? 'active' : ''}`}
+                        onClick={() => handleToggleProgressMode('STAGES')}
                       >
                         Automatic Progress
                       </button>

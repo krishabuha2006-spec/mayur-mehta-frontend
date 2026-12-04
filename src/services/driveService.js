@@ -128,8 +128,8 @@ export const driveService = {
   /**
    * PUT /drive/folders/{id}/move - Move a folder to another parent within the same space
    */
-  moveFolder: async (id, targetParentId = null) => {
-    const res = await apiClient.put(`/drive/folders/${id}/move`, { targetParentId });
+  moveFolder: async (id, parentId = null) => {
+    const res = await apiClient.put(`/drive/folders/${id}/move`, { parentId });
     const result = res?.data || res;
     return result?.data || result;
   },
@@ -256,8 +256,8 @@ export const driveService = {
   /**
    * PUT /drive/files/{id}/move - Move file to another folder in the same space
    */
-  moveFile: async (id, targetFolderId = null) => {
-    const res = await apiClient.put(`/drive/files/${id}/move`, { targetFolderId });
+  moveFile: async (id, folderId = null) => {
+    const res = await apiClient.put(`/drive/files/${id}/move`, { folderId });
     const result = res?.data || res;
     return result?.data || result;
   },
@@ -269,7 +269,8 @@ export const driveService = {
     if (!fileId || typeof fileId !== 'string' || !/^[0-9a-fA-F]{24}$/.test(fileId)) {
       throw new Error('Invalid file identifier. File must be stored on the cloud server before linking to task.');
     }
-    const res = await apiClient.put(`/drive/files/${fileId}/task`, { taskId, action });
+    const payload = { taskId: action === 'DETACH' ? null : (taskId || null) };
+    const res = await apiClient.put(`/drive/files/${fileId}/task`, payload);
     const result = res?.data || res;
     return result?.data || result;
   },
@@ -299,14 +300,14 @@ export const driveService = {
   /**
    * PUT /drive/files/{id}/client-sharing - Share or unshare single file with external client
    */
-  toggleFileClientSharing: async (fileId, sharedWithClient) => {
+  toggleFileClientSharing: async (fileId, clientShareable) => {
     try {
-      const res = await apiClient.put(`/drive/files/${fileId}/client-sharing`, { sharedWithClient: !!sharedWithClient });
+      const res = await apiClient.put(`/drive/files/${fileId}/client-sharing`, { clientShareable: !!clientShareable });
       const result = res?.data || res;
       return result?.data || result;
     } catch (err) {
       if (err?.response?.status === 404 || err?.response?.status === 405) {
-        const res = await apiClient.patch(`/drive/files/${fileId}`, { sharedWithClient: !!sharedWithClient });
+        const res = await apiClient.patch(`/drive/files/${fileId}`, { clientShareable: !!clientShareable });
         const result = res?.data || res;
         return result?.data || result;
       }
@@ -317,14 +318,14 @@ export const driveService = {
   /**
    * PUT /drive/folders/{id}/client-sharing - Recursively toggle client sharing for folder & contents
    */
-  toggleFolderClientSharing: async (folderId, sharedWithClient) => {
+  toggleFolderClientSharing: async (folderId, clientShareable) => {
     try {
-      const res = await apiClient.put(`/drive/folders/${folderId}/client-sharing`, { sharedWithClient: !!sharedWithClient });
+      const res = await apiClient.put(`/drive/folders/${folderId}/client-sharing`, { clientShareable: !!clientShareable });
       const result = res?.data || res;
       return result?.data || result;
     } catch (err) {
       if (err?.response?.status === 404 || err?.response?.status === 405) {
-        const res = await apiClient.patch(`/drive/folders/${folderId}`, { sharedWithClient: !!sharedWithClient });
+        const res = await apiClient.patch(`/drive/folders/${folderId}`, { clientShareable: !!clientShareable });
         const result = res?.data || res;
         return result?.data || result;
       }

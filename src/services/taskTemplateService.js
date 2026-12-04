@@ -79,6 +79,8 @@ export const taskTemplateService = {
 
     const body = {
       name: payload.name?.trim(),
+      titlePattern: (payload.titlePattern || payload.name || '').trim(),
+      defaultPriority: payload.defaultPriority || 'MEDIUM',
       ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
       items
     };
@@ -96,7 +98,8 @@ export const taskTemplateService = {
       ? payload.items
       : (Array.isArray(payload.tasks) ? payload.tasks : null);
     const body = {
-      ...(payload.name?.trim() ? { name: payload.name.trim() } : {}),
+      ...(payload.name?.trim() ? { name: payload.name.trim(), titlePattern: (payload.titlePattern || payload.name).trim() } : {}),
+      ...(payload.defaultPriority ? { defaultPriority: payload.defaultPriority } : {}),
       ...(payload.description !== undefined ? { description: payload.description?.trim() || '' } : {}),
       ...(rawItems
         ? {
@@ -150,8 +153,9 @@ export const taskTemplateService = {
   applyTemplateToProject: async (projectId, payload) => {
     const body = {
       templateId: payload.templateId,
-      ...(payload.stageId ? { stageId: payload.stageId } : {}),
-      ...(payload.startDate ? { startDate: new Date(payload.startDate).toISOString() } : {})
+      startDate: payload.startDate ? new Date(payload.startDate).toISOString() : new Date().toISOString(),
+      ...(payload.itemName?.trim() ? { itemName: payload.itemName.trim() } : {}),
+      ...(Array.isArray(payload.onlyKeys) && payload.onlyKeys.length > 0 ? { onlyKeys: payload.onlyKeys } : {})
     };
     const res = await apiClient.post(`/projects/${projectId}/tasks/apply-template`, body);
     return unwrap(res);

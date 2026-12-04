@@ -365,13 +365,24 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
         const codeDisplay = result?.projectCode || result?.code || result?.name || 'New Project';
         setSuccessMsg(`Project "${codeDisplay}" registered successfully!`);
 
-        // Assign Project Manager if selected
+        // Assign Project Manager if selected (avoid 409 if creator/manager is already in result.members)
         if (formData.managerId && isObjectId(formData.managerId) && (result?._id || result?.id)) {
+          const projId = result._id || result.id;
+          const mgrId = formData.managerId.trim();
+          const existingMember = Array.isArray(result.members)
+            ? result.members.find((m) => String(m.userId || m.user?._id || m.user?.id || m._id || m.id) === mgrId)
+            : null;
           try {
-            await projectService.addProjectMember(result._id || result.id, {
-              userId: formData.managerId.trim(),
-              role: 'MANAGER'
-            });
+            if (existingMember) {
+              if (existingMember.role !== 'MANAGER') {
+                await projectService.updateProjectMember(projId, mgrId, { role: 'MANAGER' });
+              }
+            } else {
+              await projectService.addProjectMember(projId, {
+                userId: mgrId,
+                role: 'MANAGER'
+              });
+            }
           } catch (mErr) {
             if (mErr?.response?.status !== 409) {
               console.warn('Manager assignment note:', mErr?.message);

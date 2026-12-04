@@ -244,7 +244,7 @@ export const projectService = {
       if (Object.keys(s).length > 0) payload.site = s;
     }
 
-    // Dates (Strictly: startDate, expectedEndDate)
+    // Dates (Live Backend Zod Schema: startDate, expectedEndDate)
     const startDate = input.startDate || input.plannedStartDate;
     if (startDate) {
       try {

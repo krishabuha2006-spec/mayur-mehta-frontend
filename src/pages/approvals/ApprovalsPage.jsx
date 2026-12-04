@@ -31,6 +31,7 @@ import { extractErrorMessage } from '../../utils/errorHandler';
 import { formatDate } from '../../utils/formatDate';
 import { approvalService } from '../../services/approvalService';
 import { projectService } from '../../services/projectService';
+import { directoryService } from '../../services/directoryService';
 import { useAuth } from '../../hooks/useAuth';
 import './ApprovalsPage.css';
 
@@ -48,6 +49,9 @@ export function ApprovalsPage() {
   const [selectedApp, setSelectedApp] = useState(null);
   const [revisionNotes, setRevisionNotes] = useState('');
   const [projectsList, setProjectsList] = useState([]);
+  const [clientsList, setClientsList] = useState([]);
+  const [linkClientId, setLinkClientId] = useState('');
+  const [clientLinkRequired, setClientLinkRequired] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [detailApproval, setDetailApproval] = useState(null);
@@ -69,7 +73,7 @@ export function ApprovalsPage() {
     title: '',
     drawingNo: '',
     version: 'R1',
-    type: 'CLIENT_APPROVAL',
+    type: 'DRAWING',
     clientName: '',
     dueDate: '',
     notes: ''
@@ -109,9 +113,18 @@ export function ApprovalsPage() {
     if (authLoading || !isAuthenticated) return;
     const loadProjects = async () => {
       try {
-        const res = await projectService.getProjects({ limit: 50 });
-        const list = Array.isArray(res) ? res : (res?.data || []);
+        const [res, clientsRes] = await Promise.allSettled([
+          projectService.getProjects({ limit: 50 }),
+          directoryService.getClients({ limit: 100 })
+        ]);
+        const list = res.status === 'fulfilled'
+          ? (Array.isArray(res.value) ? res.value : (res.value?.data || []))
+          : [];
+        const cList = clientsRes.status === 'fulfilled' && Array.isArray(clientsRes.value)
+          ? clientsRes.value
+          : [];
         setProjectsList(list);
+        setClientsList(cList);
         if (list.length > 0 && !newRequestForm.projectId) {
           const first = list[0];
           setNewRequestForm((prev) => ({
@@ -255,6 +268,12 @@ export function ApprovalsPage() {
     setSubmitLoading(true);
     try {
       const selectedProj = projectsList.find((p) => (p.id || p._id) === newRequestForm.projectId);
+      const hasLinkedClient = Boolean(selectedProj?.clientId || selectedProj?.linkedClientId || selectedProj?.directoryClientId);
+      if ((!hasLinkedClient || clientLinkRequired) && linkClientId) {
+        await directoryService.linkProjectClient(newRequestForm.projectId, linkClientId, false);
+        setProjectsList((prev) => prev.map((p) => ((p.id || p._id) === newRequestForm.projectId ? { ...p, clientId: linkClientId } : p)));
+        setClientLinkRequired(false);
+      }
       const isRevision = newRequestForm.type === 'REVISION';
       const created = await approvalService.createApprovalRequest({
         ...newRequestForm,
@@ -266,13 +285,14 @@ export function ApprovalsPage() {
 
       setApprovals((prev) => [created, ...prev]);
       setNewRequestModalOpen(false);
+      setLinkClientId('');
       setNewRequestForm({
         projectId: projectsList[0]?.id || projectsList[0]?._id || '',
         projectName: projectsList[0]?.name || projectsList[0]?.title || '',
         title: '',
         drawingNo: '',
         version: 'R1',
-        type: 'CLIENT_APPROVAL',
+        type: 'DRAWING',
         clientName: projectsList[0]?.client?.name || projectsList[0]?.clientName || '',
         dueDate: '',
         notes: ''
@@ -286,7 +306,13 @@ export function ApprovalsPage() {
       }
       showToast(`${isRevision ? 'Revision' : 'Approval'} request submitted to database.`);
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to submit approval request'), 'error');
+      const code = err?.response?.data?.error?.code;
+      if (code === 'CLIENT_NOT_LINKED') {
+        setClientLinkRequired(true);
+        showToast('Project has no linked Directory Client. Please select a Client below to link and submit.', 'error');
+      } else {
+        showToast(extractErrorMessage(err, 'Failed to submit approval request'), 'error');
+      }
     } finally {
       setSubmitLoading(false);
     }
@@ -628,6 +654,43 @@ export function ApprovalsPage() {
             required
           />
 
+          {(() => {
+            const selProj = projectsList.find((p) => (p.id || p._id) === newRequestForm.projectId);
+            const hasLinked = Boolean(selProj?.clientId || selProj?.linkedClientId || selProj?.directoryClientId);
+            if (!newRequestForm.projectId || (hasLinked && !clientLinkRequired)) return null;
+            return (
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: '#FAF6EE',
+                border: '1px solid #E5DFD5',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}>
+                <span style={{ fontSize: '12px', color: '#7A541E', fontWeight: 600 }}>
+                  This project is not linked to a Directory Client yet. Select a Client to link &amp; send approval:
+                </span>
+                {clientsList.length > 0 ? (
+                  <Select
+                    id="req-link-client"
+                    value={linkClientId}
+                    onChange={(e) => setLinkClientId(e.target.value)}
+                    placeholder="Select Directory Client to link..."
+                    options={clientsList.map((c) => ({
+                      value: c.id || c._id,
+                      label: `${c.name || c.companyName}${c.phone ? ` (${c.phone})` : ''}`
+                    }))}
+                  />
+                ) : (
+                  <span style={{ fontSize: '12px', color: '#6B5F53' }}>
+                    No Directory Clients found. Please add a Client in <strong>Directory &rarr; Clients</strong> first.
+                  </span>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="approval-form-row-title-no">
             <div className="approval-form-group">
               <label className="approval-form-label" htmlFor="req-title">
@@ -665,9 +728,11 @@ export function ApprovalsPage() {
               value={newRequestForm.type}
               onChange={(e) => setNewRequestForm({ ...newRequestForm, type: e.target.value })}
               options={[
-                { value: 'CLIENT_APPROVAL', label: 'Client Sign-Off & Approval' },
-                { value: 'REVISION', label: 'Drawing Revision / Markup' },
-                { value: 'MUNICIPAL_CLEARANCE', label: 'Municipal & Structural Clearance' }
+                { value: 'DRAWING', label: 'Drawing Sign-Off & Approval' },
+                { value: 'FILE', label: 'Document / File Approval' },
+                { value: 'BOARD', label: 'Mood Board Approval' },
+                { value: 'LIBRARY_ITEM', label: 'Material / Library Specification' },
+                { value: 'QUOTATION', label: 'Client Quotation Sign-Off' }
               ]}
             />
             <Select

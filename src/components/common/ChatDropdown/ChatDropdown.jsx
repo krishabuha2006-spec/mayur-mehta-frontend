@@ -95,7 +95,7 @@ export function ChatDropdown() {
             type="button"
             className="chat-footer-link highlight"
             style={{ fontSize: '11.5px' }}
-            onClick={() => navigate('/chat')}
+            onClick={() => navigate('/tasks')}
           >
             Open Tasks &rarr;
           </button>
@@ -182,7 +182,7 @@ export function ChatDropdown() {
           <button
             type="button"
             className="chat-footer-link"
-            onClick={() => navigate('/chat')}
+            onClick={() => navigate('/tasks')}
           >
             Go to Task Board
           </button>

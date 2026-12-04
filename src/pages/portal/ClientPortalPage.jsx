@@ -327,21 +327,8 @@ export function ClientPortalPage() {
     e.preventDefault();
     const cleanCode = inputCode.trim().toUpperCase();
     if (!cleanCode) return;
-
-    setLoading(true);
-    try {
-      const data = await clientPortalService.getPortalByCode(cleanCode);
-      if (data && (data.code || data.projectTitle || data.name || data.title)) {
-        setDirectProject(data);
-        showAlert(`Access granted to ${data.projectTitle || data.title || 'Project'}.`);
-      } else {
-        showAlert('Invalid access code or portal link expired. Please contact your architect.', 'error');
-      }
-    } catch {
-      showAlert('Portal access code not found or expired. Please contact your design studio.', 'error');
-    } finally {
-      setLoading(false);
-    }
+    showAlert('Please sign in to your Client Portal account first, then link your studio using Connect Codes.', 'info');
+    setPortalMode('AUTH');
   };
 
   // ==========================================
@@ -617,7 +604,7 @@ export function ClientPortalPage() {
     setProfileSaving(true);
     try {
       const updated = await clientPortalService.updateProfile({
-        fullName: profileForm.fullName.trim(),
+        name: profileForm.fullName.trim(),
         phone: formatPhoneE164India(profileForm.phone)
       });
       if (updated) setClientProfile((prev) => ({ ...prev, ...updated }));

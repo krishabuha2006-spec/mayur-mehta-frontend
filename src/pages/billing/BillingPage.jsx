@@ -349,7 +349,7 @@ export function BillingPage() {
     return req.status === requestFilter;
   });
 
-  const pendingRequestsCount = billingRequests.filter(r => r.status === 'PENDING').length;
+  const pendingRequestsCount = billingRequests.filter(r => ['OPEN', 'IN_PROGRESS', 'PENDING'].includes(r.status)).length;
 
   const invoiceFilterOptions = useMemo(() => [
     { value: 'ALL', label: `All Statuses (${invoices.length})` },
@@ -364,12 +364,14 @@ export function BillingPage() {
     { value: 'BANK_TRANSFER', label: 'Bank Transfer / NEFT' },
     { value: 'UPI', label: 'UPI' },
     { value: 'CHEQUE', label: 'Cheque' },
-    { value: 'CREDIT_CARD', label: 'Credit Card' }
+    { value: 'CASH', label: 'Cash' },
+    { value: 'OTHER', label: 'Other' }
   ], [payments.length]);
 
   const requestFilterOptions = useMemo(() => [
     { value: 'ALL', label: `All Requests (${billingRequests.length})` },
-    { value: 'PENDING', label: 'Pending Review' },
+    { value: 'OPEN', label: 'Open / Pending Review' },
+    { value: 'IN_PROGRESS', label: 'In Progress' },
     { value: 'RESOLVED', label: 'Resolved / Approved' },
     { value: 'REJECTED', label: 'Rejected' },
     { value: 'CANCELLED', label: 'Cancelled' }

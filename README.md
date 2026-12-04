@@ -41,7 +41,7 @@ Create or adjust `.env` in the `frontend` root:
 
 ```env
 # Backend Server Base URL (set to live URL or local development backend)
-VITE_BACKEND_URL=https://mayurmaheta.vercel.app
+VITE_BACKEND_URL=https://mmdesign.nexallianceit.com
 
 # API Path Prefix
 VITE_API_URL=/api/v1

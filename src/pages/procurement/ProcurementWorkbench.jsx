@@ -317,10 +317,11 @@ export function ProcurementWorkbench({
       const created = await rfqService.createRfq({
         projectId: targetPid,
         title: createForm.title.trim(),
-        category: createForm.category || undefined,
-        dueDate: toFutureDueIso(createForm.dueDate),
-        description: createForm.description.trim() || undefined,
-        drawingIds: createForm.drawingIds.length > 0 ? createForm.drawingIds : undefined
+        ...(createForm.dueDate ? { dueAt: toFutureDueIso(createForm.dueDate) } : {}),
+        sealedBids: true,
+        ...(createForm.description.trim() || createForm.category
+          ? { scopeOfWork: [createForm.category ? `[${createForm.category}]` : '', createForm.description.trim()].filter(Boolean).join(' ') }
+          : {})
       });
       showToast('RFQ created in DRAFT status.');
       setCreateOpen(false);
@@ -352,9 +353,10 @@ export function ProcurementWorkbench({
     try {
       await rfqService.updateRfq(getId(selectedRfq), {
         title: draftForm.title?.trim(),
-        category: draftForm.category || undefined,
-        dueDate: toFutureDueIso(draftForm.dueDate),
-        description: draftForm.description?.trim() || undefined
+        ...(draftForm.dueDate ? { dueAt: toFutureDueIso(draftForm.dueDate) } : {}),
+        ...(draftForm.description?.trim() || draftForm.category
+          ? { scopeOfWork: [draftForm.category ? `[${draftForm.category}]` : '', draftForm.description?.trim()].filter(Boolean).join(' ') }
+          : {})
       });
       showToast('Draft RFQ updated.');
       setEditingDraft(false);
@@ -423,8 +425,7 @@ export function ProcurementWorkbench({
           return;
         }
         await rfqService.reopenRfq(getId(selectedRfq), {
-          dueDate: toFutureDueIso(gateDueDate),
-          reason: gateReason.trim() || undefined
+          dueAt: toFutureDueIso(gateDueDate)
         });
         showToast('RFQ reopened with updated due date.');
       } else if (gatePrompt.type === 'cancel') {
@@ -454,13 +455,17 @@ export function ProcurementWorkbench({
     }
     setSavingItem(true);
     try {
+      const titleText = newItemForm.name.trim() || newItemForm.description.trim();
+      const descText = [newItemForm.itemCode.trim() ? `[${newItemForm.itemCode.trim()}]` : '', newItemForm.description.trim()]
+        .filter(Boolean)
+        .join(' ');
       await rfqService.addRfqItem(getId(selectedRfq), {
-        itemCode: newItemForm.itemCode.trim() || undefined,
-        name: newItemForm.name.trim() || newItemForm.description.trim(),
-        description: newItemForm.description.trim() || newItemForm.name.trim(),
-        unit: newItemForm.unit || 'Sq.ft',
-        quantity: Number(newItemForm.quantity) || 1,
-        ...(newItemForm.estimatedRate !== '' ? { estimatedRate: Number(newItemForm.estimatedRate) } : {})
+        title: titleText,
+        ...(descText ? { description: descText } : {}),
+        uom: newItemForm.unit || 'SQFT',
+        quantityMilli: Math.max(1, Math.round((Number(newItemForm.quantity) || 1) * 1000)),
+        ...(newItemForm.estimatedRate !== '' ? { targetUnitPaise: Math.round(Number(newItemForm.estimatedRate) * 100) } : {}),
+        isMandatory: true
       });
       showToast('BOQ item added.');
       setNewItemForm({ itemCode: '', name: '', description: '', unit: 'Sq.ft', quantity: 1, estimatedRate: '' });
@@ -475,13 +480,16 @@ export function ProcurementWorkbench({
   const handleSaveItemEdit = async (itemId) => {
     if (!selectedRfq || !itemId) return;
     try {
+      const titleText = editItemForm.name?.trim();
+      const descText = [editItemForm.itemCode?.trim() ? `[${editItemForm.itemCode.trim()}]` : '', editItemForm.description?.trim()]
+        .filter(Boolean)
+        .join(' ');
       await rfqService.updateRfqItem(getId(selectedRfq), itemId, {
-        itemCode: editItemForm.itemCode?.trim() || undefined,
-        name: editItemForm.name?.trim() || undefined,
-        description: editItemForm.description?.trim() || undefined,
-        unit: editItemForm.unit || undefined,
-        quantity: Number(editItemForm.quantity) || 1,
-        ...(editItemForm.estimatedRate !== '' ? { estimatedRate: Number(editItemForm.estimatedRate) } : {})
+        ...(titleText ? { title: titleText } : {}),
+        ...(descText ? { description: descText } : {}),
+        ...(editItemForm.unit ? { uom: editItemForm.unit } : {}),
+        quantityMilli: Math.max(1, Math.round((Number(editItemForm.quantity) || 1) * 1000)),
+        ...(editItemForm.estimatedRate !== '' ? { targetUnitPaise: Math.round(Number(editItemForm.estimatedRate) * 100) } : {})
       });
       showToast('BOQ item updated.');
       setEditingItemId('');
@@ -583,7 +591,7 @@ export function ProcurementWorkbench({
     }
     try {
       await rfqService.updateInviteDueDate(getId(selectedRfq), inviteId, {
-        dueDate: toFutureDueIso(val)
+        dueAt: toFutureDueIso(val)
       });
       showToast('Vendor deadline extended.');
       refreshInspector();
@@ -669,14 +677,19 @@ export function ProcurementWorkbench({
     if (!selectedRfq) return;
     setAwarding(true);
     try {
+      const selectedQuote = quotes.find((q) => getId(q) === awardQuoteId);
+      const selectedPartnerId = selectedQuote?.partnerId || selectedQuote?.partner?._id || selectedQuote?.partner?.id || awardQuoteId;
       const payload = awardMode === 'WHOLE'
-        ? { mode: 'WHOLE', type: 'WHOLE', quoteId: awardQuoteId }
+        ? { awardMode: 'WHOLE', ...(selectedPartnerId ? { partnerId: selectedPartnerId } : {}) }
         : {
-            mode: 'SPLIT',
-            type: 'SPLIT',
+            awardMode: 'SPLIT',
             allocations: Object.entries(splitSelections)
               .filter(([, qid]) => Boolean(qid))
-              .map(([itemId, quoteId]) => ({ itemId, rfqItemId: itemId, quoteId }))
+              .map(([itemId, quoteId]) => {
+                const q = quotes.find((item) => getId(item) === quoteId);
+                const pid = q?.partnerId || q?.partner?._id || q?.partner?.id;
+                return { itemId, rfqItemId: itemId, quoteId, ...(pid ? { partnerId: pid } : {}) };
+              })
           };
       await rfqService.awardRfq(getId(selectedRfq), payload);
       showToast('RFQ awarded & Work Order(s) generated cleanly.');

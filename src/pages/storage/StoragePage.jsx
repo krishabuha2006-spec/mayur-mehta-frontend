@@ -578,14 +578,15 @@ export function StoragePage() {
   const handleToggleClientSharing = async (item, kind, e) => {
     e?.stopPropagation();
     const id = item._id || item.id;
-    const nextShared = !item.sharedWithClient;
+    const currentlyShared = Boolean(item.clientShareable ?? item.sharedWithClient);
+    const nextShared = !currentlyShared;
     try {
       if (kind === 'FOLDER') {
         await driveService.toggleFolderClientSharing(id, nextShared);
-        setFolders((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, sharedWithClient: nextShared } : f)));
+        setFolders((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, clientShareable: nextShared, sharedWithClient: nextShared } : f)));
       } else {
         await driveService.toggleFileClientSharing(id, nextShared);
-        setFiles((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, sharedWithClient: nextShared } : f)));
+        setFiles((prev) => prev.map((f) => ((f._id || f.id) === id ? { ...f, clientShareable: nextShared, sharedWithClient: nextShared } : f)));
       }
       showToast(nextShared ? 'Shared with Client Portal' : 'Removed from Client Portal');
     } catch (err) {

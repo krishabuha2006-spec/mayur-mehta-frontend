@@ -92,21 +92,20 @@ export function ClientQuotationsPanel({ projectId = null, projectsList = [], sho
           const costPaise = Math.round(Number(l.internalCostRupees || 0) * 100);
           const markupBps = Math.round(Number(l.markupPercent || 0) * 100);
           return {
-            name: l.name.trim(),
-            description: l.name.trim(),
-            unit: l.unit || 'Nos',
-            quantity: Number(l.quantity) || 1,
-            internalUnitCostPaise: costPaise,
-            markupPercent: Number(l.markupPercent || 0),
-            markupBps
+            title: l.name.trim(),
+            uom: l.unit || 'SQFT',
+            quantityMilli: Math.max(1, Math.round((Number(l.quantity) || 1) * 1000)),
+            costUnitPricePaise: costPaise,
+            markupMode: markupBps > 0 ? 'PERCENTAGE' : 'NONE',
+            markupValue: markupBps
           };
         });
       await rfqService.createClientQuotation({
         projectId: targetPid,
         title: form.title.trim(),
-        notes: form.notes.trim() || undefined,
-        lines: cleanLines,
-        items: cleanLines
+        gstMode: 'EXCLUSIVE',
+        gstRateBps: 1800,
+        lines: cleanLines
       });
       showToast('Client quotation created with exact paise markup calculation.');
       setCreateOpen(false);

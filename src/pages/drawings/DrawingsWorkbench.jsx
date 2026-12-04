@@ -28,6 +28,7 @@ import {
   MessageSquare,
   ChevronLeft,
   ChevronRight,
+  Filter,
   X
 } from 'lucide-react';
 import { drawingService } from '../../services/drawingService';
@@ -139,6 +140,7 @@ function parseDrawingDisplayMeta(d = {}) {
 
   let discipline = d.discipline || '';
   let stage = d.stage || '';
+  let area = d.area || '';
   const cleanTokens = [];
   bodyBeforeMeta
     .split('|')
@@ -149,6 +151,8 @@ function parseDrawingDisplayMeta(d = {}) {
         if (!discipline) discipline = tok.replace(/^Discipline:\s*/i, '').trim();
       } else if (/^Stage:\s*/i.test(tok)) {
         if (!stage) stage = tok.replace(/^Stage:\s*/i, '').trim();
+      } else if (/^Area:\s*/i.test(tok)) {
+        if (!area) area = tok.replace(/^Area:\s*/i, '').trim();
       } else {
         cleanTokens.push(tok);
       }
@@ -190,6 +194,7 @@ function parseDrawingDisplayMeta(d = {}) {
   return {
     discipline: discipline || 'Architectural',
     stage: stage || '',
+    area: area || '',
     cleanDescription,
     reviewMeta: revMeta
   };
@@ -234,6 +239,7 @@ export function DrawingsWorkbench({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [processFilter, setProcessFilter] = useState('ALL'); // 'ALL' | 'PENDING_OFFICE' | 'PENDING_CLIENT' | 'PENDING_FINAL' | 'APPROVED_OFFICE' | 'APPROVED_CLIENT'
+  const [showExtraFilters, setShowExtraFilters] = useState(false);
   const [gfcFilter, setGfcFilter] = useState('ALL'); // 'ALL' | 'GFC_ACTIVE' | 'NOT_ISSUED'
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const [selectedDrawingIds, setSelectedDrawingIds] = useState([]);
@@ -742,7 +748,7 @@ export function DrawingsWorkbench({
     try {
       await drawingService.updateDrawingStatus(drawingId, {
         status: newStatus,
-        ...(statusNote.trim() ? { note: statusNote.trim(), reason: statusNote.trim() } : {})
+        ...(statusNote.trim() ? { note: statusNote.trim() } : {})
       });
       showToast(`Status updated to ${newStatus.replace(/_/g, ' ')}.`);
       setStatusNote('');
@@ -900,8 +906,11 @@ export function DrawingsWorkbench({
     setSubmittingAction(true);
     try {
       if (actionPrompt.type === 'issue-gfc') {
+        const transmittal = [actionExtra.trim() ? `Issued To: ${actionExtra.trim()}` : '', actionNote.trim()]
+          .filter(Boolean)
+          .join(' — ');
         await drawingService.issueGfcVersion(drawingId, versionId, {
-          ...(actionNote.trim() ? { transmittalNote: actionNote.trim() } : {})
+          ...(transmittal ? { transmittalNote: transmittal } : {})
         });
         showToast('Version issued as Good For Construction (GFC) with transmittal.');
       } else if (actionPrompt.type === 'withdraw-gfc') {
@@ -915,8 +924,11 @@ export function DrawingsWorkbench({
         });
         showToast('Drawing version marked VOID.');
       } else if (actionPrompt.type === 'acknowledge') {
+        const ackNote = [actionExtra.trim() ? `Role: ${actionExtra.trim()}` : '', actionNote.trim()]
+          .filter(Boolean)
+          .join(' — ');
         await drawingService.acknowledgeGfcVersion(drawingId, versionId, {
-          ...(actionNote.trim() ? { note: actionNote.trim() } : {})
+          ...(ackNote ? { note: ackNote } : {})
         });
         showToast('Digital GFC acknowledgement recorded.');
       } else if (actionPrompt.type === 'request-approval') {
@@ -934,7 +946,12 @@ export function DrawingsWorkbench({
       if (lightbox.open) openDrawingLightbox(drawingId);
       loadData();
     } catch (err) {
-      showToast(extractErrorMessage(err, 'Action failed'), 'error');
+      const code = err?.response?.data?.error?.code;
+      if (code === 'CLIENT_NOT_LINKED') {
+        showToast('Project has no linked Directory Client. Link a client in Directory → Clients or Approvals first.', 'error');
+      } else {
+        showToast(extractErrorMessage(err, 'Action failed'), 'error');
+      }
     } finally {
       setSubmittingAction(false);
     }
@@ -987,7 +1004,15 @@ export function DrawingsWorkbench({
   const isFilePreviewable = (fileItem) => {
     const ext = getFileExtension(fileItem);
     const mime = String(fileItem?.mimeType || '').toLowerCase();
-    return mime.startsWith('image/') || mime === 'application/pdf' || ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
+    if (mime.startsWith('image/') || mime === 'application/pdf') return true;
+    if (['pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) return true;
+    const nonPreviewableExts = new Set([
+      'dwg', 'dxf', 'rvt', 'rfa', 'skp', 'glb', 'gltf', 'obj', 'fbx', '3ds', 'step', 'stp', 'iges',
+      'zip', 'rar', '7z', 'tar', 'gz', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv'
+    ]);
+    if (ext && nonPreviewableExts.has(ext)) return false;
+    // If metadata has no extension or mimeType (e.g. fallback name like CODE_V1), let /preview endpoint resolve the real blob type
+    return !ext || !mime || fileItem?.role === 'PRIMARY';
   };
 
   const extractDrawingVersionFiles = (versionsList = [], fallbackDrawing = null) => {
@@ -997,8 +1022,8 @@ export function DrawingsWorkbench({
       if (!fObj) return;
       const vid = getId(ver);
       const fid = getId(fObj);
-      if (!fid && !fObj.name && !fObj.filename) return;
-      const key = `${vid}:${fid || fObj.name || fObj.filename}`;
+      if (!fid && !fObj.name && !fObj.filename && !fObj.originalName) return;
+      const key = `${vid}:${fid || fObj.name || fObj.filename || fObj.originalName}`;
       if (seen.has(key)) return;
       seen.add(key);
       entries.push({
@@ -1006,8 +1031,8 @@ export function DrawingsWorkbench({
         fileId: fid,
         versionId: vid,
         versionLabel: getVersionLabel(ver),
-        name: fObj.name || fObj.filename || `${getDrawingNumber(fallbackDrawing)}_${getVersionLabel(ver)}`,
-        mimeType: fObj.mimeType || fObj.contentType || '',
+        name: fObj.name || fObj.originalName || fObj.filename || fObj.fileName || `${getDrawingNumber(fallbackDrawing)}_${getVersionLabel(ver)}`,
+        mimeType: fObj.mimeType || fObj.contentType || fObj.mime || '',
         sizeBytes: fObj.sizeBytes || fObj.size || 0,
         role,
         versionObj: ver,
@@ -1238,8 +1263,8 @@ export function DrawingsWorkbench({
         </div>
       )}
 
-      {/* Project-Level KPI Strip (Clickable Filter Tiles) */}
-      {isProjectMode && (
+      {/* Project-Level KPI Strip (Only in full Drawings/GFC mode; hidden in clean Process Dwg. register) */}
+      {isProjectMode && !isProcessRegister && (
         <div className="dwg-kpi-strip">
           <div
             className="dwg-kpi-card is-highlight"
@@ -1291,7 +1316,214 @@ export function DrawingsWorkbench({
         </div>
       )}
 
-      {/* Sub-Tabs & Toolbar */}
+      {/* Clean Single-Row Toolbar for Process Drawings vs Full Sub-Tabs for Drawings/GFC */}
+      {isProcessRegister ? (
+        <div className="dwg-compact-shell">
+          <div className="dwg-compact-toolbar">
+            <div className="dwg-compact-left">
+              <button
+                type="button"
+                className={`dwg-icon-action-btn ${showExtraFilters || statusFilter !== 'ALL' || gfcFilter !== 'ALL' || includeDeleted ? 'is-active' : ''}`}
+                onClick={() => setShowExtraFilters((v) => !v)}
+                title="Toggle status & trash filters"
+                aria-label="Toggle filters"
+              >
+                <Filter size={15} />
+              </button>
+
+              <div className="dwg-compact-search">
+                <input
+                  type="text"
+                  placeholder="Search Area / Dwg. Title / Dwg. Description"
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setTablePage(1); }}
+                />
+              </div>
+
+              {subTab === 'drawings' && (
+                <div className="dwg-inline-review-filters">
+                  <div className="dwg-inline-review-group">
+                    <span className="dwg-inline-group-label">Pending</span>
+                    {[
+                      { id: 'PENDING_OFFICE', label: 'Office', count: processReviewCounts.pendingOffice },
+                      { id: 'PENDING_CLIENT', label: 'Client', count: processReviewCounts.pendingClient },
+                      { id: 'PENDING_FINAL', label: 'Final', count: processReviewCounts.pendingFinal }
+                    ].map((ch) => (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        className={`dwg-inline-pill ${processFilter === ch.id ? 'is-active' : ''}`}
+                        onClick={() => { setProcessFilter((v) => (v === ch.id ? 'ALL' : ch.id)); setTablePage(1); }}
+                      >
+                        <span>{ch.label}</span>
+                        <span className="dwg-inline-pill-count">{ch.count}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="dwg-inline-review-group">
+                    <span className="dwg-inline-group-label">Approved</span>
+                    {[
+                      { id: 'APPROVED_OFFICE', label: 'Office', count: processReviewCounts.approvedOffice },
+                      { id: 'APPROVED_CLIENT', label: 'Client', count: processReviewCounts.approvedClient }
+                    ].map((ch) => (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        className={`dwg-inline-pill ${processFilter === ch.id ? 'is-active' : ''}`}
+                        onClick={() => { setProcessFilter((v) => (v === ch.id ? 'ALL' : ch.id)); setTablePage(1); }}
+                      >
+                        <span>{ch.label}</span>
+                        <span className="dwg-inline-pill-count">{ch.count}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {(processFilter !== 'ALL' || statusFilter !== 'ALL' || gfcFilter !== 'ALL' || search.trim() || includeDeleted) && (
+                    <button
+                      type="button"
+                      className="dwg-inline-pill dwg-inline-reset"
+                      title="Reset filters"
+                      onClick={() => {
+                        setProcessFilter('ALL');
+                        setStatusFilter('ALL');
+                        setGfcFilter('ALL');
+                        setIncludeDeleted(false);
+                        setSearch('');
+                        setTablePage(1);
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="dwg-compact-right">
+              {(isProjectMode || projectsList.length > 0) && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={Plus}
+                  onClick={() => {
+                    setCreateTargetProjectId(projectId || getId(projectsList[0]) || '');
+                    setCreateOpen(true);
+                  }}
+                >
+                  Process Dwg.
+                </Button>
+              )}
+
+              <button
+                type="button"
+                className="dwg-icon-action-btn"
+                onClick={handleShareSelectedDrawings}
+                title="Share selected or listed Process Drawings"
+                aria-label="Share drawings"
+              >
+                <Share2 size={15} />
+              </button>
+
+              <Dropdown
+                align="right"
+                trigger={
+                  <button
+                    type="button"
+                    className="dwg-icon-action-btn"
+                    title="More views & exports"
+                    aria-label="More options"
+                  >
+                    <MoreVertical size={15} />
+                  </button>
+                }
+              >
+                <button type="button" className="dropdown-item" onClick={() => setSubTab('drawings')}>
+                  <Layers size={14} className="dropdown-item-icon" />
+                  <span>Process Drawings ({filteredDrawings.length})</span>
+                </button>
+                <button type="button" className="dropdown-item" onClick={() => setSubTab('register')}>
+                  <FileSpreadsheet size={14} className="dropdown-item-icon" />
+                  <span>Drawing Register ({registerRows.length})</span>
+                </button>
+                <button type="button" className="dropdown-item" onClick={() => setSubTab('attention')}>
+                  <AlertTriangle size={14} className="dropdown-item-icon" />
+                  <span>Attention Queue ({attentionRows.length})</span>
+                </button>
+                <button type="button" className="dropdown-item" onClick={() => setSubTab('gfc-issues')}>
+                  <ShieldCheck size={14} className="dropdown-item-icon" />
+                  <span>GFC Transmittals ({gfcIssues.length})</span>
+                </button>
+                <div className="dropdown-divider" />
+                <button type="button" className="dropdown-item" onClick={handleExportRegisterCsv}>
+                  <Download size={14} className="dropdown-item-icon" />
+                  <span>Export Register CSV</span>
+                </button>
+                <button type="button" className="dropdown-item" onClick={handleDownloadGfcZip}>
+                  <FolderArchive size={14} className="dropdown-item-icon" />
+                  <span>Active GFC Set (.zip)</span>
+                </button>
+                <button type="button" className="dropdown-item" onClick={loadData}>
+                  <RefreshCw size={14} className="dropdown-item-icon" />
+                  <span>Refresh</span>
+                </button>
+              </Dropdown>
+            </div>
+          </div>
+
+          {showExtraFilters && (
+            <div className="dwg-extra-filters-bar">
+              <select
+                className="dwg-select"
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setTablePage(1); }}
+                aria-label="Filter drawings by status"
+              >
+                <option value="ALL">All Statuses</option>
+                {DRAWING_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {STATUS_BADGE_MAP[st]?.label || st}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={`dwg-chip ${gfcFilter === 'GFC_ACTIVE' ? 'is-active' : ''}`}
+                onClick={() => { setGfcFilter((v) => (v === 'GFC_ACTIVE' ? 'ALL' : 'GFC_ACTIVE')); setTablePage(1); }}
+              >
+                Active GFC Only
+              </button>
+              <button
+                type="button"
+                className={`dwg-chip ${includeDeleted ? 'is-active' : ''}`}
+                onClick={() => setIncludeDeleted((v) => !v)}
+              >
+                Trash View
+              </button>
+              {subTab !== 'drawings' && (
+                <button
+                  type="button"
+                  className="dwg-chip"
+                  onClick={() => setSubTab('drawings')}
+                >
+                  ← Back to Process Drawings
+                </button>
+              )}
+            </div>
+          )}
+
+          {subTab !== 'drawings' && !showExtraFilters && (
+            <div className="dwg-extra-filters-bar">
+              <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#6B5F53' }}>
+                Viewing: {subTab === 'register' ? 'Drawing Register' : subTab === 'attention' ? 'Attention Queue' : 'GFC Transmittals'}
+              </span>
+              <button type="button" className="dwg-chip" onClick={() => setSubTab('drawings')}>
+                ← Back to Process Drawings
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="dwg-toolbar-card">
         <div className="dwg-subtabs-row">
           <div className="dwg-subtabs">
@@ -1335,15 +1567,6 @@ export function DrawingsWorkbench({
           </div>
 
           <div className="dwg-actions-cluster">
-            {isProcessRegister && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={Share2}
-                onClick={handleShareSelectedDrawings}
-                title="Share selected or listed Process Drawings"
-              />
-            )}
             {isProjectMode && (
               <Dropdown
                 align="right"
@@ -1384,13 +1607,13 @@ export function DrawingsWorkbench({
                   setCreateOpen(true);
                 }}
               >
-                {isProcessRegister ? 'Process Dwg.' : 'New Drawing'}
+                New Drawing
               </Button>
             )}
           </div>
         </div>
 
-        {/* Search + Status / Archezy Review Filter Chips */}
+        {/* Search + Status Filter Row */}
         <div className="dwg-filter-row">
           <div className="dwg-search-box">
             <Search size={14} color="#7B6F62" />
@@ -1433,62 +1656,43 @@ export function DrawingsWorkbench({
             </button>
           </div>
         </div>
-
-        {isProcessRegister && subTab === 'drawings' && (
-          <div className="dwg-review-bar">
-            <div className="dwg-review-group">
-              <span className="dwg-review-group-label">Pending:</span>
-              {[
-                { id: 'PENDING_OFFICE', label: 'Office', count: processReviewCounts.pendingOffice },
-                { id: 'PENDING_CLIENT', label: 'Client', count: processReviewCounts.pendingClient },
-                { id: 'PENDING_FINAL', label: 'Final', count: processReviewCounts.pendingFinal }
-              ].map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  className={`dwg-chip ${processFilter === ch.id ? 'is-active' : ''}`}
-                  onClick={() => { setProcessFilter((v) => (v === ch.id ? 'ALL' : ch.id)); setTablePage(1); }}
-                >
-                  {ch.label} <strong style={{ marginLeft: '4px' }}>{ch.count}</strong>
-                </button>
-              ))}
-            </div>
-
-            <div className="dwg-review-group">
-              <span className="dwg-review-group-label">Approved:</span>
-              {[
-                { id: 'APPROVED_OFFICE', label: 'Office', count: processReviewCounts.approvedOffice },
-                { id: 'APPROVED_CLIENT', label: 'Client', count: processReviewCounts.approvedClient }
-              ].map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  className={`dwg-chip ${processFilter === ch.id ? 'is-active' : ''}`}
-                  onClick={() => { setProcessFilter((v) => (v === ch.id ? 'ALL' : ch.id)); setTablePage(1); }}
-                >
-                  {ch.label} <strong style={{ marginLeft: '4px' }}>{ch.count}</strong>
-                </button>
-              ))}
-              {(processFilter !== 'ALL' || statusFilter !== 'ALL' || gfcFilter !== 'ALL' || search.trim()) && (
-                <button
-                  type="button"
-                  className="dwg-chip"
-                  title="Reset filters"
-                  onClick={() => {
-                    setProcessFilter('ALL');
-                    setStatusFilter('ALL');
-                    setGfcFilter('ALL');
-                    setSearch('');
-                    setTablePage(1);
-                  }}
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
       </div>
+      )}
+
+      {/* Record count & pagination bar sits cleanly above the table card in Process Drawings */}
+      {isProcessRegister && subTab === 'drawings' && !loading && filteredDrawings.length > 0 && (
+        <div className="dwg-meta-pager-bar is-detached">
+          <div>
+            Total Record: <strong>{drawings.length}</strong> | Current Records: <strong>{filteredDrawings.length}</strong>
+            {selectedDrawingIds.length > 0 && (
+              <span style={{ marginLeft: '10px', color: '#1E1A17', fontWeight: 600 }}>
+                ({selectedDrawingIds.length} selected)
+              </span>
+            )}
+          </div>
+          <div className="dwg-pager-controls">
+            <span className="dwg-page-pill">{safePage} / {totalPages} Pages</span>
+            <button
+              type="button"
+              className="dwg-pager-btn"
+              disabled={safePage <= 1}
+              onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+              aria-label="Previous Page"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              className="dwg-pager-btn"
+              disabled={safePage >= totalPages}
+              onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
+              aria-label="Next Page"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Area by SubTab */}
       <div className="dwg-table-card">
@@ -1505,37 +1709,6 @@ export function DrawingsWorkbench({
             </div>
           ) : isProcessRegister ? (
             <>
-              <div className="dwg-meta-pager-bar">
-                <div>
-                  Total Record: <strong>{drawings.length}</strong> | Current Records: <strong>{filteredDrawings.length}</strong>
-                  {selectedDrawingIds.length > 0 && (
-                    <span style={{ marginLeft: '10px', color: '#1E1A17', fontWeight: 600 }}>
-                      ({selectedDrawingIds.length} selected)
-                    </span>
-                  )}
-                </div>
-                <div className="dwg-pager-controls">
-                  <span className="dwg-page-pill">{safePage} / {totalPages} Pages</span>
-                  <button
-                    type="button"
-                    className="dwg-pager-btn"
-                    disabled={safePage <= 1}
-                    onClick={() => setTablePage((p) => Math.max(1, p - 1))}
-                    aria-label="Previous Page"
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="dwg-pager-btn"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Next Page"
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
               <div className="dwg-table-scroll">
                 <table className="dwg-table dwg-table-dark-head">
                   <thead>
@@ -1639,7 +1812,7 @@ export function DrawingsWorkbench({
                             </span>
                           </td>
                           <td style={{ fontWeight: 600 }}>{revNum}</td>
-                          <td>{d.area || '—'}</td>
+                          <td>{meta.area || '—'}</td>
                           <td style={{ maxWidth: '170px' }}>{meta.stage || meta.discipline || '—'}</td>
                           <td>
                             <div
@@ -3167,7 +3340,7 @@ export function DrawingsWorkbench({
                     const stVal = parsedMeta.reviewMeta?.[stItem.key]?.status || '--';
                     return (
                       <div key={stItem.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ color: '#D4D4D8' }}>{stItem.label}:</span>
+                        <span style={{ color: '#6B5F53', fontWeight: 600 }}>{stItem.label}:</span>
                         <button
                           type="button"
                           className="dwg-lightbox-action-btn"
@@ -3246,22 +3419,22 @@ export function DrawingsWorkbench({
                     placeholder="Enter revision label"
                     value={verForm.versionLabel}
                     onChange={(e) => setVerForm((p) => ({ ...p, versionLabel: e.target.value }))}
-                    style={{ padding: '5px 8px', borderRadius: '4px', border: '1px solid #52525B', background: '#18181B', color: '#FFFFFF', width: '130px' }}
+                    style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #D8CFC4', background: '#FFFFFF', color: '#1E1A17', width: '130px' }}
                   />
                   <input
                     type="text"
                     placeholder="Revision notes..."
                     value={verForm.notes}
                     onChange={(e) => setVerForm((p) => ({ ...p, notes: e.target.value }))}
-                    style={{ padding: '5px 8px', borderRadius: '4px', border: '1px solid #52525B', background: '#18181B', color: '#FFFFFF', width: '210px' }}
+                    style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #D8CFC4', background: '#FFFFFF', color: '#1E1A17', width: '210px' }}
                   />
-                  <label style={{ color: '#E4E4E7' }}>
+                  <label style={{ color: '#4A4036', fontWeight: 500 }}>
                     Primary:{' '}
-                    <input type="file" onChange={(e) => setVerMainSheet(e.target.files?.[0] || null)} style={{ color: '#D4D4D8', fontSize: '11.5px' }} />
+                    <input type="file" onChange={(e) => setVerMainSheet(e.target.files?.[0] || null)} style={{ color: '#4A4036', fontSize: '11.5px' }} />
                   </label>
-                  <label style={{ color: '#E4E4E7' }}>
+                  <label style={{ color: '#4A4036', fontWeight: 500 }}>
                     Sources:{' '}
-                    <input type="file" multiple onChange={(e) => setVerSourceFiles(Array.from(e.target.files || []).slice(0, 3))} style={{ color: '#D4D4D8', fontSize: '11.5px' }} />
+                    <input type="file" multiple onChange={(e) => setVerSourceFiles(Array.from(e.target.files || []).slice(0, 3))} style={{ color: '#4A4036', fontSize: '11.5px' }} />
                   </label>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -3281,7 +3454,7 @@ export function DrawingsWorkbench({
                 {lightbox.files.map((item, idx) => {
                   const cached = lightbox.previewCache[item.key];
                   const ext = getFileExtension(item);
-                  const isImg = String(item.mimeType || '').startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
+                  const isImg = String(cached?.mimeType || item.mimeType || '').startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
                   const isSelected = idx === lightbox.activeIndex;
                   const isChecked = lightbox.checkedIds.includes(item.key);
                   const badgeBg = extColorMap[ext] || '#52525B';
@@ -3308,7 +3481,7 @@ export function DrawingsWorkbench({
                         }}
                         aria-label={`Select ${item.name}`}
                       >
-                        {isChecked && <CheckCircle2 size={12} color="#F59E0B" />}
+                        {isChecked && <CheckCircle2 size={12} color="#7B6F62" />}
                       </button>
 
                       {isImg && cached?.url ? (
@@ -3389,8 +3562,8 @@ export function DrawingsWorkbench({
 
               {lightbox.showDetails && d && (
                 <aside className="dwg-lightbox-drawer">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #353535', paddingBottom: '8px' }}>
-                    <strong style={{ fontSize: '13.5px', color: '#FFFFFF' }}>Drawing Details</strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #EDE7DE', paddingBottom: '8px' }}>
+                    <strong style={{ fontSize: '13.5px', color: '#1E1A17' }}>Drawing Details</strong>
                     <button
                       type="button"
                       className="dwg-lightbox-details-btn"
@@ -3402,17 +3575,17 @@ export function DrawingsWorkbench({
                       Full Inspector
                     </button>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', color: '#D4D4D8' }}>
-                    <div><span style={{ color: '#A1A1AA' }}>Code:</span> <strong>{getDrawingNumber(d)}</strong></div>
-                    <div><span style={{ color: '#A1A1AA' }}>Title:</span> <strong>{d.title || '—'}</strong></div>
-                    <div><span style={{ color: '#A1A1AA' }}>Kind:</span> {d.kind || 'SHEET'}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Area:</span> {d.area || '—'}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Stage:</span> {parsedMeta?.stage || parsedMeta?.discipline || '—'}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Size / Scale:</span> {[d.sheetSize, d.scale].filter(Boolean).join(' · ') || '—'}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Status:</span> {d.status || 'WIP'}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Active Version:</span> {activeItem?.versionLabel || getVersionLabel(latestVer)}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Updated:</span> {formatDateTime(d.updatedAt || d.createdAt)}</div>
-                    <div><span style={{ color: '#A1A1AA' }}>Description:</span> {parsedMeta?.cleanDescription || '—'}</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', color: '#3D352E' }}>
+                    <div><span style={{ color: '#7B6F62' }}>Code:</span> <strong>{getDrawingNumber(d)}</strong></div>
+                    <div><span style={{ color: '#7B6F62' }}>Title:</span> <strong>{d.title || '—'}</strong></div>
+                    <div><span style={{ color: '#7B6F62' }}>Kind:</span> {d.kind || 'SHEET'}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Area:</span> {parsedMeta?.area || d.area || '—'}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Stage:</span> {parsedMeta?.stage || parsedMeta?.discipline || '—'}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Size / Scale:</span> {[d.sheetSize, d.scale].filter(Boolean).join(' · ') || '—'}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Status:</span> {d.status || 'WIP'}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Active Version:</span> {activeItem?.versionLabel || getVersionLabel(latestVer)}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Updated:</span> {formatDateTime(d.updatedAt || d.createdAt)}</div>
+                    <div><span style={{ color: '#7B6F62' }}>Description:</span> {parsedMeta?.cleanDescription || '—'}</div>
                   </div>
                 </aside>
               )}

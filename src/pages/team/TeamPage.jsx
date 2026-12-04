@@ -308,16 +308,22 @@ export function TeamPage() {
     setEditMemberError('');
     try {
       const memberId = selectedMemberForEdit._id || selectedMemberForEdit.id;
-      // 1. Update Profile (name, mobile, designation)
-      await teamService.updateProfile(memberId, {
+      const isSelfEdit = memberId === currentUser?._id || memberId === currentUser?.id || selectedMemberForEdit.email === currentUser?.email;
+      const profilePayload = {
         name: editMemberForm.name.trim(),
         mobile: formattedMobile,
         designation: editMemberForm.designation?.trim() || undefined
-      });
+      };
 
-      // 2. Change Email if modified (PUT /team/users/:id/email)
-      if (editMemberForm.email && editMemberForm.email.trim() !== selectedMemberForEdit.email) {
-        await teamService.changeEmail(memberId, editMemberForm.email.trim());
+      // 1. Update Profile (self uses PATCH /team/me; managers use PATCH /team/users/:id)
+      if (isSelfEdit) {
+        await teamService.updateSelf(profilePayload);
+      } else {
+        await teamService.updateProfile(memberId, profilePayload);
+        // 2. Change Email if modified (PUT /team/users/:id/email - OWNER/ADMIN only)
+        if (editMemberForm.email && editMemberForm.email.trim() !== selectedMemberForEdit.email) {
+          await teamService.changeEmail(memberId, editMemberForm.email.trim());
+        }
       }
 
       setEditMemberModalOpen(false);

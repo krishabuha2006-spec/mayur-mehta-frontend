@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const backendTarget = env.VITE_BACKEND_URL || 'https://mayurmaheta.vercel.app';
+  const backendTarget = env.VITE_BACKEND_URL || 'https://mmdesign.nexallianceit.com';
   const backendHost = backendTarget.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 
   return {
@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       open: false,
       hmr: {
+        protocol: 'ws',
+        host: 'localhost',
         clientPort: 5173
       },
       proxy: {

@@ -71,7 +71,7 @@ export default async function handler(req, res) {
     }
   }
   const queryString = queryParams.toString() ? '?' + queryParams.toString() : '';
-  const backendBase = (process.env.BACKEND_API_URL || 'https://mayurmaheta.vercel.app').replace(/\/+$/, '');
+  const backendBase = (process.env.BACKEND_API_URL || 'https://mmdesign.nexallianceit.com').replace(/\/+$/, '');
   const targetUrl = `${backendBase}/api/${targetPath}${queryString}`;
 
   try {

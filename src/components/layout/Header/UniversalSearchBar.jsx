@@ -24,6 +24,7 @@ import { teamService } from '../../../services/teamService';
 import { directoryService } from '../../../services/directoryService';
 import { drawingService } from '../../../services/drawingService';
 import { rfqService } from '../../../services/rfqService';
+import { driveService } from '../../../services/driveService';
 import './UniversalSearchBar.css';
 
 const QUICK_PAGES = [
@@ -63,6 +64,7 @@ export function UniversalSearchBar() {
   const [liveDirectory, setLiveDirectory] = useState([]);
   const [liveDrawings, setLiveDrawings] = useState([]);
   const [liveRfqs, setLiveRfqs] = useState([]);
+  const [liveDriveFiles, setLiveDriveFiles] = useState([]);
   const [hasLoadedData, setHasLoadedData] = useState(false);
 
   const containerRef = useRef(null);
@@ -76,6 +78,7 @@ export function UniversalSearchBar() {
     setLiveDirectory([]);
     setLiveDrawings([]);
     setLiveRfqs([]);
+    setLiveDriveFiles([]);
     setHasLoadedData(false);
     setQuery('');
     setIsOpen(false);
@@ -142,13 +145,14 @@ export function UniversalSearchBar() {
 
     const timer = setTimeout(async () => {
       try {
-        const [projRes, taskRes, teamRes, dirLookupRes, drawRes, rfqRes] = await Promise.allSettled([
+        const [projRes, taskRes, teamRes, dirLookupRes, drawRes, rfqRes, driveRes] = await Promise.allSettled([
           projectService.getProjects({ search: clean, limit: 10 }),
           taskService.getTasks({ search: clean, limit: 10 }),
           teamService.getDirectory({ search: clean, limit: 10 }),
           directoryService.lookup(clean),
           drawingService.getAllDrawings({ search: clean, limit: 8 }),
-          rfqService.getRfqs({ search: clean, limit: 8 })
+          rfqService.getRfqs({ search: clean, limit: 8 }),
+          driveService.search({ q: clean, limit: 6 })
         ]);
 
         if (cancelled) return;
@@ -170,6 +174,9 @@ export function UniversalSearchBar() {
         }
         if (rfqRes.status === 'fulfilled' && Array.isArray(rfqRes.value?.items)) {
           setLiveRfqs((prev) => mergeUniqueById(rfqRes.value.items, prev));
+        }
+        if (driveRes.status === 'fulfilled' && Array.isArray(driveRes.value?.files)) {
+          setLiveDriveFiles(driveRes.value.files);
         }
       } catch {
         // Keep cached results intact
@@ -292,6 +299,30 @@ export function UniversalSearchBar() {
 
     if (matchedRfqs.length > 0) {
       groups.push({ groupTitle: 'Procurement & RFQs', items: matchedRfqs });
+    }
+
+    // 4b. Drive Files
+    const matchedDriveFiles = liveDriveFiles
+      .filter((f) => {
+        const name = (f.name || f.originalName || f.fileName || '').toLowerCase();
+        return name.includes(clean);
+      })
+      .slice(0, 4)
+      .map((f) => {
+        const fid = f._id || f.id;
+        const folderId = f.folderId || f.folder?._id || f.folder?.id || '';
+        return {
+          id: `drv_${fid}`,
+          title: f.name || f.originalName || f.fileName || 'Drive File',
+          category: 'Drive',
+          route: folderId ? `${ROUTES.STORAGE}?folderId=${folderId}` : ROUTES.STORAGE,
+          icon: FolderArchive,
+          sub: f.projectName || f.mimeType || 'Studio Drive file'
+        };
+      });
+
+    if (matchedDriveFiles.length > 0) {
+      groups.push({ groupTitle: 'Drive Files', items: matchedDriveFiles });
     }
 
     // 5. Directory (Clients, ACVC Partners, Employees) & Studio Team

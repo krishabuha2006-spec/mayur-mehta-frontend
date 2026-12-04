@@ -115,7 +115,7 @@ export function LibraryPage() {
   const [boqForm, setBoqForm] = useState({ category: '', type: 'Civil & Finishing' });
 
   useEffect(() => {
-    try { localStorage.setItem('mm_boq_library', JSON.stringify(boqItems)); } catch {}
+    try { localStorage.setItem('mm_boq_library', JSON.stringify(boqItems)); } catch { }
   }, [boqItems]);
   const [items, setItems] = useState([]);
   const [boards, setBoards] = useState([]);
@@ -241,7 +241,7 @@ export function LibraryPage() {
       };
       if (searchTerm.trim()) params.search = searchTerm.trim();
       if (activeCategory !== 'All') params.category = activeCategory;
-      if (showFavouritesOnly) params.favourites = 'true';
+      if (showFavouritesOnly) params.favourite = true;
 
       const res = await libraryService.getItems(params);
       setItems(Array.isArray(res?.items) ? res.items : []);
@@ -293,15 +293,15 @@ export function LibraryPage() {
   const refreshAggregations = useCallback(() => {
     libraryService.getFacets().then((res) => {
       if (res) setFacets(res);
-    }).catch(() => {});
+    }).catch(() => { });
 
     libraryService.getStorageUsage().then((res) => {
       if (res) setStorageUsage(res);
-    }).catch(() => {});
+    }).catch(() => { });
 
     libraryService.getTags().then((tags) => {
       if (Array.isArray(tags)) setTagSuggestions(tags);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -309,7 +309,7 @@ export function LibraryPage() {
     projectService.getProjects({ limit: 100 }).then((res) => {
       const list = Array.isArray(res) ? res : (res?.projects || res?.data || []);
       setStudioProjects(Array.isArray(list) ? list : []);
-    }).catch(() => {});
+    }).catch(() => { });
   }, [refreshAggregations]);
 
   const categoryFilterList = useMemo(() => {
@@ -921,7 +921,7 @@ export function LibraryPage() {
       await libraryService.addBoardEntry(selectedBoard._id || selectedBoard.id, {
         itemId: selectedItemForBoard,
         note: entryNote.trim() || undefined,
-        areaId: entryArea.trim() || undefined
+        areaName: entryArea.trim() || undefined
       });
       showToast('Item added to mood board.');
       setAddEntryModalOpen(false);
@@ -974,14 +974,14 @@ export function LibraryPage() {
               {activeTab === 'REFERENCE'
                 ? 'Reference Library'
                 : activeTab === 'PORTFOLIO'
-                ? 'Studio Portfolio'
-                : activeTab === 'BOARDS'
-                ? 'Mood Boards & Shortlists'
-                : activeTab === 'BOQ'
-                ? 'BOQ Library'
-                : activeTab === 'TRASH'
-                ? 'Library Trash Retention'
-                : 'Materials Library'}
+                  ? 'Studio Portfolio'
+                  : activeTab === 'BOARDS'
+                    ? 'Mood Boards & Shortlists'
+                    : activeTab === 'BOQ'
+                      ? 'BOQ Library'
+                      : activeTab === 'TRASH'
+                        ? 'Library Trash Retention'
+                        : 'Materials Library'}
             </h1>
             {storageUsage && (
               <span className="library-storage-badge" title="Live storage usage from GET /library/usage">
@@ -1936,7 +1936,7 @@ export function LibraryPage() {
                   if (lastPart.length >= 1) {
                     libraryService.getTags(lastPart).then((tags) => {
                       if (Array.isArray(tags)) setTagSuggestions(tags);
-                    }).catch(() => {});
+                    }).catch(() => { });
                   }
                 }}
               />

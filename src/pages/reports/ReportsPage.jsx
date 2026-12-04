@@ -137,11 +137,9 @@ export function ReportsPage() {
   const buildDateParams = useCallback(() => {
     const params = {};
     if (dateRange.startDate) {
-      params.startDate = dateRange.startDate;
       params.from = dateRange.startDate;
     }
     if (dateRange.endDate) {
-      params.endDate = dateRange.endDate;
       params.to = dateRange.endDate;
     }
     return params;
@@ -189,7 +187,7 @@ export function ReportsPage() {
         const bucket = monthBuckets.find((b) => b.key === key);
         if (bucket) {
           bucket.planned += 1;
-          if (t.status === 'DONE') bucket.completed += 1;
+          if (t.status === 'DONE' || t.status === 'COMPLETED' || t.status === 'Completed') bucket.completed += 1;
         }
       });
 
@@ -207,7 +205,7 @@ export function ReportsPage() {
     try {
       const [hrsRes, cmpRes, summaryRes] = await Promise.allSettled([
         reportService.getWorkedHours({ ...params, groupBy: hoursGroupBy }),
-        reportService.getHoursCompare(params),
+        reportService.getHoursCompare(),
         timeService.getTimeSummary()
       ]);
       if (hrsRes.status === 'fulfilled') setHoursRows(extractArray(hrsRes.value));
@@ -294,7 +292,9 @@ export function ReportsPage() {
       const totalTasksFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.totalTasks || 0), 0);
       const completedFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.completedTasks || 0), 0);
       const totalTasks = totalTasksFromReport || tasks.length;
-      const completedTasks = totalTasksFromReport > 0 ? completedFromReport : tasks.filter((t) => t.status === 'DONE').length;
+      const completedTasks = totalTasksFromReport > 0
+        ? completedFromReport
+        : tasks.filter((t) => t.status === 'DONE' || t.status === 'COMPLETED' || t.status === 'Completed').length;
       const deliveryRate = totalTasks > 0 ? `${Math.round((completedTasks / totalTasks) * 100)}%` : '0%';
 
       const typologyList = Object.entries(typologyMap).map(([name, stat], idx) => ({
@@ -339,7 +339,7 @@ export function ReportsPage() {
       const [tsRes, hrsRes, cmpRes] = await Promise.allSettled([
         reportService.getHoursTimesheet(params),
         reportService.getWorkedHours({ ...params, groupBy: 'user' }),
-        reportService.getHoursCompare(params)
+        reportService.getHoursCompare()
       ]);
       if (tsRes.status === 'fulfilled') setTimesheetMatrix(tsRes.value);
       if (hrsRes.status === 'fulfilled') setHoursRows(extractArray(hrsRes.value));
@@ -376,7 +376,7 @@ export function ReportsPage() {
     setProjectDrilldown({ title: row.name || row.projectName || 'Project Summary', data: null });
     setDrillLoading(true);
     try {
-      const data = await reportService.getProjectSummary(projId, buildDateParams());
+      const data = await reportService.getProjectSummary(projId);
       setProjectDrilldown({ title: row.name || row.projectName || 'Project Summary', data });
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to fetch project summary'), 'error');
@@ -609,7 +609,7 @@ export function ReportsPage() {
             <div className="kpi-card">
               <p className="kpi-label">Completed</p>
               <p className="kpi-number" style={{ color: '#18794E' }}>
-                {byStatus.COMPLETED ?? rawTasks.filter((t) => t.status === 'DONE').length}
+                {byStatus.COMPLETED ?? rawTasks.filter((t) => t.status === 'DONE' || t.status === 'COMPLETED' || t.status === 'Completed').length}
               </p>
               <span className="kpi-trend positive"><ArrowUpRight size={14} /> Delivered tasks</span>
             </div>
@@ -1090,7 +1090,7 @@ export function ReportsPage() {
                     <tr key={t._id || t.id || idx}>
                       <td><strong>{t.title}</strong></td>
                       <td>{t.projectName || t.project?.name || '-'}</td>
-                      <td><Badge variant={t.status === 'DONE' ? 'success' : 'neutral'}>{t.status}</Badge></td>
+                      <td><Badge variant={(t.status === 'DONE' || t.status === 'COMPLETED') ? 'success' : 'neutral'}>{t.status}</Badge></td>
                       <td>{t.dueDate ? new Date(t.dueDate).toLocaleDateString() : '-'}</td>
                     </tr>
                   ))

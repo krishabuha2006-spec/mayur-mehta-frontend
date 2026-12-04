@@ -25,6 +25,7 @@ export function MailDropdown() {
   const [loading, setLoading] = useState(false);
 
   const mailCount = headerBadges?.mailCount || 0;
+  const isSuperAdmin = (user?.role || '').toUpperCase() === 'SUPER_ADMIN';
 
   const fetchMailData = useCallback(async () => {
     setLoading(true);
@@ -34,9 +35,8 @@ export function MailDropdown() {
       const list = res?.notifications || [];
       setNotices(list);
 
-      // 2. If Super Admin or Owner, also fetch Email Outbox logs
-      const role = (user?.role || '').toUpperCase();
-      if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN') {
+      // 2. Super Admin only: fetch platform Email Outbox logs
+      if (isSuperAdmin) {
         try {
           const outboxRes = await adminService.getEmailOutbox({ limit: 15 });
           const outboxList = Array.isArray(outboxRes) ? outboxRes : outboxRes?.items || outboxRes?.emails || [];
@@ -50,7 +50,7 @@ export function MailDropdown() {
     } finally {
       setLoading(false);
     }
-  }, [user?.role]);
+  }, [isSuperAdmin]);
 
   const formatTime = (dateStr) => {
     if (!dateStr) return '';
@@ -111,13 +111,15 @@ export function MailDropdown() {
           >
             Dispatches ({notices.length})
           </button>
-          <button
-            type="button"
-            className={`mail-tab-btn ${tab === 'OUTBOX' ? 'active' : ''}`}
-            onClick={() => setTab('OUTBOX')}
-          >
-            Email Outbox ({outbox.length})
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              className={`mail-tab-btn ${tab === 'OUTBOX' ? 'active' : ''}`}
+              onClick={() => setTab('OUTBOX')}
+            >
+              Email Outbox ({outbox.length})
+            </button>
+          )}
         </div>
 
         {/* Items List */}
@@ -206,13 +208,23 @@ export function MailDropdown() {
           >
             Audit Logs
           </button>
-          <button
-            type="button"
-            className="mail-footer-link highlight"
-            onClick={() => navigate('/admin')}
-          >
-            Super Admin Outbox &rarr;
-          </button>
+          {isSuperAdmin ? (
+            <button
+              type="button"
+              className="mail-footer-link highlight"
+              onClick={() => navigate('/admin')}
+            >
+              Super Admin Outbox &rarr;
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="mail-footer-link highlight"
+              onClick={() => navigate('/settings')}
+            >
+              Notification Preferences &rarr;
+            </button>
+          )}
         </div>
       </div>
     </Dropdown>

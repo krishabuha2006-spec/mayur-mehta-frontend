@@ -306,8 +306,10 @@ export const vendorPortalService = {
       ? data.photos.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean)
       : [];
 
+    const pct = Number(data.reportedPercent ?? data.progressPercent ?? 0);
     const body = {
-      progressPercent: Number(data.progressPercent),
+      reportedPercent: pct,
+      progressPercent: pct,
       ...(summaryText ? { summary: summaryText } : {}),
       ...(photoUrls.length > 0 ? { photos: photoUrls } : {})
     };
