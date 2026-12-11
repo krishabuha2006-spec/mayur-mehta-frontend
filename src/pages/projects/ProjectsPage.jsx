@@ -347,10 +347,18 @@ export function ProjectsPage() {
   const loadSitePhotos = useCallback(async (knownProjects = []) => {
     setPhotosLoading(true);
     try {
-      const rawFiles = [];
-      if (knownProjects.length > 0) {
+      let rawFiles = [];
+      // Fast path: 1 single GET /drive/search?type=IMAGE instead of browsing 20 projects one by one
+      try {
+        const searchRes = await driveService.search({ type: 'IMAGE', limit: 40 });
+        if (Array.isArray(searchRes?.files) && searchRes.files.length > 0) {
+          rawFiles = searchRes.files;
+        }
+      } catch {}
+
+      if (rawFiles.length === 0 && knownProjects.length > 0) {
         const browseResults = await Promise.allSettled(
-          knownProjects.slice(0, 20).map((p) => driveService.browse({ space: 'PROJECT', projectId: p._id || p.id }))
+          knownProjects.slice(0, 8).map((p) => driveService.browse({ space: 'PROJECT', projectId: p._id || p.id }))
         );
         const siteFolderLookups = [];
         browseResults.forEach((br, idx) => {
@@ -3123,8 +3131,28 @@ export function ProjectsPage() {
                         <span className="spec-value-budget">{formatBudget(viewModalProject) || '—'}</span>
                       </div>
                       <div className="spec-item">
-                        <span className="spec-label">Client Portal Code</span>
-                        <span className="spec-value-code">{viewModalProject.projectCode}</span>
+                        <span className="spec-label">Client Portal</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span className="spec-value-code">{viewModalProject.projectCode}</span>
+                          <Button
+                            size="sm"
+                            variant={viewModalProject.clientPortalEnabled === false ? 'secondary' : 'primary'}
+                            onClick={async () => {
+                              const pid = viewModalProject._id || viewModalProject.id;
+                              const nextEnabled = viewModalProject.clientPortalEnabled === false;
+                              try {
+                                await projectService.setClientPortalVisibility(pid, nextEnabled);
+                                setViewModalProject((prev) => ({ ...prev, clientPortalEnabled: nextEnabled }));
+                                setProjects((prev) => prev.map((p) => ((p._id || p.id) === pid ? { ...p, clientPortalEnabled: nextEnabled } : p)));
+                                showToast(nextEnabled ? 'Client Portal enabled for this project.' : 'Client Portal hidden for this project.');
+                              } catch (err) {
+                                showToast(extractErrorMessage(err, 'Failed to update Client Portal visibility'), 'error');
+                              }
+                            }}
+                          >
+                            {viewModalProject.clientPortalEnabled === false ? 'Portal: Off (Enable)' : 'Portal: Visible'}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </div>

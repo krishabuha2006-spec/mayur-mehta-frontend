@@ -21,12 +21,14 @@ import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
 import { adminService } from '../../services/adminService';
+import { useConfirm } from '../../context/ConfirmationContext';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { formatDate } from '../../utils/formatDate';
 import './SuperAdminPage.css';
 import './SuperAdminEmailOutbox.css';
 
 export function SuperAdminEmailOutbox({ onNotification }) {
+  const confirm = useConfirm();
   const [stats, setStats] = useState({
     pending: 0,
     sending: 0,
@@ -146,7 +148,13 @@ export function SuperAdminEmailOutbox({ onNotification }) {
   // 4. POST /admin/email-outbox/{id}/cancel
   const handleCancel = async (id, e) => {
     e?.stopPropagation();
-    if (!window.confirm('Are you sure you want to cancel this outbound email?')) return;
+    const ok = await confirm({
+      title: 'Cancel Outbound Email?',
+      message: 'Are you sure you want to cancel this outbound email?',
+      confirmText: 'Cancel Email',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     setActionLoadingId(id);
     try {

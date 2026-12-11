@@ -76,6 +76,7 @@ import {
 import { SuperAdminBilling } from './SuperAdminBilling';
 import { SuperAdminAnalytics } from './SuperAdminAnalytics';
 import { SuperAdminEmailOutbox } from './SuperAdminEmailOutbox';
+import { SuperAdminClientAccounts } from './SuperAdminClientAccounts';
 import './SuperAdminPage.css';
 
 // =============================================================================
@@ -1512,6 +1513,18 @@ export function SuperAdminPage() {
               <span className="nav-text">Email Outbox</span>
               <span className="nav-live-dot-pulse" style={{ background: 'var(--accent)' }} title="Outbox Queue Monitor" />
             </button>
+
+            <button
+              type="button"
+              className={`admin-nav-item ${activeTab === 'clients' ? 'is-active' : ''}`}
+              onClick={() => {
+                setActiveTab('clients');
+                setMobileSidebarOpen(false);
+              }}
+            >
+              <Users size={18} className="nav-icon" />
+              <span className="nav-text">Client Accounts</span>
+            </button>
           </nav>
         </div>
 
@@ -1584,6 +1597,7 @@ export function SuperAdminPage() {
                   {activeTab === 'plans' && 'Plans & Subscriptions'}
                   {activeTab === 'audit' && 'Security Audit Trail'}
                   {activeTab === 'outbox' && 'Email Outbox'}
+                  {activeTab === 'clients' && 'Client Accounts'}
                 </span>
               </div>
               <h1 className="admin-page-title">
@@ -1593,6 +1607,7 @@ export function SuperAdminPage() {
                 {activeTab === 'plans' && 'Subscription Plans & Pricing'}
                 {activeTab === 'audit' && 'Security & Tenant Activity Audit'}
                 {activeTab === 'outbox' && 'Transactional Email Outbox & Queue Monitor'}
+                {activeTab === 'clients' && 'External Client Portal Accounts'}
               </h1>
             </div>
           </div>
@@ -2775,6 +2790,13 @@ export function SuperAdminPage() {
       {activeTab === 'outbox' && (
         <SuperAdminEmailOutbox
           onNotification={showNotification}
+        />
+      )}
+
+      {/* TAB 6: EXTERNAL CLIENT PORTAL ACCOUNTS (M2.6) */}
+      {activeTab === 'clients' && (
+        <SuperAdminClientAccounts
+          showToast={(msg, type = 'success') => showNotification(msg, type)}
         />
       )}
             </>

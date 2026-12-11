@@ -22,7 +22,8 @@ import {
   Share2,
   BarChart2,
   ClipboardCheck,
-  Receipt
+  Receipt,
+  ShieldCheck
 } from 'lucide-react';
 import { rfqService } from '../../services/rfqService';
 import { directoryService } from '../../services/directoryService';
@@ -127,6 +128,66 @@ export function ProcurementWorkbench({
   const [gatePrompt, setGatePrompt] = useState(null); // { type: 'reopen'|'cancel', title }
   const [gateDueDate, setGateDueDate] = useState('');
   const [gateReason, setGateReason] = useState('');
+
+  // Vendor Portal Connect Codes & Link Admin Modal
+  const [vendorCodesOpen, setVendorCodesOpen] = useState(false);
+  const [vendorCodePartnerId, setVendorCodePartnerId] = useState('');
+  const [vendorCodesList, setVendorCodesList] = useState([]);
+  const [vendorCodesLoading, setVendorCodesLoading] = useState(false);
+  const [generatingVendorCode, setGeneratingVendorCode] = useState(false);
+
+  const loadVendorCodes = async (partnerId) => {
+    if (!partnerId) {
+      setVendorCodesList([]);
+      return;
+    }
+    setVendorCodesLoading(true);
+    try {
+      const res = await rfqService.getVendorConnectCodes(partnerId);
+      setVendorCodesList(Array.isArray(res?.items) ? res.items : []);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to load vendor connect codes'), 'error');
+      setVendorCodesList([]);
+    } finally {
+      setVendorCodesLoading(false);
+    }
+  };
+
+  const handleGenerateVendorCode = async () => {
+    if (!vendorCodePartnerId) return;
+    setGeneratingVendorCode(true);
+    try {
+      await rfqService.generateVendorConnectCode(vendorCodePartnerId, {});
+      showToast('Vendor Connect Code generated.');
+      await loadVendorCodes(vendorCodePartnerId);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to generate vendor connect code'), 'error');
+    } finally {
+      setGeneratingVendorCode(false);
+    }
+  };
+
+  const handleRevokeVendorCode = async (codeId) => {
+    if (!vendorCodePartnerId || !codeId) return;
+    try {
+      await rfqService.revokeVendorConnectCode(vendorCodePartnerId, codeId);
+      showToast('Unused connect code revoked.');
+      await loadVendorCodes(vendorCodePartnerId);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to revoke connect code'), 'error');
+    }
+  };
+
+  const handleRevokeVendorLink = async (linkId) => {
+    if (!linkId) return;
+    try {
+      await rfqService.revokeVendorLink(linkId, { reason: 'Revoked from Procurement Workbench' });
+      showToast('Active vendor portal link revoked.');
+      if (vendorCodePartnerId) await loadVendorCodes(vendorCodePartnerId);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to revoke vendor link'), 'error');
+    }
+  };
   const [submittingGate, setSubmittingGate] = useState(false);
 
   // BOQ Items state
@@ -797,6 +858,21 @@ export function ProcurementWorkbench({
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={ShieldCheck}
+              onClick={() => {
+                setVendorCodesOpen(true);
+                const firstPid = vendorCodePartnerId || getId(partners[0]);
+                if (firstPid) {
+                  setVendorCodePartnerId(firstPid);
+                  loadVendorCodes(firstPid);
+                }
+              }}
+            >
+              Vendor Portal Codes
+            </Button>
             <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadRfqs}>
               Refresh
             </Button>
@@ -1830,6 +1906,112 @@ export function ProcurementWorkbench({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* VENDOR PORTAL CONNECT CODES & LINKS MODAL */}
+      <Modal
+        isOpen={vendorCodesOpen}
+        onClose={() => setVendorCodesOpen(false)}
+        title="Vendor Portal Connect Codes & Links"
+        size="md"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              className="rfq-select"
+              style={{ flex: 1, minWidth: '220px' }}
+              value={vendorCodePartnerId}
+              onChange={(e) => {
+                setVendorCodePartnerId(e.target.value);
+                loadVendorCodes(e.target.value);
+              }}
+            >
+              <option value="">Select ACVC Partner...</option>
+              {partners.map((p) => (
+                <option key={getId(p)} value={getId(p)}>
+                  {p.name || p.companyName} {p.trade ? `(${p.trade})` : ''}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              icon={Plus}
+              disabled={!vendorCodePartnerId || generatingVendorCode}
+              onClick={handleGenerateVendorCode}
+            >
+              {generatingVendorCode ? 'Generating...' : 'Generate Code'}
+            </Button>
+          </div>
+
+          {vendorCodesLoading ? (
+            <div style={{ fontSize: '12.5px', color: '#7B6F62', padding: '12px 0' }}>Loading partner codes...</div>
+          ) : vendorCodesList.length === 0 ? (
+            <div style={{ fontSize: '12.5px', color: '#7B6F62', padding: '12px 0' }}>
+              No connect codes issued for this partner yet.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
+              {vendorCodesList.map((c) => {
+                const cid = getId(c);
+                const codeStr = c.code || c.connectCode || '';
+                const linkId = c.linkId || c.vendorLinkId || c.link?._id || c.link?.id;
+                const statusStr = String(c.status || (c.usedAt ? 'CLAIMED' : 'ACTIVE')).toUpperCase();
+                return (
+                  <div
+                    key={cid}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #E5DFD5',
+                      background: '#FAF8F5'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '13.5px', letterSpacing: '0.06em', color: '#1E1A17' }}>
+                        {codeStr || cid}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: '#6B5F53' }}>
+                        Status: <strong>{statusStr}</strong>
+                        {c.expiresAt ? ` · Expires ${formatDate(c.expiresAt)}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      {codeStr && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(codeStr).catch(() => {});
+                            showToast(`Copied code ${codeStr}`);
+                          }}
+                        >
+                          Copy
+                        </Button>
+                      )}
+                      {statusStr === 'ACTIVE' && !c.usedAt && (
+                        <Button type="button" size="sm" variant="danger" onClick={() => handleRevokeVendorCode(cid)}>
+                          Revoke Code
+                        </Button>
+                      )}
+                      {linkId && statusStr !== 'REVOKED' && (
+                        <Button type="button" size="sm" variant="danger" onClick={() => handleRevokeVendorLink(linkId)}>
+                          Revoke Link
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </Modal>
         </>
       )}

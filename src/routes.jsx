@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout/AppLayout';
 import { ProtectedRoute } from './components/guards/ProtectedRoute';
@@ -6,43 +6,54 @@ import { AdminProtectedRoute } from './components/guards/AdminProtectedRoute';
 import { RoleRoute } from './components/guards/RoleGuards';
 import { ROLES } from './constants/enums';
 
-// Pages
+// Eager Auth Pages (instant initial render)
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { SetPasswordPage } from './pages/auth/SetPasswordPage';
 import { UnsubscribePage } from './pages/auth/UnsubscribePage';
-import { DashboardPage } from './pages/dashboard/DashboardPage';
-import { ProjectsPage } from './pages/projects/ProjectsPage';
-import { ProjectWorkspacePage } from './pages/projects/ProjectWorkspacePage';
-import { DrawingsPage } from './pages/drawings/DrawingsPage';
-import { ProcurementPage } from './pages/procurement/ProcurementPage';
-import { TasksPage } from './pages/tasks/TasksPage';
-import { ApprovalsPage } from './pages/approvals/ApprovalsPage';
-import { LogsPage } from './pages/logs/LogsPage';
-import { LibraryPage } from './pages/library/LibraryPage';
-import { StoragePage } from './pages/storage/StoragePage';
-import { DirectoryPage } from './pages/directory/DirectoryPage';
-import { StickyNotesPage } from './pages/notes/StickyNotesPage';
-import { ShortcutsPage } from './pages/shortcuts/ShortcutsPage';
-import { ChatPage } from './pages/chat/ChatPage';
-import { TeamPage } from './pages/team/TeamPage';
-import { BillingPage } from './pages/billing/BillingPage';
-import { ReportsPage } from './pages/reports/ReportsPage';
-// import { KnowledgeBasePage } from './pages/support/KnowledgeBasePage';
-import { SupportTicketsPage } from './pages/support/SupportTicketsPage';
-import { SettingsPage } from './pages/settings/SettingsPage';
-import { SuperAdminPage } from './pages/admin/SuperAdminPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminForgotPasswordPage } from './pages/admin/AdminForgotPasswordPage';
 import { AdminResetPasswordPage } from './pages/admin/AdminResetPasswordPage';
-import { ClientPortalPage } from './pages/portal/ClientPortalPage';
-import { VendorPortalPage } from './pages/portal/VendorPortalPage';
+
+// Lazy-loaded Workspace, Portal & Admin Modules (route-level code splitting)
+const lazyNamed = (loader, exportName) =>
+  lazy(() => loader().then((m) => ({ default: m[exportName] || m.default })));
+
+const DashboardPage = lazyNamed(() => import('./pages/dashboard/DashboardPage'), 'DashboardPage');
+const ProjectsPage = lazyNamed(() => import('./pages/projects/ProjectsPage'), 'ProjectsPage');
+const ProjectWorkspacePage = lazyNamed(() => import('./pages/projects/ProjectWorkspacePage'), 'ProjectWorkspacePage');
+const DrawingsPage = lazyNamed(() => import('./pages/drawings/DrawingsPage'), 'DrawingsPage');
+const ProcurementPage = lazyNamed(() => import('./pages/procurement/ProcurementPage'), 'ProcurementPage');
+const TasksPage = lazyNamed(() => import('./pages/tasks/TasksPage'), 'TasksPage');
+const ApprovalsPage = lazyNamed(() => import('./pages/approvals/ApprovalsPage'), 'ApprovalsPage');
+const LogsPage = lazyNamed(() => import('./pages/logs/LogsPage'), 'LogsPage');
+const LibraryPage = lazyNamed(() => import('./pages/library/LibraryPage'), 'LibraryPage');
+const StoragePage = lazyNamed(() => import('./pages/storage/StoragePage'), 'StoragePage');
+const DirectoryPage = lazyNamed(() => import('./pages/directory/DirectoryPage'), 'DirectoryPage');
+const StickyNotesPage = lazyNamed(() => import('./pages/notes/StickyNotesPage'), 'StickyNotesPage');
+const ShortcutsPage = lazyNamed(() => import('./pages/shortcuts/ShortcutsPage'), 'ShortcutsPage');
+const ChatPage = lazyNamed(() => import('./pages/chat/ChatPage'), 'ChatPage');
+const TeamPage = lazyNamed(() => import('./pages/team/TeamPage'), 'TeamPage');
+const BillingPage = lazyNamed(() => import('./pages/billing/BillingPage'), 'BillingPage');
+const ReportsPage = lazyNamed(() => import('./pages/reports/ReportsPage'), 'ReportsPage');
+const SupportTicketsPage = lazyNamed(() => import('./pages/support/SupportTicketsPage'), 'SupportTicketsPage');
+const SettingsPage = lazyNamed(() => import('./pages/settings/SettingsPage'), 'SettingsPage');
+const SuperAdminPage = lazyNamed(() => import('./pages/admin/SuperAdminPage'), 'SuperAdminPage');
+const ClientPortalPage = lazyNamed(() => import('./pages/portal/ClientPortalPage'), 'ClientPortalPage');
+const VendorPortalPage = lazyNamed(() => import('./pages/portal/VendorPortalPage'), 'VendorPortalPage');
+
+const RouteFallback = (
+  <div style={{ padding: '48px 24px', textAlign: 'center', color: '#7B6F62', fontSize: '13.5px', fontWeight: 500 }}>
+    Loading studio workspace...
+  </div>
+);
 
 import { ROUTES } from './constants/routes';
 
 export function AppRoutes() {
   return (
+    <Suspense fallback={RouteFallback}>
     <Routes>
       {/* Tenant Public Auth & Client Portal Routes */}
       <Route path={ROUTES.LOGIN} element={<LoginPage />} />
@@ -129,6 +140,7 @@ export function AppRoutes() {
       {/* Catch-all redirect */}
       <Route path="*" element={<Navigate to={ROUTES.DASHBOARD} replace />} />
     </Routes>
+    </Suspense>
   );
 }
 

@@ -1235,3 +1235,281 @@
   border: 1px solid #E8E1D8;
   border-radius: 10px;
 }
+
+/* =========================================================================
+   ADD PROCESS / GFC DRAWING TWO-PANE WIZARD MODAL (WARM ARCHITECTURAL THEME)
+   ========================================================================= */
+.dwg-wizard-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  background: rgba(30, 26, 23, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.dwg-wizard-shell {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  background: #FFFFFF;
+  border: 1px solid #E5DFD5;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(30, 26, 23, 0.22);
+  display: flex;
+  overflow: hidden;
+}
+
+.dwg-wizard-sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  background: #FAF8F5;
+  border-right: 1px solid #EAE3D8;
+  display: flex;
+  flex-direction: column;
+}
+
+.dwg-wizard-sidebar-title {
+  padding: 18px 18px 14px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #2C2520;
+  border-bottom: 1px solid #EAE3D8;
+}
+
+.dwg-wizard-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+}
+
+.dwg-wizard-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 11px 18px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: #5A5147;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.dwg-wizard-nav-btn:hover {
+  background: #F3EFE8;
+  color: #2C2520;
+}
+
+.dwg-wizard-nav-btn.is-active {
+  background: #FFFFFF;
+  color: #7B6F62;
+  font-weight: 700;
+  border-left: 3px solid #7B6F62;
+  padding-left: 15px;
+}
+
+.dwg-wizard-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+}
+
+.dwg-wizard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px 12px;
+  border-bottom: 1px solid #F1ECE4;
+}
+
+.dwg-wizard-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #2C2520;
+}
+
+.dwg-wizard-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #6B5F53;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.dwg-wizard-close:hover {
+  background: #F4EFE7;
+  color: #1E1A17;
+}
+
+.dwg-wizard-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dwg-wizard-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: start;
+  gap: 12px;
+}
+
+.dwg-wizard-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #4A4036;
+  padding-top: 9px;
+}
+
+.dwg-wizard-req-star {
+  color: #DC2626;
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.dwg-wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dwg-wizard-err {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #DC2626;
+}
+
+.dwg-wizard-seg {
+  display: inline-flex;
+  background: #F3EFE8;
+  border: 1px solid #E5DFD5;
+  border-radius: 9px;
+  padding: 3px;
+  width: fit-content;
+}
+
+.dwg-wizard-seg-btn {
+  padding: 6px 18px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5A5147;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.dwg-wizard-seg-btn.is-active {
+  background: #FFFFFF;
+  color: #7B6F62;
+  border: 1px solid #7B6F62;
+  box-shadow: 0 1px 3px rgba(30, 26, 23, 0.08);
+}
+
+.dwg-wizard-dropzone {
+  border: 1.5px dashed #B9AFA3;
+  border-radius: 10px;
+  background: #FAF8F5;
+  padding: 18px 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  position: relative;
+}
+
+.dwg-wizard-dropzone:hover,
+.dwg-wizard-dropzone.is-drag {
+  border-color: #7B6F62;
+  background: #F4EFE7;
+}
+
+.dwg-wizard-dropzone.has-error {
+  border-color: #DC2626;
+}
+
+.dwg-wizard-dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dwg-wizard-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #E5DFD5;
+}
+
+.dwg-wizard-btn-close {
+  padding: 12px 16px;
+  border: none;
+  border-right: 1px solid #E5DFD5;
+  background: #FFFFFF;
+  color: #7B6F62;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.dwg-wizard-btn-close:hover {
+  background: #FAF8F5;
+}
+
+.dwg-wizard-btn-next {
+  padding: 12px 16px;
+  border: none;
+  background: #7B6F62;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.dwg-wizard-btn-next:hover:not(:disabled) {
+  background: #675C50;
+}
+
+.dwg-wizard-btn-next:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+@media (max-width: 680px) {
+  .dwg-wizard-shell {
+    flex-direction: column;
+  }
+  .dwg-wizard-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #EAE3D8;
+  }
+  .dwg-wizard-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .dwg-wizard-label {
+    padding-top: 0;
+  }
+}

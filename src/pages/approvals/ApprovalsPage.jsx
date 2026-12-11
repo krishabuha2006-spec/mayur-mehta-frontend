@@ -33,9 +33,11 @@ import { approvalService } from '../../services/approvalService';
 import { projectService } from '../../services/projectService';
 import { directoryService } from '../../services/directoryService';
 import { useAuth } from '../../hooks/useAuth';
+import { useConfirm } from '../../context/ConfirmationContext';
 import './ApprovalsPage.css';
 
 export function ApprovalsPage() {
+  const confirm = useConfirm();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
@@ -179,7 +181,13 @@ export function ApprovalsPage() {
 
   const handleWithdraw = async (item) => {
     if (!item?.approvalId) return;
-    if (!window.confirm(`Withdraw approval request "${item.title}"?`)) return;
+    const ok = await confirm({
+      title: 'Withdraw Approval Request?',
+      message: `Withdraw approval request "${item.title}"?`,
+      confirmText: 'Withdraw',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await approvalService.withdrawApproval(item.approvalId, 'Withdrawn by firm team');
       showToast('Approval request withdrawn.');

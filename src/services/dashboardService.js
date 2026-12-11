@@ -6,6 +6,31 @@ import { teamService } from './teamService';
 import { companyService } from './companyService';
 import { billingService } from './billingService';
 
+// Short-lived request deduplication cache so Dashboard KPIs + 10 widgets share 1 API call per resource
+const DASH_CACHE_TTL_MS = 8000;
+const _dashCache = new Map();
+
+function cachedFetch(key, fetcher) {
+  const now = Date.now();
+  const entry = _dashCache.get(key);
+  if (entry) {
+    if (entry.promise) return entry.promise;
+    if (now - entry.ts < DASH_CACHE_TTL_MS) return Promise.resolve(entry.value);
+  }
+  const promise = Promise.resolve()
+    .then(fetcher)
+    .then((val) => {
+      _dashCache.set(key, { value: val, ts: Date.now(), promise: null });
+      return val;
+    })
+    .catch((err) => {
+      _dashCache.delete(key);
+      throw err;
+    });
+  _dashCache.set(key, { promise, ts: now });
+  return promise;
+}
+
 function getCurrentUserId(explicitUserId = null) {
   if (explicitUserId) return String(explicitUserId);
   try {
@@ -136,31 +161,37 @@ function mergeWithDefaultLayout(storedWidgets = []) {
 }
 
 async function fetchScopedTasksWithBuckets(scope = 'user') {
-  if (scope === 'user') {
+  return cachedFetch(`tasks_${scope}`, async () => {
+    if (scope === 'user') {
+      try {
+        const myData = await taskService.getMyTasks();
+        const grouped = [
+          ...(myData?.overdue || []),
+          ...(myData?.today || []),
+          ...(myData?.thisWeek || []),
+          ...(myData?.later || []),
+          ...(myData?.noDueDate || [])
+        ];
+        const seen = new Set();
+        const list = grouped.filter((t) => {
+          const id = t?._id || t?.id;
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        return { list, myData };
+      } catch {
+        return { list: [], myData: null };
+      }
+    }
     try {
-      const myData = await taskService.getMyTasks();
-      const grouped = [
-        ...(myData?.overdue || []),
-        ...(myData?.today || []),
-        ...(myData?.thisWeek || []),
-        ...(myData?.later || []),
-        ...(myData?.noDueDate || [])
-      ];
-      const seen = new Set();
-      const list = grouped.filter((t) => {
-        const id = t?._id || t?.id;
-        if (!id || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      });
-      return { list, myData };
+      const res = await taskService.getTasks({ limit: 100 });
+      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      return { list, myData: null };
     } catch {
       return { list: [], myData: null };
     }
-  }
-  const res = await taskService.getTasks({ limit: 100 }).catch(() => ({ data: [] }));
-  const list = Array.isArray(res) ? res : (res?.data || []);
-  return { list, myData: null };
+  });
 }
 
 async function fetchScopedTasks(scope = 'user') {
@@ -307,7 +338,7 @@ export const dashboardService = {
 
         // Also include active project stages awaiting review if fewer than 5 tasks
         if (items.length < 5) {
-          const projRes = await projectService.getProjects({ limit: 15 }).catch(() => ({ data: [] }));
+          const projRes = await cachedFetch('projects_100', () => projectService.getProjects({ limit: 100 })).catch(() => ({ data: [] }));
           const rawProjs = Array.isArray(projRes) ? projRes : (projRes?.data || []);
           const scopedProjs = filterProjectsForScope(rawProjs, scope, getCurrentUserId(), extractTaskProjectIds(tasks));
           const stageLists = await Promise.allSettled(
@@ -497,13 +528,13 @@ export const dashboardService = {
   getSummaryMetrics: async (scope = 'user', explicitUserId = null) => {
     try {
       const [projSummaryRes, tasksSummaryRes, projRes, tasksBundleRes, seatsRes, bootRes, invoicesRes] = await Promise.allSettled([
-        scope === 'team' ? projectService.getProjectSummary() : Promise.resolve(null),
-        scope === 'team' ? taskService.getTasksSummary() : Promise.resolve(null),
-        projectService.getProjects({ limit: 100 }),
+        scope === 'team' ? cachedFetch('proj_summary', () => projectService.getProjectSummary()) : Promise.resolve(null),
+        scope === 'team' ? cachedFetch('tasks_summary', () => taskService.getTasksSummary()) : Promise.resolve(null),
+        cachedFetch('projects_100', () => projectService.getProjects({ limit: 100 })),
         fetchScopedTasksWithBuckets(scope),
-        teamService.getSeats(),
-        companyService.getBootstrap(),
-        billingService.getInvoices({ limit: 50 }).catch(() => null)
+        cachedFetch('seats', () => teamService.getSeats()),
+        cachedFetch('bootstrap', () => companyService.getBootstrap()),
+        cachedFetch('invoices_50', () => billingService.getInvoices({ limit: 50 }).catch(() => null))
       ]);
 
       const projSummary = projSummaryRes.status === 'fulfilled' ? projSummaryRes.value : null;

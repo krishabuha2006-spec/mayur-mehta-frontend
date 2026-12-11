@@ -527,6 +527,24 @@ export function ReportsPage() {
           <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadActiveTabReport} disabled={loading}>
             Refresh
           </Button>
+          {activeTab === 'consolidate-task' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={FileText}
+              disabled={loading}
+              onClick={async () => {
+                try {
+                  await reportService.exportApprovalsReportCsv(buildDateParams());
+                  showToast('Approvals CSV report downloaded.');
+                } catch (err) {
+                  showToast(extractErrorMessage(err, 'Approvals CSV export failed'), 'error');
+                }
+              }}
+            >
+              Approvals CSV
+            </Button>
+          )}
           {activeTab !== 'storage' && (
             <Button size="sm" variant="secondary" icon={FileText} onClick={handleExportServerCsv} disabled={loading}>
               Export CSV

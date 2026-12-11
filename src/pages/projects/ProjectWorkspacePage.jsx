@@ -381,33 +381,40 @@ export function ProjectWorkspacePage() {
     setSearchParams({ tab: tabId });
   };
 
-  // Load core project workspace data
+  // Load core project workspace data + only the APIs needed for the activeTab
   const loadWorkspace = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
+    const needTasks = ['dashboard', 'task', 'aom_mom', 'site', 'references', '3d'].includes(activeTab);
+    const needMembers = ['dashboard', 'task', 'directory'].includes(activeTab);
+    const needPartners = ['dashboard', 'directory'].includes(activeTab);
+    const needDashboardWidgets = activeTab === 'dashboard';
+    const needBoards = ['dashboard', 'materials'].includes(activeTab);
+    const needApprovals = ['dashboard', 'directory'].includes(activeTab);
+
     try {
       const [projRes, listRes, tasksRes, summaryRes, stagesRes, membersRes, partnersRes, timeRes, actRes, dwgSumRes, dwgListRes, dwgAttRes, rfqRes, appRes, quotRes, boardRes] =
         await Promise.allSettled([
           projectService.getProjectById(projectId),
-          projectService.getProjects({ limit: 50 }),
-          taskService.getProjectTasks(projectId, { limit: 200 }),
-          taskService.getProjectTasksSummary(projectId),
+          allProjects.length === 0 ? projectService.getProjects({ limit: 50 }) : Promise.resolve(null),
+          needTasks ? taskService.getProjectTasks(projectId, { limit: 200 }) : Promise.resolve(null),
+          needDashboardWidgets ? taskService.getProjectTasksSummary(projectId) : Promise.resolve(null),
           projectService.getProjectStages(projectId),
-          projectService.getProjectMembers(projectId),
-          projectService.getPartners(projectId),
-          timeService.getProjectTimeReport(projectId, { groupBy: 'day' }),
-          projectService.getProjectActivity(projectId, { limit: 30 }),
-          drawingService.getProjectDrawingsSummary(projectId),
-          drawingService.getProjectDrawings(projectId, { limit: 100 }),
-          drawingService.getProjectAttentionDrawings(projectId),
-          rfqService.getRfqs({ projectId, limit: 100 }),
-          approvalService.listBackendApprovals({ projectId }),
-          rfqService.getClientQuotations({ projectId }),
-          libraryService.getBoards({ projectId })
+          needMembers ? projectService.getProjectMembers(projectId) : Promise.resolve(null),
+          needPartners ? projectService.getPartners(projectId) : Promise.resolve(null),
+          needDashboardWidgets || activeTab === 'task' ? timeService.getProjectTimeReport(projectId, { groupBy: 'day' }) : Promise.resolve(null),
+          needDashboardWidgets ? projectService.getProjectActivity(projectId, { limit: 30 }) : Promise.resolve(null),
+          needDashboardWidgets ? drawingService.getProjectDrawingsSummary(projectId) : Promise.resolve(null),
+          needDashboardWidgets ? drawingService.getProjectDrawings(projectId, { limit: 100 }) : Promise.resolve(null),
+          needDashboardWidgets ? drawingService.getProjectAttentionDrawings(projectId) : Promise.resolve(null),
+          needDashboardWidgets ? rfqService.getRfqs({ projectId, limit: 100 }) : Promise.resolve(null),
+          needApprovals ? approvalService.listBackendApprovals({ projectId }) : Promise.resolve(null),
+          needDashboardWidgets ? rfqService.getClientQuotations({ projectId }) : Promise.resolve(null),
+          needBoards ? libraryService.getBoards({ projectId }) : Promise.resolve(null)
         ]);
 
       if (projRes.status === 'fulfilled' && projRes.value) setProject(projRes.value);
-      if (listRes.status === 'fulfilled') {
+      if (listRes.status === 'fulfilled' && listRes.value) {
         const list = Array.isArray(listRes.value) ? listRes.value : (listRes.value?.data || []);
         setAllProjects(list);
       }
@@ -415,7 +422,7 @@ export function ProjectWorkspacePage() {
       const stagesList = stagesRes.status === 'fulfilled' && Array.isArray(stagesRes.value) ? stagesRes.value : [];
       if (stagesRes.status === 'fulfilled') setStages(stagesList);
 
-      if (tasksRes.status === 'fulfilled') {
+      if (needTasks && tasksRes.status === 'fulfilled' && tasksRes.value) {
         const tList = Array.isArray(tasksRes.value) ? tasksRes.value : (tasksRes.value?.data || []);
         const parsedRegs = [];
         const regularTasks = [];
@@ -457,32 +464,32 @@ export function ProjectWorkspacePage() {
         setTasks(regularTasks);
         setRegisterItems(parsedRegs);
       }
-      if (summaryRes.status === 'fulfilled') setTaskSummary(summaryRes.value || null);
-      if (membersRes.status === 'fulfilled') setMembers(Array.isArray(membersRes.value) ? membersRes.value : []);
-      if (partnersRes.status === 'fulfilled') setPartners(Array.isArray(partnersRes.value) ? partnersRes.value : []);
-      if (timeRes.status === 'fulfilled') setProjectTime(timeRes.value || null);
-      if (actRes.status === 'fulfilled') setActivityLogs(Array.isArray(actRes.value) ? actRes.value : []);
-      if (dwgSumRes.status === 'fulfilled') setDrawingSummary(dwgSumRes.value || null);
-      if (dwgListRes.status === 'fulfilled') {
+      if (summaryRes.status === 'fulfilled' && summaryRes.value) setTaskSummary(summaryRes.value || null);
+      if (membersRes.status === 'fulfilled' && membersRes.value) setMembers(Array.isArray(membersRes.value) ? membersRes.value : []);
+      if (partnersRes.status === 'fulfilled' && partnersRes.value) setPartners(Array.isArray(partnersRes.value) ? partnersRes.value : []);
+      if (timeRes.status === 'fulfilled' && timeRes.value) setProjectTime(timeRes.value || null);
+      if (actRes.status === 'fulfilled' && actRes.value) setActivityLogs(Array.isArray(actRes.value) ? actRes.value : []);
+      if (dwgSumRes.status === 'fulfilled' && dwgSumRes.value) setDrawingSummary(dwgSumRes.value || null);
+      if (dwgListRes.status === 'fulfilled' && dwgListRes.value) {
         const dwgVal = dwgListRes.value;
         setProjectDrawings(Array.isArray(dwgVal) ? dwgVal : (dwgVal?.items || []));
       }
-      if (dwgAttRes.status === 'fulfilled') {
+      if (dwgAttRes.status === 'fulfilled' && dwgAttRes.value) {
         const attVal = dwgAttRes.value;
         setDrawingAttention(Array.isArray(attVal) ? attVal : (attVal?.items || []));
       }
-      if (rfqRes.status === 'fulfilled') {
+      if (rfqRes.status === 'fulfilled' && rfqRes.value) {
         const rfqVal = rfqRes.value;
         setProjectRfqs(Array.isArray(rfqVal) ? rfqVal : (rfqVal?.items || []));
       }
-      if (appRes.status === 'fulfilled') {
+      if (appRes.status === 'fulfilled' && appRes.value) {
         setProjectApprovals(Array.isArray(appRes.value) ? appRes.value : []);
       }
-      if (quotRes.status === 'fulfilled') {
+      if (quotRes.status === 'fulfilled' && quotRes.value) {
         const qVal = quotRes.value;
         setProjectQuotations(Array.isArray(qVal) ? qVal : (qVal?.items || []));
       }
-      if (boardRes.status === 'fulfilled') {
+      if (boardRes.status === 'fulfilled' && boardRes.value) {
         const bVal = boardRes.value;
         setProjectBoards(Array.isArray(bVal) ? bVal : (bVal?.boards || bVal?.items || []));
       }
@@ -491,7 +498,7 @@ export function ProjectWorkspacePage() {
     } finally {
       setLoading(false);
     }
-  }, [projectId, registerStorageKey]);
+  }, [projectId, activeTab, registerStorageKey]);
 
   useEffect(() => {
     loadWorkspace();

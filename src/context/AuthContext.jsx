@@ -103,54 +103,48 @@ export function AuthProvider({ children }) {
           }));
         } catch {}
 
-        // Load Permissions Matrix from /permissions/me In-Memory
-        try {
-          const perms = await permissionService.getMyPermissions();
-          if (perms) {
-            const permList = Array.isArray(perms) ? perms : (perms.permissions || perms.modules || []);
-            if (permList.length > 0) {
-              setPermissions(permList);
-            }
+        // Load Permissions, Company Bootstrap & Unread Notifications in parallel (skip permissions if /auth/me already included them)
+        const hasInitialPerms = Array.isArray(data.permissions) && data.permissions.length > 0;
+        const [permRes, bootRes, unreadRes] = await Promise.allSettled([
+          hasInitialPerms ? Promise.resolve(null) : permissionService.getMyPermissions(),
+          companyService.getBootstrap(),
+          notificationService.getUnreadCount()
+        ]);
+
+        if (permRes.status === 'fulfilled' && permRes.value) {
+          const perms = permRes.value;
+          const permList = Array.isArray(perms) ? perms : (perms.permissions || perms.modules || []);
+          if (permList.length > 0) {
+            setPermissions(permList);
           }
-        } catch (permErr) {
-          console.debug('Permissions fetch notice:', permErr?.message);
         }
 
-        // Load Company & Plan Info from /company/bootstrap
-        try {
-          const bootstrap = await companyService.getBootstrap();
-          if (bootstrap) {
-            setBootstrapData(bootstrap);
-            if (bootstrap.company) {
-              setCompany((prev) => ({ ...prev, ...bootstrap.company }));
-            }
-            setSubscription({
-              plan: bootstrap.company?.plan || 'PRO',
-              planCode: (bootstrap.company?.plan || 'pro').toLowerCase(),
-              status: bootstrap.company?.status || 'ACTIVE',
-              seats: bootstrap.seats?.limit ?? 10,
-              seatsUsed: bootstrap.seats?.used ?? 0
-            });
-            if (bootstrap.unreadChats !== undefined) {
-              setHeaderBadges((prev) => ({
-                ...prev,
-                chatCount: Math.min(999, Math.max(0, Number(bootstrap.unreadChats) || 0))
-              }));
-            }
+        if (bootRes.status === 'fulfilled' && bootRes.value) {
+          const bootstrap = bootRes.value;
+          setBootstrapData(bootstrap);
+          if (bootstrap.company) {
+            setCompany((prev) => ({ ...prev, ...bootstrap.company }));
           }
-        } catch (bootErr) {
-          console.debug('Bootstrap load notice:', bootErr?.message);
+          setSubscription({
+            plan: bootstrap.company?.plan || 'PRO',
+            planCode: (bootstrap.company?.plan || 'pro').toLowerCase(),
+            status: bootstrap.company?.status || 'ACTIVE',
+            seats: bootstrap.seats?.limit ?? 10,
+            seatsUsed: bootstrap.seats?.used ?? 0
+          });
+          if (bootstrap.unreadChats !== undefined) {
+            setHeaderBadges((prev) => ({
+              ...prev,
+              chatCount: Math.min(999, Math.max(0, Number(bootstrap.unreadChats) || 0))
+            }));
+          }
         }
 
-        // Fetch live unread notification count
-        try {
-          const unreadNotifications = await notificationService.getUnreadCount();
+        if (unreadRes.status === 'fulfilled') {
           setHeaderBadges((prev) => ({
             ...prev,
-            notificationCount: Math.min(999, Math.max(0, Number(unreadNotifications) || 0))
+            notificationCount: Math.min(999, Math.max(0, Number(unreadRes.value) || 0))
           }));
-        } catch {
-          // non-fatal
         }
       } else {
         // Both token and silent refresh failed - clear invalid session

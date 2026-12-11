@@ -65,7 +65,6 @@ export function UniversalSearchBar() {
   const [liveDrawings, setLiveDrawings] = useState([]);
   const [liveRfqs, setLiveRfqs] = useState([]);
   const [liveDriveFiles, setLiveDriveFiles] = useState([]);
-  const [hasLoadedData, setHasLoadedData] = useState(false);
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
@@ -79,63 +78,14 @@ export function UniversalSearchBar() {
     setLiveDrawings([]);
     setLiveRfqs([]);
     setLiveDriveFiles([]);
-    setHasLoadedData(false);
     setQuery('');
     setIsOpen(false);
   }, [isAuthenticated, user?.id, user?._id]);
 
-  // Preload initial search dataset silently on focus
-  const loadDynamicSearchData = async () => {
-    if (!isAuthenticated || hasLoadedData) return;
-    try {
-      const [projRes, taskRes, teamRes, clientRes, partnerRes, drawRes, rfqRes] = await Promise.allSettled([
-        projectService.getProjects({ limit: 40 }),
-        taskService.getTasks({ limit: 40 }),
-        teamService.getDirectory({ limit: 40 }),
-        directoryService.getClients({ limit: 30 }),
-        directoryService.getPartners({ limit: 30 }),
-        drawingService.getAllDrawings({ limit: 30 }),
-        rfqService.getRfqs({ limit: 25 })
-      ]);
-
-      if (projRes.status === 'fulfilled' && Array.isArray(projRes.value?.data)) {
-        setLiveProjects(projRes.value.data);
-      }
-      if (taskRes.status === 'fulfilled' && Array.isArray(taskRes.value?.data)) {
-        setLiveTasks(taskRes.value.data);
-      }
-      if (teamRes.status === 'fulfilled' && Array.isArray(teamRes.value)) {
-        setLiveMembers(teamRes.value);
-      }
-
-      const initialDirectory = [];
-      if (clientRes.status === 'fulfilled' && Array.isArray(clientRes.value)) {
-        clientRes.value.forEach((c) => initialDirectory.push({ ...c, kind: 'client' }));
-      }
-      if (partnerRes.status === 'fulfilled' && Array.isArray(partnerRes.value)) {
-        partnerRes.value.forEach((p) => initialDirectory.push({ ...p, kind: 'partner' }));
-      }
-      if (initialDirectory.length > 0) {
-        setLiveDirectory(initialDirectory);
-      }
-
-      if (drawRes.status === 'fulfilled' && Array.isArray(drawRes.value?.items)) {
-        setLiveDrawings(drawRes.value.items);
-      }
-      if (rfqRes.status === 'fulfilled' && Array.isArray(rfqRes.value?.items)) {
-        setLiveRfqs(rfqRes.value.items);
-      }
-
-      setHasLoadedData(true);
-    } catch {
-      // Non-blocking preload failure
-    }
-  };
-
-  // Debounced live search directly against backend whenever query has text
+  // Debounced live search directly against backend only when user types >= 2 chars
   useEffect(() => {
     const clean = query.trim();
-    if (!isAuthenticated || !clean) {
+    if (!isAuthenticated || clean.length < 2) {
       setIsSearching(false);
       return;
     }
@@ -183,7 +133,7 @@ export function UniversalSearchBar() {
       } finally {
         if (!cancelled) setIsSearching(false);
       }
-    }, 220);
+    }, 350);
 
     return () => {
       cancelled = true;
@@ -476,7 +426,6 @@ export function UniversalSearchBar() {
             setIsOpen(val.trim().length > 0);
           }}
           onFocus={() => {
-            loadDynamicSearchData();
             if (query.trim().length > 0) {
               setIsOpen(true);
             }

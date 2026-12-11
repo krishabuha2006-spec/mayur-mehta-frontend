@@ -23,6 +23,7 @@ import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
 import { Select } from '../../components/common/Select/Select';
 import { taskTemplateService } from '../../services/taskTemplateService';
+import { useConfirm } from '../../context/ConfirmationContext';
 import { extractErrorMessage } from '../../utils/errorHandler';
 
 export const DEFAULT_ARCHITECTURAL_TEMPLATES = [
@@ -159,6 +160,7 @@ export const DEFAULT_ARCHITECTURAL_TEMPLATES = [
 ];
 
 export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
+  const confirm = useConfirm();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -218,24 +220,6 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
   useEffect(() => {
     fetchTemplates();
   }, [fetchTemplates]);
-
-  // Seed default templates to live backend if database is currently empty
-  const handleSeedDefaults = async () => {
-    setActionLoading(true);
-    try {
-      let created = 0;
-      for (const t of DEFAULT_ARCHITECTURAL_TEMPLATES) {
-        await taskTemplateService.createTemplate(t);
-        created++;
-      }
-      showToast(`Successfully seeded ${created} architectural practice templates to backend!`, 'success');
-      await fetchTemplates();
-    } catch (err) {
-      showToast(extractErrorMessage(err, 'Failed to seed default templates'), 'error');
-    } finally {
-      setActionLoading(false);
-    }
-  };
 
   // 2. POST /projects/{projectId}/tasks/apply-template
   const handleApplyTemplate = async (e) => {
@@ -322,7 +306,13 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
     e?.stopPropagation();
     const id = tmpl.id || tmpl._id;
     const name = tmpl.name || tmpl.title || 'this template';
-    if (!window.confirm(`Are you sure you want to delete template "${name}"?`)) return;
+    const ok = await confirm({
+      title: 'Delete Task Template?',
+      message: `Are you sure you want to delete template "${name}"?`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!ok) return;
 
     setActionLoading(true);
     try {
@@ -540,10 +530,10 @@ export function TaskTemplatesView({ projectOptions = [], onTemplateApplied }) {
           <Layers size={36} style={{ color: '#D1D5DB', margin: '0 auto 12px' }} />
           <h4 style={{ margin: '0 0 6px', fontWeight: 600 }}>No task templates found</h4>
           <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#6B7280' }}>
-            Get started immediately by seeding the standard architectural practice templates or creating your own.
+            Create a custom task template or save one from an existing project to reuse workflows.
           </p>
-          <Button variant="primary" icon={Sparkles} onClick={handleSeedDefaults} disabled={actionLoading}>
-            Seed Default Architectural Templates
+          <Button variant="primary" icon={Plus} onClick={() => setCreateModalOpen(true)}>
+            Create New Template
           </Button>
         </div>
       ) : (

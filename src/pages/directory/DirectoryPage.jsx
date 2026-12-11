@@ -62,10 +62,12 @@ import {
   normalizeUrl
 } from '../../utils/validators';
 import { downloadExcelWorkbook } from '../../utils/csvExport';
+import { useConfirm } from '../../context/ConfirmationContext';
 import { useAuth } from '../../hooks/useAuth';
 import './DirectoryPage.css';
 
 export function DirectoryPage() {
+  const confirm = useConfirm();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
@@ -186,6 +188,7 @@ export function DirectoryPage() {
   const [portalModalClient, setPortalModalClient] = useState(null);
   const [portalLinks, setPortalLinks] = useState([]);
   const [portalLinksLoading, setPortalLinksLoading] = useState(false);
+  const [linkExpiryEdits, setLinkExpiryEdits] = useState({});
   const [connectCodeInput, setConnectCodeInput] = useState('');
   const [connectCodePreview, setConnectCodePreview] = useState(null);
   const [portalActionLoading, setPortalActionLoading] = useState(false);
@@ -634,6 +637,27 @@ export function DirectoryPage() {
     setClientErrors({});
 
     const formattedPhone = formatPhoneE164India(clientForm.phone);
+    if (!editingItem) {
+      try {
+        const dupRes = await directoryService.checkDuplicates({
+          kind: 'CLIENT',
+          phone: formattedPhone || undefined,
+          email: clientForm.email.trim() ? clientForm.email.trim().toLowerCase() : undefined
+        });
+        const dupList = Array.isArray(dupRes) ? dupRes : (dupRes?.duplicates || dupRes?.matches || []);
+        if (dupList.length > 0) {
+          const proceed = await confirm({
+            title: 'Possible Duplicate Client Found',
+            message: `A client with matching phone/email already exists (${dupList[0]?.name || 'Existing Record'}). Create anyway?`,
+            confirmText: 'Create Anyway',
+            variant: 'warning'
+          });
+          if (!proceed) return;
+        }
+      } catch {
+        // Non-blocking duplicate check
+      }
+    }
     const payload = {
       type: clientForm.type,
       name: trimmedName,
@@ -689,9 +713,13 @@ export function DirectoryPage() {
   };
 
   const handleDeleteClient = async (client) => {
-    if (!window.confirm(`Are you sure you want to delete client "${client.name}"? This action cannot be undone.`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Delete Client?',
+      message: `Are you sure you want to delete client "${client.name}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.deleteClient(client._id || client.id);
       showNotice(`Client "${client.name}" deleted.`, 'success');
@@ -840,9 +868,13 @@ export function DirectoryPage() {
   };
 
   const handleDeletePartner = async (partner) => {
-    if (!window.confirm(`Are you sure you want to remove partner "${partner.name}"?`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Remove Partner?',
+      message: `Are you sure you want to remove partner "${partner.name}"?`,
+      confirmText: 'Remove',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.deletePartner(partner._id || partner.id);
       showNotice(`Partner "${partner.name}" deleted.`, 'success');
@@ -978,9 +1010,13 @@ export function DirectoryPage() {
   };
 
   const handleDeleteEmployee = async (emp) => {
-    if (!window.confirm(`Are you sure you want to delete employee record "${emp.name}"?`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Delete Employee?',
+      message: `Are you sure you want to delete employee record "${emp.name}"?`,
+      confirmText: 'Delete',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.deleteEmployee(emp._id || emp.id);
       showNotice(`Employee "${emp.name}" deleted.`, 'success');
@@ -1020,7 +1056,13 @@ export function DirectoryPage() {
   };
 
   const handleUnlinkUser = async (emp) => {
-    if (!window.confirm(`Unlink app user from employee "${emp.name}"?`)) return;
+    const ok = await confirm({
+      title: 'Unlink App User?',
+      message: `Unlink app user from employee "${emp.name}"?`,
+      confirmText: 'Unlink',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.unlinkEmployeeUser(emp._id || emp.id);
       showNotice('Employee unlinked from app user.', 'success');
@@ -1194,7 +1236,13 @@ export function DirectoryPage() {
 
   const handleUnlinkClientFromProject = async () => {
     if (!selectedProjectId) return;
-    if (!window.confirm('Unlink client from this project?')) return;
+    const ok = await confirm({
+      title: 'Unlink Client?',
+      message: 'Unlink client from this project?',
+      confirmText: 'Unlink',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.unlinkProjectClient(selectedProjectId);
       showNotice('Client unlinked from project.', 'success');
@@ -1226,7 +1274,13 @@ export function DirectoryPage() {
 
   const handleRemoveProjectPartner = async (partnerId) => {
     if (!selectedProjectId) return;
-    if (!window.confirm('Remove this partner from project?')) return;
+    const ok = await confirm({
+      title: 'Remove Project Partner?',
+      message: 'Remove this partner from project?',
+      confirmText: 'Remove',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await directoryService.removeProjectPartner(selectedProjectId, partnerId);
       showNotice('Partner removed from project.', 'success');
@@ -1306,7 +1360,14 @@ export function DirectoryPage() {
 
   const handleRevokePortalLink = async (linkId) => {
     const cId = portalModalClient?._id || portalModalClient?.id;
-    if (!cId || !linkId || !window.confirm('Revoke this client portal access link?')) return;
+    if (!cId || !linkId) return;
+    const ok = await confirm({
+      title: 'Revoke Portal Link?',
+      message: 'Revoke this client portal access link?',
+      confirmText: 'Revoke',
+      variant: 'danger'
+    });
+    if (!ok) return;
     setPortalActionLoading(true);
     try {
       await directoryService.revokeClientPortalLink(cId, linkId, 'Revoked from Firm Directory');
@@ -1315,6 +1376,24 @@ export function DirectoryPage() {
       setPortalLinks(Array.isArray(links) ? links : []);
     } catch (err) {
       showNotice(extractErrorMessage(err) || 'Failed to revoke portal link', 'error');
+    } finally {
+      setPortalActionLoading(false);
+    }
+  };
+
+  const handleUpdatePortalLinkExpiry = async (linkId) => {
+    const cId = portalModalClient?._id || portalModalClient?.id;
+    const rawDate = linkExpiryEdits[linkId];
+    if (!cId || !linkId || !rawDate) return;
+    setPortalActionLoading(true);
+    try {
+      const expiresAt = new Date(`${rawDate}T23:59:59`).toISOString();
+      await directoryService.updateClientPortalLinkExpiry(cId, linkId, expiresAt);
+      showNotice('Portal link expiry updated.', 'success');
+      const links = await directoryService.getClientPortalLinks(cId);
+      setPortalLinks(Array.isArray(links) ? links : []);
+    } catch (err) {
+      showNotice(extractErrorMessage(err) || 'Failed to update link expiry', 'error');
     } finally {
       setPortalActionLoading(false);
     }
@@ -4307,15 +4386,39 @@ export function DirectoryPage() {
                             </div>
                           </div>
                           {!isRevoked && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={portalActionLoading}
-                              onClick={() => handleRevokePortalLink(lId)}
-                            >
-                              Revoke
-                            </Button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <input
+                                type="date"
+                                value={linkExpiryEdits[lId] || (lnk.expiresAt || lnk.accessExpiresAt ? new Date(lnk.expiresAt || lnk.accessExpiresAt).toISOString().slice(0, 10) : '')}
+                                onChange={(e) => setLinkExpiryEdits((p) => ({ ...p, [lId]: e.target.value }))}
+                                style={{
+                                  border: '1px solid #D8CFC4',
+                                  borderRadius: '6px',
+                                  padding: '4px 6px',
+                                  fontSize: '12px',
+                                  color: '#1E1A17'
+                                }}
+                                title="Set portal link expiry date"
+                              />
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={portalActionLoading || !linkExpiryEdits[lId]}
+                                onClick={() => handleUpdatePortalLinkExpiry(lId)}
+                              >
+                                Save Expiry
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={portalActionLoading}
+                                onClick={() => handleRevokePortalLink(lId)}
+                              >
+                                Revoke
+                              </Button>
+                            </div>
                           )}
                         </div>
                       );

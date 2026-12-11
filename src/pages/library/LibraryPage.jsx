@@ -50,8 +50,11 @@ import { downloadExcelWorkbook } from '../../utils/csvExport';
 import { validateUrl, normalizeUrl } from '../../utils/validators';
 import './LibraryPage.css';
 
+const _libThumbCache = new Map();
+
 function LibraryFileImage({ fileId, variant = 'thumb', alt = 'Asset', style = {}, className = '', onClick }) {
-  const [src, setSrc] = useState(null);
+  const cacheKey = fileId ? `${fileId}:${variant}` : '';
+  const [src, setSrc] = useState(() => (cacheKey ? (_libThumbCache.get(cacheKey) || null) : null));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -61,15 +64,21 @@ function LibraryFileImage({ fileId, variant = 'thumb', alt = 'Asset', style = {}
       setSrc(null);
       return undefined;
     }
+    const cached = _libThumbCache.get(cacheKey);
+    if (cached) {
+      setSrc(cached);
+      return undefined;
+    }
     libraryService.fetchFileBlobUrl(fileId, variant)
       .then((blobUrl) => {
+        if (blobUrl) _libThumbCache.set(cacheKey, blobUrl);
         if (active) setSrc(blobUrl);
       })
       .catch(() => {
         if (active) setFailed(true);
       });
     return () => { active = false; };
-  }, [fileId, variant]);
+  }, [fileId, variant, cacheKey]);
 
   if (!fileId || failed || !src) return null;
   return <img src={src} alt={alt} className={className} style={style} onClick={onClick} />;
@@ -103,20 +112,33 @@ export function LibraryPage() {
     }
   }, [urlTab]);
 
-  // BOQ Categories State (for BOQ Library tab)
-  const [boqItems, setBoqItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mm_boq_library');
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
+  // BOQ Library State (Backend-persisted via /library/items with tag 'BOQ_ITEM')
+  const [boqItems, setBoqItems] = useState([]);
   const [boqSearch, setBoqSearch] = useState('');
+  const [boqTradeFilter, setBoqTradeFilter] = useState('ALL');
   const [boqModalOpen, setBoqModalOpen] = useState(false);
-  const [boqForm, setBoqForm] = useState({ category: '', type: 'Civil & Finishing' });
+  const [editingBoqId, setEditingBoqId] = useState(null);
+  const [boqForm, setBoqForm] = useState({
+    title: '',
+    trade: 'Civil & Finishing',
+    unit: 'SQFT',
+    rateRupees: '',
+    brand: '',
+    description: ''
+  });
 
-  useEffect(() => {
-    try { localStorage.setItem('mm_boq_library', JSON.stringify(boqItems)); } catch { }
-  }, [boqItems]);
+  const fetchBoqItems = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await libraryService.getItems({ kind: 'MATERIAL', tag: 'BOQ_ITEM', limit: 200 });
+      const list = Array.isArray(res?.items) ? res.items : [];
+      setBoqItems(list.filter((it) => Array.isArray(it.tags) && it.tags.includes('BOQ_ITEM')));
+    } catch {
+      setBoqItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
   const [items, setItems] = useState([]);
   const [boards, setBoards] = useState([]);
   const [trashData, setTrashData] = useState({ items: [], photos: [], datasheets: [] });
@@ -329,11 +351,11 @@ export function LibraryPage() {
     } else if (activeTab === 'TRASH') {
       fetchTrash();
     } else if (activeTab === 'BOQ') {
-      setLoading(false);
+      fetchBoqItems();
     } else {
       fetchItems();
     }
-  }, [activeTab, fetchItems, fetchBoards, fetchTrash]);
+  }, [activeTab, fetchItems, fetchBoards, fetchTrash, fetchBoqItems]);
 
   // Handle Export Excel (.xlsx)
   const handleExportCsv = async () => {
@@ -342,8 +364,16 @@ export function LibraryPage() {
       if (activeTab === 'BOQ') {
         downloadExcelWorkbook({
           sheetName: 'BOQ Library',
-          headers: ['Sr. No.', 'Category', 'Type'],
-          rows: boqRows.map((r, i) => [i + 1, r.category || '', r.type || '']),
+          headers: ['Sr. No.', 'Code', 'Item Name', 'Trade / Category', 'Unit', 'Indicative Rate (INR)', 'Brand / Spec'],
+          rows: boqItems.map((r, i) => [
+            i + 1,
+            r.code || '',
+            r.title || r.category || '',
+            (Array.isArray(r.tags) ? r.tags.find((t) => t !== 'BOQ_ITEM') : '') || r.type || 'General',
+            r.material?.unit || 'SQFT',
+            r.material?.indicativeRatePaise ? Math.round(r.material.indicativeRatePaise / 100) : '',
+            r.material?.brand || r.description || ''
+          ]),
           filename: `Library_BOQ_${new Date().toISOString().slice(0, 10)}.xlsx`
         });
         showToast('BOQ Library exported to Excel (.xlsx).');
@@ -1048,9 +1078,13 @@ export function LibraryPage() {
               variant="primary"
               size="sm"
               icon={Plus}
-              onClick={() => { setBoqForm({ category: '', type: 'Civil & Finishing' }); setBoqModalOpen(true); }}
+              onClick={() => {
+                setEditingBoqId(null);
+                setBoqForm({ title: '', trade: 'Civil & Finishing', unit: 'SQFT', rateRupees: '', brand: '', description: '' });
+                setBoqModalOpen(true);
+              }}
             >
-              Quotation Category
+              Add BOQ Item
             </Button>
           ) : activeTab === 'BOARDS' ? (
             <Button
@@ -1288,71 +1322,229 @@ export function LibraryPage() {
       ) : activeTab === 'BOQ' ? (
         <div style={{ background: '#FFFFFF', border: '1px solid #E5DFD5', borderRadius: '14px', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '9px', padding: '0 12px', height: '36px', minWidth: '260px' }}>
-              <Search size={14} color="#7B6F62" />
-              <input
-                type="text"
-                placeholder="Search Quotation Category..."
-                value={boqSearch}
-                onChange={(e) => setBoqSearch(e.target.value)}
-                style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '13px', color: '#1E1A17', width: '100%' }}
-              />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#FAF8F5', border: '1px solid #E5DFD5', borderRadius: '9px', padding: '0 12px', height: '36px', minWidth: '260px' }}>
+                <Search size={14} color="#7B6F62" />
+                <input
+                  type="text"
+                  placeholder="Search BOQ item, trade, brand..."
+                  value={boqSearch}
+                  onChange={(e) => setBoqSearch(e.target.value)}
+                  style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '13px', color: '#1E1A17', width: '100%' }}
+                />
+              </div>
+              <select
+                value={boqTradeFilter}
+                onChange={(e) => setBoqTradeFilter(e.target.value)}
+                style={{ height: '36px', borderRadius: '9px', border: '1px solid #E5DFD5', padding: '0 10px', fontSize: '13px', color: '#1E1A17', background: '#FAF8F5' }}
+              >
+                <option value="ALL">All Trades</option>
+                {['Civil & Finishing', 'Flooring & Stone', 'Carpentry & Woodwork', 'Electrical & Lighting', 'Plumbing & Sanitary', 'Painting & Finishes', 'False Ceiling', 'HVAC'].map((tr) => (
+                  <option key={tr} value={tr}>{tr}</option>
+                ))}
+              </select>
             </div>
             <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
-              Total Record: <strong>{boqItems.length}</strong>
+              Total BOQ Items: <strong>{boqItems.length}</strong>
             </span>
           </div>
           <div style={{ overflowX: 'auto', border: '1px solid #E5DFD5', borderRadius: '12px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
               <thead>
                 <tr style={{ background: '#F7F4EE', color: '#6E6256', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>No.</th>
-                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Quotation Category</th>
-                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Quotation Type</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Code</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>BOQ Item / Spec</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Trade / Category</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'left', borderBottom: '1px solid #E5DFD5' }}>Unit</th>
+                  <th style={{ padding: '11px 14px', textAlign: 'right', borderBottom: '1px solid #E5DFD5' }}>Indicative Rate</th>
                   <th style={{ padding: '11px 14px', textAlign: 'right', borderBottom: '1px solid #E5DFD5' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {boqItems.filter((b) => !boqSearch.trim() || b.category.toLowerCase().includes(boqSearch.trim().toLowerCase())).length === 0 ? (
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', padding: '36px', color: '#7B6F62' }}>
-                      No BOQ quotation categories yet. Click &ldquo;+ Quotation Category&rdquo; above to add one.
-                    </td>
-                  </tr>
-                ) : (
-                  boqItems
-                    .filter((b) => !boqSearch.trim() || b.category.toLowerCase().includes(boqSearch.trim().toLowerCase()))
-                    .map((b, idx) => (
-                      <tr key={b.id} style={{ borderBottom: '1px solid #F0ECE4' }}>
-                        <td style={{ padding: '11px 14px' }}>{idx + 1}</td>
-                        <td style={{ padding: '11px 14px', fontWeight: 600 }}>{b.category}</td>
-                        <td style={{ padding: '11px 14px' }}><Badge variant="neutral">{b.type}</Badge></td>
-                        <td style={{ padding: '11px 14px', textAlign: 'right' }}>
-                          <Button size="sm" variant="secondary" icon={Trash2} onClick={() => setBoqItems((prev) => prev.filter((x) => x.id !== b.id))}>
-                            Delete
-                          </Button>
+                {(() => {
+                  const q = boqSearch.trim().toLowerCase();
+                  const filtered = boqItems.filter((b) => {
+                    const trade = (Array.isArray(b.tags) ? b.tags.find((t) => t !== 'BOQ_ITEM') : '') || 'Civil & Finishing';
+                    if (boqTradeFilter !== 'ALL' && trade !== boqTradeFilter) return false;
+                    if (!q) return true;
+                    return [b.title, b.code, trade, b.material?.brand, b.description].filter(Boolean).join(' ').toLowerCase().includes(q);
+                  });
+                  if (filtered.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: '36px', color: '#7B6F62' }}>
+                          No BOQ items found. Click &ldquo;+ Add BOQ Item&rdquo; above to add standard rate &amp; specification templates.
                         </td>
                       </tr>
-                    ))
-                )}
+                    );
+                  }
+                  return filtered.map((b) => {
+                    const bid = b._id || b.id;
+                    const trade = (Array.isArray(b.tags) ? b.tags.find((t) => t !== 'BOQ_ITEM') : '') || 'Civil & Finishing';
+                    const rateRs = b.material?.indicativeRatePaise ? Math.round(b.material.indicativeRatePaise / 100) : 0;
+                    return (
+                      <tr key={bid} style={{ borderBottom: '1px solid #F0ECE4' }}>
+                        <td style={{ padding: '11px 14px', fontFamily: 'monospace', fontSize: '12px', color: '#7B6F62' }}>
+                          {b.code || 'BOQ'}
+                        </td>
+                        <td style={{ padding: '11px 14px' }}>
+                          <div style={{ fontWeight: 600, color: '#1E1A17' }}>{b.title}</div>
+                          {(b.material?.brand || b.description) && (
+                            <div style={{ fontSize: '11.5px', color: '#7B6F62' }}>
+                              {[b.material?.brand, b.description].filter(Boolean).join(' • ')}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '11px 14px' }}><Badge variant="neutral">{trade}</Badge></td>
+                        <td style={{ padding: '11px 14px', fontWeight: 500 }}>{b.material?.unit || 'SQFT'}</td>
+                        <td style={{ padding: '11px 14px', textAlign: 'right', fontWeight: 600 }}>
+                          {rateRs > 0 ? `₹${rateRs.toLocaleString('en-IN')}` : '—'}
+                        </td>
+                        <td style={{ padding: '11px 14px', textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: '6px' }}>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={Edit2}
+                              onClick={() => {
+                                setEditingBoqId(bid);
+                                setBoqForm({
+                                  title: b.title || '',
+                                  trade,
+                                  unit: b.material?.unit || 'SQFT',
+                                  rateRupees: rateRs > 0 ? String(rateRs) : '',
+                                  brand: b.material?.brand || '',
+                                  description: b.description || ''
+                                });
+                                setBoqModalOpen(true);
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={Trash2}
+                              onClick={async () => {
+                                try {
+                                  await libraryService.deleteItem(bid);
+                                  showToast('BOQ item moved to Trash.');
+                                  fetchBoqItems();
+                                } catch (err) {
+                                  showToast(extractErrorMessage(err, 'Failed to delete BOQ item'), 'error');
+                                }
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
-          <Modal isOpen={boqModalOpen} onClose={() => setBoqModalOpen(false)} title="Add Quotation Category" size="sm">
+          <Modal isOpen={boqModalOpen} onClose={() => setBoqModalOpen(false)} title={editingBoqId ? 'Edit BOQ Item' : 'Add BOQ Item'} size="md">
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (!boqForm.category.trim()) return;
-                setBoqItems((prev) => [{ id: `boq-${Date.now()}`, category: boqForm.category.trim(), type: boqForm.type.trim() || 'General' }, ...prev]);
-                setBoqModalOpen(false);
+                if (!boqForm.title.trim()) return;
+                setActionLoading(true);
+                try {
+                  const payload = {
+                    kind: 'MATERIAL',
+                    title: boqForm.title.trim(),
+                    description: boqForm.description.trim() || undefined,
+                    tags: ['BOQ_ITEM', boqForm.trade.trim() || 'Civil & Finishing'],
+                    material: {
+                      unit: boqForm.unit || 'SQFT',
+                      brand: boqForm.brand.trim() || undefined,
+                      ...(boqForm.rateRupees !== '' ? { indicativeRatePaise: Math.round(Number(boqForm.rateRupees) * 100) } : {})
+                    }
+                  };
+                  if (editingBoqId) {
+                    await libraryService.updateItem(editingBoqId, payload);
+                    showToast('BOQ item updated.');
+                  } else {
+                    await libraryService.createItem(payload);
+                    showToast('BOQ item added to Studio Library.');
+                  }
+                  setBoqModalOpen(false);
+                  setEditingBoqId(null);
+                  fetchBoqItems();
+                } catch (err) {
+                  showToast(extractErrorMessage(err, 'Failed to save BOQ item'), 'error');
+                } finally {
+                  setActionLoading(false);
+                }
               }}
               style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
             >
-              <Input label="Quotation Category" placeholder="Enter category name" value={boqForm.category} onChange={(e) => setBoqForm((f) => ({ ...f, category: e.target.value }))} required />
-              <Input label="Quotation Type" placeholder="Enter pricing unit or type" value={boqForm.type} onChange={(e) => setBoqForm((f) => ({ ...f, type: e.target.value }))} />
+              <Input
+                label="BOQ Item Name *"
+                placeholder="e.g. Italian Marble Flooring (Statuario)"
+                value={boqForm.title}
+                onChange={(e) => setBoqForm((f) => ({ ...f, title: e.target.value }))}
+                required
+              />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: '#4A4036' }}>
+                    Trade / Category
+                  </label>
+                  <select
+                    value={boqForm.trade}
+                    onChange={(e) => setBoqForm((f) => ({ ...f, trade: e.target.value }))}
+                    style={{ width: '100%', height: '38px', borderRadius: '8px', border: '1px solid #D8CFC4', padding: '0 10px', fontSize: '13px' }}
+                  >
+                    {['Civil & Finishing', 'Flooring & Stone', 'Carpentry & Woodwork', 'Electrical & Lighting', 'Plumbing & Sanitary', 'Painting & Finishes', 'False Ceiling', 'HVAC'].map((tr) => (
+                      <option key={tr} value={tr}>{tr}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: '#4A4036' }}>
+                    Unit
+                  </label>
+                  <select
+                    value={boqForm.unit}
+                    onChange={(e) => setBoqForm((f) => ({ ...f, unit: e.target.value }))}
+                    style={{ width: '100%', height: '38px', borderRadius: '8px', border: '1px solid #D8CFC4', padding: '0 10px', fontSize: '13px' }}
+                  >
+                    {['SQFT', 'SQM', 'RFT', 'NOS', 'LS', 'KG', 'LTR'].map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <Input
+                  label="Indicative Rate (₹)"
+                  type="number"
+                  placeholder="e.g. 650"
+                  value={boqForm.rateRupees}
+                  onChange={(e) => setBoqForm((f) => ({ ...f, rateRupees: e.target.value }))}
+                />
+                <Input
+                  label="Brand / Make"
+                  placeholder="e.g. Saint-Gobain / Kajaria"
+                  value={boqForm.brand}
+                  onChange={(e) => setBoqForm((f) => ({ ...f, brand: e.target.value }))}
+                />
+              </div>
+              <Input
+                label="Specification / Notes"
+                placeholder="Thickness, finish, installation notes..."
+                value={boqForm.description}
+                onChange={(e) => setBoqForm((f) => ({ ...f, description: e.target.value }))}
+              />
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <Button type="button" variant="secondary" onClick={() => setBoqModalOpen(false)}>Cancel</Button>
-                <Button type="submit" variant="primary">Save Category</Button>
+                <Button type="submit" variant="primary" disabled={actionLoading}>
+                  {actionLoading ? 'Saving...' : (editingBoqId ? 'Update BOQ Item' : 'Save BOQ Item')}
+                </Button>
               </div>
             </form>
           </Modal>
