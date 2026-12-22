@@ -469,21 +469,21 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
   const presets = [15, 30, 45, 60, 120, 240];
 
   return (
-    <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #E5E7EB' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-        <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Clock size={14} style={{ color: '#10B981' }} /> Logged Work Hours
+    <div className="task-timelog-section">
+      <div className="task-time-header">
+        <h4 className="task-time-title">
+          <Clock size={14} style={{ color: '#7B6F62' }} /> Logged Work Hours
         </h4>
-        <span style={{ fontSize: '12px', fontWeight: 600, color: '#047857', background: '#ECFDF5', padding: '2px 8px', borderRadius: '9999px', border: '1px solid #A7F3D0' }}>
+        <span className="task-time-total-badge">
           {(totalMinutes / 60).toFixed(1)} hrs total ({totalMinutes} mins)
         </span>
       </div>
 
       {loading ? (
-        <div style={{ fontSize: '12px', color: '#6B7280', padding: '4px 0' }}>Loading time entries from server...</div>
+        <div style={{ fontSize: '12px', color: '#7B6F62', padding: '4px 0' }}>Loading time entries from server...</div>
       ) : logs.length === 0 ? (
-        <div style={{ fontSize: '12px', color: '#9CA3AF', fontStyle: 'italic', marginBottom: '10px' }}>
-          No work hours logged yet on this task in the database.
+        <div className="task-time-empty">
+          No work hours logged yet on this task.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '12px' }}>
@@ -562,19 +562,19 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  padding: '6px 10px',
+                  padding: '7px 10px',
                   borderRadius: '6px',
-                  background: '#F0FDF4',
-                  border: '1px solid #DCFCE7',
+                  background: '#FAF8F5',
+                  border: '1px solid #E5DFD5',
                   fontSize: '12px'
                 }}
               >
                 <div>
-                  <strong style={{ color: '#065F46' }}>{item.minutes} mins</strong>
-                  <span style={{ marginLeft: '6px', color: '#6B7280' }}>
+                  <strong style={{ color: '#1E1A17' }}>{item.minutes} mins</strong>
+                  <span style={{ marginLeft: '6px', color: '#7B6F62' }}>
                     ({item.workDate ? String(item.workDate).slice(0, 10) : 'Today'})
                   </span>
-                  {item.note && <span style={{ marginLeft: '6px', color: '#374151' }}>— {item.note}</span>}
+                  {item.note && <span style={{ marginLeft: '6px', color: '#4A4036' }}>— {item.note}</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <button
@@ -619,23 +619,14 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
       )}
 
       {/* Quick Preset Pills */}
-      <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', color: '#6B7280', marginRight: '2px' }}>Quick:</span>
+      <div className="task-time-presets">
+        <span className="task-time-presets-label">Quick:</span>
         {presets.map((p) => (
           <button
             key={p}
             type="button"
+            className={`task-time-preset-btn ${Number(minutes) === p ? 'is-active' : ''}`}
             onClick={() => setMinutes(p)}
-            style={{
-              padding: '2px 8px',
-              borderRadius: '9999px',
-              fontSize: '11px',
-              fontWeight: 500,
-              border: minutes === p ? '1px solid #10B981' : '1px solid #E5E7EB',
-              background: minutes === p ? '#ECFDF5' : '#F9FAFB',
-              color: minutes === p ? '#065F46' : '#4B5563',
-              cursor: 'pointer'
-            }}
           >
             {p < 60 ? `${p}m` : `${p / 60}h`}
           </button>
@@ -643,23 +634,26 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
       </div>
 
       {/* Manual log form */}
-      <form onSubmit={handleLogTime} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input
-          type="number"
-          className="task-widget-input"
-          min="1"
-          max="1440"
-          value={minutes}
-          onChange={(e) => setMinutes(e.target.value)}
-          placeholder="Mins"
-          style={{ width: '68px' }}
-          title="Minutes spent"
-        />
+      <form onSubmit={handleLogTime} className="task-time-form">
+        <div className="task-time-mins-wrap">
+          <input
+            type="number"
+            className="task-widget-input"
+            min="1"
+            max="1440"
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            placeholder="30"
+            title="Minutes spent"
+          />
+          <span className="task-time-mins-unit">m</span>
+        </div>
         <input
           type="date"
           className="task-widget-input"
           value={workDate}
           onChange={(e) => setWorkDate(e.target.value)}
+          style={{ width: '136px' }}
         />
         <input
           type="text"
@@ -667,9 +661,9 @@ export function TaskTimeLogsWidget({ taskId, onTimeLogged, showToast }) {
           placeholder="Activity note..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          style={{ flex: 1, minWidth: '120px' }}
+          style={{ flex: 1, minWidth: '140px' }}
         />
-        <Button size="sm" type="submit" variant="secondary" disabled={submitting || !minutes}>
+        <Button size="sm" type="submit" variant="primary" className="task-time-submit-btn" disabled={submitting || !minutes}>
           {submitting ? 'Logging...' : 'Log Time'}
         </Button>
       </form>

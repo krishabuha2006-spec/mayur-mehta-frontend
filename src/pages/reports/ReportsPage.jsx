@@ -9,17 +9,24 @@ import {
   FolderKanban,
   Users,
   FileCheck2,
-  Calendar,
   RefreshCw,
   FileText,
   Eye,
   CheckSquare,
-  Layers
+  Layers,
+  Image as ImageIcon,
+  Archive,
+  Trash2
 } from 'lucide-react';
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -29,6 +36,7 @@ import {
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
+import { DatePicker } from '../../components/common/DatePicker/DatePicker';
 import { Toast } from '../../components/common/Toast/Toast';
 import { projectService } from '../../services/projectService';
 import { taskService } from '../../services/taskService';
@@ -286,8 +294,8 @@ export function ReportsPage() {
         totalBudgetRupees >= 10000000
           ? `₹${(totalBudgetRupees / 10000000).toFixed(1)} Cr`
           : totalBudgetRupees >= 100000
-          ? `₹${(totalBudgetRupees / 100000).toFixed(1)} L`
-          : formatCurrency(totalBudgetRupees);
+            ? `₹${(totalBudgetRupees / 100000).toFixed(1)} L`
+            : formatCurrency(totalBudgetRupees);
 
       const totalTasksFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.totalTasks || 0), 0);
       const completedFromReport = projStatusRows.reduce((sum, r) => sum + Number(r.completedTasks || 0), 0);
@@ -314,8 +322,8 @@ export function ReportsPage() {
         approvalsData?.avgTurnaroundHours !== undefined
           ? `${Number(approvalsData.avgTurnaroundHours).toFixed(1)}h avg`
           : approvalsData?.avgTurnaroundDays !== undefined
-          ? `${approvalsData.avgTurnaroundDays}d avg`
-          : `${approvalsData?.summary?.approved ?? approvalsData?.approvedCount ?? 0} Signed`;
+            ? `${approvalsData.avgTurnaroundDays}d avg`
+            : `${approvalsData?.summary?.approved ?? approvalsData?.approvedCount ?? 0} Signed`;
 
       setTypologyData(typologyList);
       setMetrics((prev) => ({
@@ -517,6 +525,10 @@ export function ReportsPage() {
 
       <div className="reports-header-row">
         <div>
+          <div className="reports-eyebrow">
+            <BarChart3 size={14} />
+            <span>Studio Analytics &amp; Insights</span>
+          </div>
           <h1 className="reports-heading">Reports &amp; Practice Analytics</h1>
           <p className="reports-subheading">
             Live task velocity, time logs, cloud storage usage, and consolidated team performance
@@ -577,21 +589,26 @@ export function ReportsPage() {
 
         {activeTab !== 'storage' && (
           <div className="reports-date-group">
-            <Calendar size={14} />
-            <input
-              type="date"
-              className="reports-date-input"
+            <DatePicker
               value={dateRange.startDate}
-              onChange={(e) => setDateRange((d) => ({ ...d, startDate: e.target.value }))}
-              aria-label="Start date"
+              onChange={(val) => setDateRange((d) => ({ ...d, startDate: val }))}
+              placeholder="Start date"
+              ariaLabel="Start date"
+              maxDate={dateRange.endDate || undefined}
+              rangeStart={dateRange.startDate}
+              rangeEnd={dateRange.endDate}
+              align="right"
             />
             <span>to</span>
-            <input
-              type="date"
-              className="reports-date-input"
+            <DatePicker
               value={dateRange.endDate}
-              onChange={(e) => setDateRange((d) => ({ ...d, endDate: e.target.value }))}
-              aria-label="End date"
+              onChange={(val) => setDateRange((d) => ({ ...d, endDate: val }))}
+              placeholder="End date"
+              ariaLabel="End date"
+              minDate={dateRange.startDate || undefined}
+              rangeStart={dateRange.startDate}
+              rangeEnd={dateRange.endDate}
+              align="right"
             />
             {(dateRange.startDate || dateRange.endDate) && (
               <Button size="sm" variant="ghost" onClick={() => setDateRange({ startDate: '', endDate: '' })}>
@@ -607,38 +624,53 @@ export function ReportsPage() {
         <>
           <div className="reports-kpi-grid">
             <div className="kpi-card">
-              <p className="kpi-label">Total Studio Tasks</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Total Studio Tasks</p>
+                <span className="kpi-icon-tile"><CheckSquare size={16} /></span>
+              </div>
               <p className="kpi-number">{taskSummary?.totalTasks ?? rawTasks.length}</p>
-              <span className="kpi-trend neutral"><CheckSquare size={12} /> Across {rawProjects.length} projects</span>
+              <span className="kpi-trend neutral">Across {rawProjects.length} projects</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">To Do / Queued</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">To Do / Queued</p>
+                <span className="kpi-icon-tile is-warm"><Clock size={16} /></span>
+              </div>
               <p className="kpi-number">{byStatus.TODO ?? rawTasks.filter((t) => t.status === 'TODO').length}</p>
               <span className="kpi-trend neutral">Pending start</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">In Progress / Review</p>
-              <p className="kpi-number" style={{ color: '#9A6700' }}>
+              <div className="kpi-card-top">
+                <p className="kpi-label">In Progress / Review</p>
+                <span className="kpi-icon-tile is-amber"><Layers size={16} /></span>
+              </div>
+              <p className="kpi-number" style={{ color: '#B4690E' }}>
                 {(byStatus.IN_PROGRESS || 0) + (byStatus.IN_REVIEW || 0) ||
                   rawTasks.filter((t) => t.status === 'IN_PROGRESS' || t.status === 'IN_REVIEW').length}
               </p>
               <span className="kpi-trend neutral">Active execution</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Completed</p>
-              <p className="kpi-number" style={{ color: '#18794E' }}>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Completed</p>
+                <span className="kpi-icon-tile is-green"><ArrowUpRight size={16} /></span>
+              </div>
+              <p className="kpi-number" style={{ color: '#1F6B41' }}>
                 {byStatus.COMPLETED ?? rawTasks.filter((t) => t.status === 'DONE' || t.status === 'COMPLETED' || t.status === 'Completed').length}
               </p>
-              <span className="kpi-trend positive"><ArrowUpRight size={14} /> Delivered tasks</span>
+              <span className="kpi-trend positive">Delivered tasks</span>
             </div>
           </div>
 
           <div className="report-chart-card">
-            <div className="chart-header">
-              <h3 className="chart-title">Milestones: Scheduled vs Completed</h3>
-              <span className="chart-sub">Monthly delivery velocity across last 6 months</span>
+            <div className="chart-header-row">
+              <div className="chart-header">
+                <h3 className="chart-title">Milestones: Scheduled vs Completed</h3>
+                <span className="chart-sub">Monthly delivery velocity across last 6 months</span>
+              </div>
+              <span className="chart-badge-tag">6-Month Trend</span>
             </div>
-            <div style={{ height: '240px', width: '100%', marginTop: '12px' }}>
+            <div style={{ height: '248px', width: '100%', marginTop: '14px' }}>
               {progressData.length === 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#8C847A', textAlign: 'center' }}>
                   <BarChart3 size={28} style={{ color: '#B08D57', opacity: 0.7, marginBottom: '6px' }} />
@@ -647,14 +679,20 @@ export function ReportsPage() {
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={progressData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(183, 175, 166, 0.3)" />
-                    <XAxis dataKey="month" stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
-                    <YAxis allowDecimals={false} stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
-                    <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #B7AFA6', fontSize: '12px' }} />
-                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                    <Bar dataKey="planned" name="Scheduled Tasks" fill="#E8E3DB" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="completed" name="Completed" fill="#7B6F62" radius={[4, 4, 0, 0]} />
+                  <BarChart data={progressData} barGap={6}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EDE8E0" />
+                    <XAxis dataKey="month" stroke="#D5CCC0" tick={{ fill: '#6E6256', fontSize: 11.5 }} />
+                    <YAxis allowDecimals={false} stroke="#D5CCC0" tick={{ fill: '#6E6256', fontSize: 11.5 }} />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(123, 111, 98, 0.06)' }}
+                      contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #DFD7CC', fontSize: '12px', boxShadow: '0 4px 12px rgba(30, 26, 23, 0.08)' }}
+                    />
+                    <Legend
+                      wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
+                      formatter={(val) => <span style={{ color: '#4A4036', fontWeight: 500 }}>{val}</span>}
+                    />
+                    <Bar dataKey="planned" name="Scheduled Tasks" fill="#D8CFC2" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                    <Bar dataKey="completed" name="Completed" fill="#6F6254" radius={[4, 4, 0, 0]} maxBarSize={56} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -662,8 +700,9 @@ export function ReportsPage() {
           </div>
 
           <div className="reports-table-card">
-            <div style={{ padding: '14px 16px', borderBottom: '1px solid #E5DFD5' }}>
-              <h3 className="chart-title" style={{ margin: 0 }}>Project Task Status Breakdown</h3>
+            <div className="reports-table-head">
+              <h3 className="chart-title">Project Task Status Breakdown</h3>
+              <span className="chart-badge-tag">{projectReportRows.length} Projects</span>
             </div>
             <div className="reports-table-scroll">
               <table className="reports-data-table">
@@ -685,22 +724,41 @@ export function ReportsPage() {
                   ) : projectReportRows.length === 0 ? (
                     <tr><td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#7B6F62' }}>No project task report data available for this range.</td></tr>
                   ) : (
-                    projectReportRows.map((row, idx) => (
-                      <tr key={row.projectId || row._id || idx} className="is-clickable" onClick={() => handleOpenProjectSummary(row)}>
-                        <td><strong>{row.name || row.projectName || 'Project'}</strong></td>
-                        <td>{row.code || row.projectCode || '-'}</td>
-                        <td><Badge variant={String(row.status).includes('DONE') || String(row.status).includes('COMPLETED') ? 'success' : 'neutral'}>{row.status || 'ACTIVE'}</Badge></td>
-                        <td>{row.completionPercent ?? row.progressPercent ?? row.progress ?? 0}%</td>
-                        <td>{row.totalTasks ?? 0}</td>
-                        <td style={{ color: '#18794E', fontWeight: 600 }}>{row.completedTasks ?? 0}</td>
-                        <td style={{ color: (row.overdueTasks ?? 0) > 0 ? '#8C3710' : '#7B6F62', fontWeight: 600 }}>{row.overdueTasks ?? 0}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <Button size="sm" variant="ghost" icon={Eye} onClick={(e) => { e.stopPropagation(); handleOpenProjectSummary(row); }}>
-                            Summary
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
+                    projectReportRows.map((row, idx) => {
+                      const pct = Math.min(100, Math.max(0, Number(row.completionPercent ?? row.progressPercent ?? row.progress ?? 0)));
+                      const overdue = Number(row.overdueTasks ?? 0);
+                      return (
+                        <tr key={row.projectId || row._id || idx} className="is-clickable" onClick={() => handleOpenProjectSummary(row)}>
+                          <td><strong>{row.name || row.projectName || 'Project'}</strong></td>
+                          <td><span className="card-code-pill">{row.code || row.projectCode || '-'}</span></td>
+                          <td><Badge variant={String(row.status).includes('DONE') || String(row.status).includes('COMPLETED') ? 'success' : 'neutral'}>{row.status || 'ACTIVE'}</Badge></td>
+                          <td>
+                            <div className="reports-completion-wrap">
+                              <div className="reports-completion-track">
+                                <div className="reports-completion-fill" style={{ width: `${pct}%` }} />
+                              </div>
+                              <span className="reports-completion-val">{pct}%</span>
+                            </div>
+                          </td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>{row.totalTasks ?? 0}</td>
+                          <td style={{ color: '#1F6B41', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{row.completedTasks ?? 0}</td>
+                          <td style={{ color: overdue > 0 ? '#B42318' : '#7B6F62', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{overdue}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="reports-action-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenProjectSummary(row);
+                              }}
+                            >
+                              <Eye size={13.5} />
+                              <span>Summary</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -714,19 +772,28 @@ export function ReportsPage() {
         <>
           <div className="reports-kpi-grid">
             <div className="kpi-card">
-              <p className="kpi-label">Logged Hours (Range)</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Logged Hours (Range)</p>
+                <span className="kpi-icon-tile"><Clock size={16} /></span>
+              </div>
               <p className="kpi-number">{totalTimeLogHours.toFixed(1)} hrs</p>
-              <span className="kpi-trend neutral"><Clock size={12} /> Across {hoursRows.length} entries</span>
+              <span className="kpi-trend neutral">Across {hoursRows.length} entries</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Monthly Studio Hours</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Monthly Studio Hours</p>
+                <span className="kpi-icon-tile is-green"><ArrowUpRight size={16} /></span>
+              </div>
               <p className="kpi-number">{metrics.hoursLoggedText}</p>
-              <span className="kpi-trend positive"><ArrowUpRight size={14} /> Tracked time entries</span>
+              <span className="kpi-trend positive">Tracked time entries</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Projects Tracked</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Projects Tracked</p>
+                <span className="kpi-icon-tile is-warm"><FolderKanban size={16} /></span>
+              </div>
               <p className="kpi-number">{hoursCompareRows.length}</p>
-              <span className="kpi-trend neutral"><FolderKanban size={12} /> Estimated vs actual</span>
+              <span className="kpi-trend neutral">Estimated vs actual</span>
             </div>
           </div>
 
@@ -785,10 +852,16 @@ export function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(183, 175, 166, 0.3)" />
                       <XAxis dataKey="name" stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
                       <YAxis stroke="#B7AFA6" tick={{ fill: '#756E67', fontSize: 11 }} />
-                      <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #B7AFA6', fontSize: '12px' }} />
-                      <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      <Bar dataKey="estimated" name="Estimated Hrs" fill="#E8E3DB" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="actual" name="Logged Hrs" fill="#B08D57" radius={[4, 4, 0, 0]} />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(123, 111, 98, 0.06)' }}
+                        contentStyle={{ backgroundColor: '#FFFFFF', borderRadius: '8px', border: '1px solid #DFD7CC', fontSize: '12px' }}
+                      />
+                      <Legend
+                        wrapperStyle={{ fontSize: '12px' }}
+                        formatter={(val) => <span style={{ color: '#4A4036', fontWeight: 500 }}>{val}</span>}
+                      />
+                      <Bar dataKey="estimated" name="Estimated Hrs" fill="#D8CFC2" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="actual" name="Logged Hrs" fill="#6F6254" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -803,51 +876,241 @@ export function ReportsPage() {
         <>
           <div className="reports-kpi-grid">
             <div className="kpi-card">
-              <p className="kpi-label">Total Storage Used</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Total Storage Used</p>
+                <span className="kpi-icon-tile"><HardDrive size={16} /></span>
+              </div>
               <p className="kpi-number">{formatBytes(storageUsage.usedBytes || 0)}</p>
-              <span className="kpi-trend neutral"><HardDrive size={12} /> of {formatBytes(storageUsage.quotaBytes || 0)}</span>
+              <span className="kpi-trend neutral">of {formatBytes(storageUsage.quotaBytes || 0)}</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Quota Utilization</p>
-              <p className="kpi-number" style={{ color: Number(storageUsage.quotaPercent) > 85 ? '#8C3710' : '#18794E' }}>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Quota Utilization</p>
+                <span className={`kpi-icon-tile ${Number(storageUsage.quotaPercent) > 85 ? 'is-amber' : 'is-green'}`}>
+                  <BarChart3 size={16} />
+                </span>
+              </div>
+              <p className="kpi-number" style={{ color: Number(storageUsage.quotaPercent) > 85 ? '#B4690E' : '#1F6B41' }}>
                 {Number(storageUsage.quotaPercent || 0).toFixed(1)}%
               </p>
               <span className="kpi-trend neutral">Live firm cloud drive quota</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Trash Retention Usage</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Trash Retention Usage</p>
+                <span className="kpi-icon-tile is-warm"><Layers size={16} /></span>
+              </div>
               <p className="kpi-number">{formatBytes(storageUsage.breakdown?.trashBytes || 0)}</p>
               <span className="kpi-trend neutral">{storageTrash.total || ((storageTrash.files?.length || 0) + (storageTrash.folders?.length || 0))} items in trash</span>
             </div>
           </div>
 
           <div className="report-chart-card">
-            <div className="chart-header">
-              <h3 className="chart-title">Storage Distribution by File Type</h3>
-              <span className="chart-sub">Cloud Drive breakdown across CAD/drawings, documents, images, and archives</span>
+            <div className="chart-header-row">
+              <div className="chart-header">
+                <h3 className="chart-title">Storage Distribution by File Type</h3>
+                <span className="chart-sub">Cloud Drive breakdown across CAD/drawings, documents, images, and archives</span>
+              </div>
+              <span className="chart-badge-tag">
+                {formatBytes(storageUsage.usedBytes || 0)} / {formatBytes(storageUsage.quotaBytes || 0)}
+              </span>
             </div>
-            <div className="typology-breakdown-list" style={{ marginTop: '12px' }}>
-              {[
-                { label: 'Drawings & CAD Sheets', bytes: storageUsage.breakdown?.drawings || 0, color: ARCH_COLORS[0] },
-                { label: 'Documents & PDFs', bytes: storageUsage.breakdown?.documents || 0, color: ARCH_COLORS[1] },
-                { label: 'Site & Material Images', bytes: storageUsage.breakdown?.images || 0, color: ARCH_COLORS[2] },
-                { label: 'Archives & Packages', bytes: storageUsage.breakdown?.archives || 0, color: ARCH_COLORS[4] },
-                { label: 'Soft-Deleted Trash', bytes: storageUsage.breakdown?.trashBytes || 0, color: ARCH_COLORS[3] }
-              ].map((cat) => (
-                <div key={cat.label} className="typology-row">
-                  <div className="typology-row-left">
-                    <span className="typology-color-dot" style={{ backgroundColor: cat.color }} />
-                    <div>
-                      <p className="typology-name">{cat.label}</p>
-                      <p className="typology-count">
-                        {storageUsage.usedBytes > 0 ? `${Math.round((cat.bytes / storageUsage.usedBytes) * 100)}% of used storage` : '0% of used storage'}
-                      </p>
+            {(() => {
+              const bd = storageUsage.breakdown || {};
+              const totalUsed = Math.max(0, Number(storageUsage.usedBytes || 0));
+              const quotaBytes = Math.max(0, Number(storageUsage.quotaBytes || 0));
+              const freeBytes = Math.max(0, quotaBytes - totalUsed);
+
+              const baseCategories = [
+                {
+                  label: 'Drawings & CAD Sheets',
+                  hint: 'DWG, DXF, RVT & blueprints',
+                  bytes: Number(bd.drawings || 0),
+                  color: '#6F6254',
+                  tint: '#F2EDE5',
+                  Icon: Layers
+                },
+                {
+                  label: 'Documents & PDFs',
+                  hint: 'Contracts, BOQs & specs',
+                  bytes: Number(bd.documents || 0),
+                  color: '#B08D57',
+                  tint: '#F9F2E6',
+                  Icon: FileText
+                },
+                {
+                  label: 'Site & Material Images',
+                  hint: 'Renders, site photos & refs',
+                  bytes: Number(bd.images || 0),
+                  color: '#1F6B41',
+                  tint: '#EBF5EF',
+                  Icon: ImageIcon
+                },
+                {
+                  label: 'Archives & Packages',
+                  hint: 'ZIP bundles & deliverables',
+                  bytes: Number(bd.archives || 0),
+                  color: '#4A443E',
+                  tint: '#EFECE8',
+                  Icon: Archive
+                },
+                {
+                  label: 'Soft-Deleted Trash',
+                  hint: 'Pending cleanup & recovery',
+                  bytes: Number(bd.trashBytes || 0),
+                  color: '#B42318',
+                  tint: '#FCEEEE',
+                  Icon: Trash2
+                }
+              ];
+
+              const categorizedSum = baseCategories.reduce((s, c) => s + c.bytes, 0);
+              const otherBytes = Math.max(0, totalUsed - categorizedSum);
+              const categories =
+                otherBytes > 0
+                  ? [
+                      ...baseCategories,
+                      {
+                        label: 'Other Files',
+                        hint: 'Uncategorized & system assets',
+                        bytes: otherBytes,
+                        color: '#9A8E7F',
+                        tint: '#F4F1EC',
+                        Icon: HardDrive
+                      }
+                    ]
+                  : baseCategories;
+
+              const usedSlices = categories
+                .filter((c) => c.bytes > 0)
+                .map((c) => ({ name: c.label, value: c.bytes, color: c.color }));
+
+              const donutData =
+                usedSlices.length > 0
+                  ? freeBytes > 0
+                    ? [...usedSlices, { name: 'Available Space', value: freeBytes, color: '#EFEAE2' }]
+                    : usedSlices
+                  : [{ name: 'Available Space', value: 1, color: '#EFEAE2' }];
+
+              const usedPctLabel =
+                quotaBytes > 0
+                  ? totalUsed > 0 && (totalUsed / quotaBytes) * 100 < 0.1
+                    ? '<0.1%'
+                    : `${((totalUsed / quotaBytes) * 100).toFixed(1)}%`
+                  : '0%';
+
+              return (
+                <div className="storage-overview-layout">
+                  <div className="storage-donut-panel">
+                    <div className="storage-donut-wrap">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={donutData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={64}
+                            outerRadius={82}
+                            startAngle={90}
+                            endAngle={-270}
+                            paddingAngle={usedSlices.length > 0 && freeBytes > 0 ? 1.5 : 0}
+                            stroke="none"
+                            isAnimationActive={false}
+                          >
+                            {donutData.map((entry) => (
+                              <Cell key={entry.name} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            formatter={(val, name) => [
+                              usedSlices.length === 0 ? formatBytes(quotaBytes) : formatBytes(val),
+                              name
+                            ]}
+                            contentStyle={{
+                              backgroundColor: '#FFFFFF',
+                              border: '1px solid #E2DAD0',
+                              borderRadius: '8px',
+                              fontSize: '12px',
+                              boxShadow: '0 8px 20px rgba(30, 26, 23, 0.08)'
+                            }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="storage-donut-center">
+                        <span className="storage-donut-val">{formatBytes(totalUsed)}</span>
+                        <span className="storage-donut-sub">of {formatBytes(quotaBytes)}</span>
+                        <span className="storage-donut-pct">{usedPctLabel} used</span>
+                      </div>
+                    </div>
+
+                    <div className="storage-donut-legend">
+                      <div className="storage-donut-legend-item">
+                        <span className="storage-donut-dot" style={{ backgroundColor: '#6F6254' }} />
+                        <span>Used</span>
+                        <strong>{formatBytes(totalUsed)}</strong>
+                      </div>
+                      <div className="storage-donut-legend-item">
+                        <span className="storage-donut-dot" style={{ backgroundColor: '#E5DFD5' }} />
+                        <span>Free</span>
+                        <strong>{formatBytes(freeBytes)}</strong>
+                      </div>
                     </div>
                   </div>
-                  <div className="typology-val">{formatBytes(cat.bytes)}</div>
+
+                  <div className="storage-breakdown-list">
+                    <div className="storage-breakdown-head">
+                      <span>Category</span>
+                      <span>Usage</span>
+                      <span style={{ textAlign: 'right' }}>Size</span>
+                    </div>
+                    {categories.map((cat) => {
+                      const pct = totalUsed > 0 ? Math.round((cat.bytes / totalUsed) * 100) : 0;
+                      const CatIcon = cat.Icon;
+                      return (
+                        <div key={cat.label} className="storage-breakdown-row">
+                          <div className="storage-row-cat">
+                            <span
+                              className="storage-row-icon"
+                              style={{ backgroundColor: cat.tint, color: cat.color }}
+                            >
+                              <CatIcon size={15} />
+                            </span>
+                            <div className="storage-row-text">
+                              <span className="storage-row-title">{cat.label}</span>
+                              <span className="storage-row-hint">{cat.hint}</span>
+                            </div>
+                          </div>
+
+                          <div className="storage-row-bar-col">
+                            <div className="storage-row-bar-bg">
+                              <div
+                                className="storage-row-bar-fill"
+                                style={{
+                                  width: `${cat.bytes > 0 ? Math.max(4, pct) : 0}%`,
+                                  backgroundColor: cat.color
+                                }}
+                              />
+                            </div>
+                            <span className="storage-row-pct">{pct}%</span>
+                          </div>
+
+                          <div className="storage-row-size">{formatBytes(cat.bytes)}</div>
+                        </div>
+                      );
+                    })}
+                    <div className="storage-breakdown-footer">
+                      <span className="storage-footer-label">
+                        <span className="storage-donut-dot" style={{ backgroundColor: '#1F6B41' }} />
+                        Available Cloud Space
+                      </span>
+                      <strong className="storage-footer-val">{formatBytes(freeBytes)}</strong>
+                    </div>
+                  </div>
                 </div>
-              ))}
-            </div>
+              );
+            })()}
           </div>
         </>
       )}
@@ -857,22 +1120,34 @@ export function ReportsPage() {
         <>
           <div className="reports-kpi-grid">
             <div className="kpi-card">
-              <p className="kpi-label">Active Portfolio Value</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Active Portfolio Value</p>
+                <span className="kpi-icon-tile is-green"><ArrowUpRight size={16} /></span>
+              </div>
               <p className="kpi-number">{metrics.portfolioValue}</p>
-              <span className="kpi-trend positive"><ArrowUpRight size={14} /> {rawProjects.length} Studio Projects</span>
+              <span className="kpi-trend positive">{rawProjects.length} Studio Projects</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Task Completion Velocity</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Task Completion Velocity</p>
+                <span className="kpi-icon-tile"><CheckSquare size={16} /></span>
+              </div>
               <p className="kpi-number">{metrics.onTimeDelivery}</p>
-              <span className="kpi-trend positive"><CheckSquare size={12} /> {rawTasks.length} Tracked Deliverables</span>
+              <span className="kpi-trend positive">{rawTasks.length} Tracked Deliverables</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Client Approval Turnaround</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Client Approval Turnaround</p>
+                <span className="kpi-icon-tile is-amber"><FileCheck2 size={16} /></span>
+              </div>
               <p className="kpi-number">{metrics.approvalIndex}</p>
-              <span className="kpi-trend neutral"><FileCheck2 size={12} /> {approvalsReport?.summary?.pending ?? approvalsReport?.pendingCount ?? 0} Pending Sign-Off</span>
+              <span className="kpi-trend neutral">{approvalsReport?.summary?.pending ?? approvalsReport?.pendingCount ?? 0} Pending Sign-Off</span>
             </div>
             <div className="kpi-card">
-              <p className="kpi-label">Active Project Sites</p>
+              <div className="kpi-card-top">
+                <p className="kpi-label">Active Project Sites</p>
+                <span className="kpi-icon-tile is-warm"><FolderKanban size={16} /></span>
+              </div>
               <p className="kpi-number">{metrics.activeSites}</p>
               <span className="kpi-trend neutral">Consolidated across firm</span>
             </div>
@@ -913,9 +1188,17 @@ export function ReportsPage() {
                         <td><strong>{row.onTimeRate ?? row.onTimePercent ?? 0}%</strong></td>
                         <td style={{ color: (row.rejectionCount ?? row.rejections ?? 0) > 0 ? '#8C3710' : '#7B6F62' }}>{row.rejectionCount ?? row.rejections ?? 0}</td>
                         <td style={{ textAlign: 'right' }}>
-                          <Button size="sm" variant="ghost" icon={Eye} onClick={(e) => { e.stopPropagation(); handleOpenUserTasks(row); }}>
-                            Drill-Down
-                          </Button>
+                          <button
+                            type="button"
+                            className="reports-action-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenUserTasks(row);
+                            }}
+                          >
+                            <Eye size={13.5} />
+                            <span>Drill-Down</span>
+                          </button>
                         </td>
                       </tr>
                     ))

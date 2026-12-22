@@ -436,7 +436,7 @@ export function UniversalSearchBar() {
           spellCheck="false"
         />
 
-        {query ? (
+        {query && (
           <button
             type="button"
             className="header-search-clear-btn"
@@ -446,8 +446,6 @@ export function UniversalSearchBar() {
           >
             <X size={13} />
           </button>
-        ) : (
-          <kbd className="header-search-shortcut">Ctrl K</kbd>
         )}
       </div>
 

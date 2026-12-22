@@ -156,7 +156,7 @@ export function Select({
               width: `${popoverCoords.width}px`,
               top: popoverCoords.top !== undefined ? `${popoverCoords.top}px` : undefined,
               bottom: popoverCoords.bottom !== undefined ? `${popoverCoords.bottom}px` : undefined,
-              zIndex: 9999
+              zIndex: 100050
             }}
           >
             <div className="custom-select-options-list">

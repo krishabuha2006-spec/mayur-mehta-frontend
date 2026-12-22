@@ -58,6 +58,7 @@ import { driveService } from '../../services/driveService';
 import { normalizeFileForUpload } from '../../utils/fileSignature';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { DatePicker } from '../../components/common/DatePicker/DatePicker';
 import { useAuth } from '../../hooks/useAuth';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
@@ -1876,7 +1877,7 @@ export function ProjectsPage() {
               style={{
                 padding: '12px 16px',
                 border: 'none',
-                borderBottom: currentView === 'photos' ? '2.5px solid #B89A74' : '2.5px solid transparent',
+                borderBottom: currentView === 'photos' ? '2px solid #6B5B4B' : '2px solid transparent',
                 background: currentView === 'photos' ? '#FAF8F5' : '#FFFFFF',
                 color: currentView === 'photos' ? '#1E1A17' : '#7B6F62',
                 fontWeight: currentView === 'photos' ? 700 : 500,
@@ -1888,7 +1889,7 @@ export function ProjectsPage() {
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: '#FFFFFF', border: '1px solid #E5DFD5', borderRadius: '12px', padding: '10px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: 'transparent', border: 'none', borderRadius: 0, padding: '2px 0' }}>
             <div style={{ display: 'inline-flex', background: '#F4F0EA', borderRadius: '8px', padding: '3px', border: '1px solid #E5DFD5' }}>
               <button
                 type="button"
@@ -1955,19 +1956,26 @@ export function ProjectsPage() {
               />
             )}
 
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#7B6F62' }}>
-              <input
-                type="date"
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#7B6F62' }}>
+              <DatePicker
                 value={siteReportFrom}
-                onChange={(e) => { setSiteReportFrom(e.target.value); setLogPage(1); }}
-                style={{ padding: '6px 9px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', fontSize: '12.5px', color: '#1E1A17' }}
+                onChange={(val) => { setSiteReportFrom(val); setLogPage(1); }}
+                placeholder="Start date"
+                ariaLabel="From date"
+                maxDate={siteReportTo || undefined}
+                rangeStart={siteReportFrom}
+                rangeEnd={siteReportTo}
               />
               <span>To</span>
-              <input
-                type="date"
+              <DatePicker
                 value={siteReportTo}
-                onChange={(e) => { setSiteReportTo(e.target.value); setLogPage(1); }}
-                style={{ padding: '6px 9px', borderRadius: '8px', border: '1px solid #E5DFD5', background: '#FAF8F5', fontSize: '12.5px', color: '#1E1A17' }}
+                onChange={(val) => { setSiteReportTo(val); setLogPage(1); }}
+                placeholder="End date"
+                ariaLabel="To date"
+                minDate={siteReportFrom || undefined}
+                rangeStart={siteReportFrom}
+                rangeEnd={siteReportTo}
+                align="right"
               />
             </div>
 
@@ -2720,6 +2728,7 @@ export function ProjectsPage() {
         isOpen={isLogModalOpen}
         onClose={() => setIsLogModalOpen(false)}
         title="Record Site Visit Log"
+        size="md"
       >
         <form
           onSubmit={async (e) => {
@@ -2780,7 +2789,7 @@ export function ProjectsPage() {
             />
           </div>
 
-          <div className="form-row-2">
+          <div className="form-grid-2">
             <Input
               label="Site Engineer / Architect *"
               value={newLogForm.engineer}
@@ -2795,7 +2804,7 @@ export function ProjectsPage() {
             />
           </div>
 
-          <div className="form-row-2">
+          <div className="form-grid-2">
             <Input
               label="Labor Count on Site *"
               type="number"
@@ -2812,9 +2821,9 @@ export function ProjectsPage() {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Active Contractors & Trades *</label>
+          <div className="form-grid-1">
             <Input
+              label="Active Contractors & Trades *"
               value={newLogForm.tradeBreakdown}
               onChange={(e) => setNewLogForm({ ...newLogForm, tradeBreakdown: e.target.value })}
               placeholder="Enter trades or crew deployed"
@@ -2822,19 +2831,22 @@ export function ProjectsPage() {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Observations, Snags & Quality Notes *</label>
-            <textarea
-              className="form-textarea"
-              rows={3}
-              value={newLogForm.summary}
-              onChange={(e) => setNewLogForm({ ...newLogForm, summary: e.target.value })}
-              placeholder="Describe work completed, quality checks passed, or issues noted on site..."
-              required
-            />
+          <div className="form-grid-1">
+            <div className="form-field">
+              <label className="form-label">Observations, Snags & Quality Notes *</label>
+              <textarea
+                className="form-input"
+                style={{ width: '100%', height: '84px', padding: '10px 14px', resize: 'vertical' }}
+                rows={3}
+                value={newLogForm.summary}
+                onChange={(e) => setNewLogForm({ ...newLogForm, summary: e.target.value })}
+                placeholder="Describe work completed, quality checks passed, or issues noted on site..."
+                required
+              />
+            </div>
           </div>
 
-          <div className="modal-actions-row">
+          <div className="form-actions-row">
             <Button variant="secondary" onClick={() => setIsLogModalOpen(false)}>
               Cancel
             </Button>
@@ -3565,8 +3577,9 @@ export function ProjectsPage() {
                             </div>
                           )}
                         </div>
-                        <span style={{ fontSize: '11.5px', color: '#7B6F62', whiteSpace: 'nowrap' }}>
-                          {act.createdAt ? new Date(act.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', color: '#7B6F62', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          <Clock size={12} />
+                          <span>{act.createdAt ? new Date(act.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</span>
                         </span>
                       </div>
                     ))}

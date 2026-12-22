@@ -6,19 +6,23 @@ import {
   LayoutDashboard,
   Package,
   CheckSquare,
+  ListChecks,
   FileCheck2,
+  ClipboardCheck,
   ClipboardList,
   Layers,
   HardDrive,
   BookUser,
+  ContactRound,
   StickyNote,
   Bookmark,
+  Zap,
   Users,
   CreditCard,
   TrendingUp,
   Settings2,
   MessageSquare,
-  ChevronLeft,
+  ChevronRight,
   X,
   HelpCircle,
   FolderKanban,
@@ -27,7 +31,8 @@ import {
   Contact,
   BarChart3,
   BookOpen,
-  Ticket
+  Ticket,
+  LifeBuoy
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { MayurMehtaLogo } from '../../common/MayurMehtaLogo/MayurMehtaLogo';
@@ -37,35 +42,40 @@ import { taskService, taskAdvancedService } from '../../../services/taskService'
 import { approvalService } from '../../../services/approvalService';
 import './Sidebar.css';
 
-// Unified 24x24 Outline Icons (Stroke Width 1.5, No Fill)
+// Unified Studio Outline Icons
 const ICON_MAP = {
-  // Primary Reference Outline Icons
-  Home,
-  LayoutGrid,
+  // Primary Studio Navigation Icons
   LayoutDashboard,
-  Package,
-  FolderKanban,
-  CheckSquare,
-  FileCheck2,
+  Building2,
+  ClipboardCheck,
+  ListChecks,
   StickyNote,
-  Bookmark,
-  ClipboardList,
+  Zap,
+  ContactRound,
   Layers,
-  HardDrive,
-  BookUser,
+  BarChart3,
+  LifeBuoy,
   Users,
   CreditCard,
-  TrendingUp,
-  BookOpen,
-  Ticket,
   Settings2,
-  MessageSquare,
 
-  // Fallbacks & Aliases
-  Building2: FolderKanban,
-  ListTodo: CheckSquare,
-  Contact: BookUser,
-  BarChart3: TrendingUp,
+  // Legacy Keys & Aliases (mapped cleanly to upgraded icons)
+  Home: LayoutDashboard,
+  LayoutGrid: LayoutDashboard,
+  FolderKanban: Building2,
+  FileCheck2: ClipboardCheck,
+  CheckSquare: ListChecks,
+  ListTodo: ListChecks,
+  Bookmark: Zap,
+  BookUser: ContactRound,
+  Contact: ContactRound,
+  TrendingUp: BarChart3,
+  Ticket: LifeBuoy,
+  Package,
+  ClipboardList,
+  HardDrive,
+  BookOpen,
+  MessageSquare,
   Settings: Settings2,
   HelpCircle
 };
@@ -372,11 +382,13 @@ export function Sidebar({
             tabIndex={0}
             aria-expanded={isOpen}
           >
-            <IconComponent
-              size={20}
-              strokeWidth={1.6}
-              className="sidebar-nav-icon"
-            />
+            <span className="sidebar-icon-box" aria-hidden="true">
+              <IconComponent
+                size={18}
+                strokeWidth={1.75}
+                className="sidebar-nav-icon"
+              />
+            </span>
             <span className="sidebar-nav-label">{item.label}</span>
 
             {/* Show aggregate badge on parent only when submenu is collapsed */}
@@ -389,9 +401,9 @@ export function Sidebar({
               tabIndex={0}
               aria-label={`Toggle ${item.label} submenu`}
             >
-              <ChevronLeft
-                size={15}
-                strokeWidth={1.75}
+              <ChevronRight
+                size={14}
+                strokeWidth={1.9}
                 className={`sidebar-dropdown-chevron ${isOpen ? 'chevron-rotated' : ''}`}
               />
             </span>
@@ -450,11 +462,13 @@ export function Sidebar({
           }
           aria-label={item.label}
         >
-          <IconComponent
-            size={20}
-            strokeWidth={1.6}
-            className={`sidebar-nav-icon ${item.iconKey === 'BookOpen' ? 'is-knowledge' : ''}`}
-          />
+          <span className="sidebar-icon-box" aria-hidden="true">
+            <IconComponent
+              size={18}
+              strokeWidth={1.75}
+              className={`sidebar-nav-icon ${item.iconKey === 'BookOpen' ? 'is-knowledge' : ''}`}
+            />
+          </span>
           {expanded && <span className="sidebar-nav-label">{item.label}</span>}
           {expanded && renderBadge(item.badge)}
         </NavLink>
@@ -511,6 +525,7 @@ export function Sidebar({
             setActiveFlyout(null);
           }}
         >
+          {expanded && <div className="sidebar-section-heading">WORKSPACE</div>}
           <ul className="sidebar-nav-list primary-nav-list">
             {mainNav.map(renderNavItem)}
           </ul>
@@ -518,6 +533,7 @@ export function Sidebar({
           {bottomNav.length > 0 && (
             <div className="sidebar-bottom-section">
               <div className="sidebar-divider" aria-hidden="true" />
+              {expanded && <div className="sidebar-section-heading">STUDIO ADMIN</div>}
               <ul className="sidebar-nav-list bottom-nav-list">
                 {bottomNav.map(renderNavItem)}
               </ul>

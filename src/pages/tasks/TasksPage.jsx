@@ -273,6 +273,62 @@ export function TasksPage() {
   projectOptionsRef.current = projectOptions;
   assigneeOptionsRef.current = assigneeOptions;
 
+  // Kanban Drag-and-Drop Auto-Scroll State
+  const kanbanBoardRef = useRef(null);
+  const kanbanScrollSpeedRef = useRef(0);
+  const kanbanRafRef = useRef(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
+  const [draggingTaskId, setDraggingTaskId] = useState(null);
+
+  const stopKanbanAutoScroll = useCallback(() => {
+    kanbanScrollSpeedRef.current = 0;
+    if (kanbanRafRef.current) {
+      cancelAnimationFrame(kanbanRafRef.current);
+      kanbanRafRef.current = null;
+    }
+  }, []);
+
+  const tickKanbanAutoScroll = useCallback(() => {
+    const board = kanbanBoardRef.current;
+    const speed = kanbanScrollSpeedRef.current;
+    if (!board || !speed) {
+      kanbanRafRef.current = null;
+      return;
+    }
+    board.scrollLeft += speed;
+    kanbanRafRef.current = requestAnimationFrame(tickKanbanAutoScroll);
+  }, []);
+
+  const handleKanbanBoardDragOver = useCallback((e) => {
+    e.preventDefault();
+    const board = kanbanBoardRef.current;
+    if (!board) return;
+    const rect = board.getBoundingClientRect();
+    const edgeThreshold = 110;
+    const maxSpeed = 18;
+    const x = e.clientX;
+    let speed = 0;
+
+    if (x < rect.left + edgeThreshold) {
+      const intensity = Math.min(1, (rect.left + edgeThreshold - x) / edgeThreshold);
+      speed = -Math.ceil(maxSpeed * intensity);
+    } else if (x > rect.right - edgeThreshold) {
+      const intensity = Math.min(1, (x - (rect.right - edgeThreshold)) / edgeThreshold);
+      speed = Math.ceil(maxSpeed * intensity);
+    }
+
+    kanbanScrollSpeedRef.current = speed;
+    if (speed !== 0 && !kanbanRafRef.current) {
+      kanbanRafRef.current = requestAnimationFrame(tickKanbanAutoScroll);
+    } else if (speed === 0 && kanbanRafRef.current) {
+      stopKanbanAutoScroll();
+    }
+  }, [tickKanbanAutoScroll, stopKanbanAutoScroll]);
+
+  useEffect(() => {
+    return () => stopKanbanAutoScroll();
+  }, [stopKanbanAutoScroll]);
+
   // Month Calendar Grid State & Navigation
   const [calendarDate, setCalendarDate] = useState(new Date());
 
@@ -532,11 +588,18 @@ export function TasksPage() {
           if (projs.length > 0) {
             loadedProjects = projs
               .filter((p) => p && (p._id || p.id))
-              .map((p) => ({
-                value: p._id || p.id,
-                label: p.title || p.name || p.code || 'Untitled Project',
-                sublabel: [p.city, p.type].filter(Boolean).join(' • ') || 'Project'
-              }));
+              .map((p) => {
+                const cityText = typeof p.city === 'object' ? (p.city?.name || p.city?.label || '') : (p.city || '');
+                const typeText = typeof p.type === 'object' ? (p.type?.name || p.type?.label || '') : (p.type || '');
+                const categoryText = typeof p.category === 'object' ? (p.category?.name || p.category?.label || '') : (p.category || '');
+                const codeText = p.projectCode || p.code || '';
+                const sublabel = [typeText || categoryText, cityText].filter(Boolean).join(' • ') || codeText || 'Project';
+                return {
+                  value: p._id || p.id,
+                  label: p.title || p.name || p.code || 'Untitled Project',
+                  sublabel
+                };
+              });
             setProjectOptions(loadedProjects);
           }
         }
@@ -1576,7 +1639,7 @@ export function TasksPage() {
                   { value: '', label: 'All Projects' },
                   ...projectOptions
                 ]}
-                style={{ width: 'auto', minWidth: '175px' }}
+                style={{ width: 'auto', minWidth: '250px' }}
               />
             )}
           </div>
@@ -1810,19 +1873,43 @@ export function TasksPage() {
 
       {/* 4. VIEW 2: KANBAN BOARD */}
       {taskScope !== 'templates' && !loading && viewMode === 'kanban' && (
-        <div className="task-kanban-board">
+        <div
+          ref={kanbanBoardRef}
+          className={`task-kanban-board ${draggingTaskId ? 'is-dragging-active' : ''}`}
+          onDragOver={handleKanbanBoardDragOver}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              stopKanbanAutoScroll();
+              setDragOverCol(null);
+            }
+          }}
+          onDrop={() => {
+            stopKanbanAutoScroll();
+            setDragOverCol(null);
+            setDraggingTaskId(null);
+          }}
+        >
           {KANBAN_COLUMNS.map((col) => {
             const colTasks = filteredTasks.filter((t) => {
               const normStatus = String(t.status || 'TODO').toUpperCase().replace(/\s+/g, '_');
               return col.id === normStatus || col.match?.includes(normStatus);
             });
+            const isOver = dragOverCol === col.id;
             return (
               <div
                 key={col.id}
-                className="task-kanban-col"
-                onDragOver={(e) => e.preventDefault()}
+                className={`task-kanban-col ${isOver ? 'is-drag-over' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverCol !== col.id) setDragOverCol(col.id);
+                }}
                 onDrop={(e) => {
-                  const droppedTaskId = e.dataTransfer.getData('text/plain');
+                  e.preventDefault();
+                  e.stopPropagation();
+                  stopKanbanAutoScroll();
+                  setDragOverCol(null);
+                  const droppedTaskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
+                  setDraggingTaskId(null);
                   if (droppedTaskId) handleKanbanMove(droppedTaskId, col.id);
                 }}
               >
@@ -1836,16 +1923,26 @@ export function TasksPage() {
 
                 <div className="task-col-cards-list">
                   {colTasks.length === 0 ? (
-                    <div className="task-empty-col">No tasks in this lane</div>
+                    <div className={`task-empty-col ${isOver ? 'is-drag-over' : ''}`}>
+                      {isOver ? `Drop into ${col.label}` : 'No tasks in this lane'}
+                    </div>
                   ) : (
                     colTasks.map((t) => (
                       <div
                         key={t.id}
                         draggable
-                        onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)}
-                        className="task-kanban-card"
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', t.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDraggingTaskId(t.id);
+                        }}
+                        onDragEnd={() => {
+                          stopKanbanAutoScroll();
+                          setDragOverCol(null);
+                          setDraggingTaskId(null);
+                        }}
+                        className={`task-kanban-card ${draggingTaskId === t.id ? 'is-dragging' : ''}`}
                         onClick={() => setSelectedTask(t)}
-                        style={{ cursor: 'grab' }}
                       >
                         <div className="task-card-top">
                           <span className="card-code-pill">{t.code || `TSK-${String(t.taskNumber || 1).padStart(4, '0')}`}</span>
@@ -2543,34 +2640,26 @@ export function TasksPage() {
         title="My Time Log Breakdown"
         size="lg"
       >
-        <div style={{ padding: '4px 0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', gap: '6px' }}>
+        <div className="time-report-modal-body">
+          <div className="time-report-toolbar">
+            <div className="time-report-group-pills">
               {(timeReportProjectId ? ['day', 'task', 'user'] : ['day', 'task', 'project']).map((grp) => (
                 <button
                   key={grp}
                   type="button"
+                  className={`time-report-group-btn ${timeReportGroupBy === grp ? 'is-active' : ''}`}
                   onClick={() => handleOpenTimeReport(grp)}
-                  style={{
-                    padding: '4px 12px',
-                    borderRadius: '9999px',
-                    fontSize: '12px',
-                    fontWeight: 500,
-                    cursor: 'pointer',
-                    border: timeReportGroupBy === grp ? '1px solid #7B6F62' : '1px solid #E5E7EB',
-                    background: timeReportGroupBy === grp ? '#7B6F62' : '#FFF',
-                    color: timeReportGroupBy === grp ? '#FFF' : '#4B5563'
-                  }}
                 >
                   Group by {grp.charAt(0).toUpperCase() + grp.slice(1)}
                 </button>
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="time-report-controls">
               {projectOptions.length > 0 && (
-                <div style={{ minWidth: '185px' }}>
+                <div style={{ minWidth: '190px' }}>
                   <Select
+                    size="sm"
                     value={timeReportProjectId}
                     onChange={(e) => handleOpenTimeReport(timeReportGroupBy, e.target.value)}
                     options={[
@@ -2588,9 +2677,9 @@ export function TasksPage() {
           </div>
 
           {loadingTimeReport ? (
-            <div style={{ textAlign: 'center', padding: '30px', color: '#6B7280' }}>Loading report from server...</div>
+            <div style={{ textAlign: 'center', padding: '30px', color: '#7B6F62' }}>Loading report from server...</div>
           ) : timeReportData.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '30px', color: '#9CA3AF', fontStyle: 'italic' }}>
+            <div className="time-report-empty">
               No time logged yet in this grouping range on the database.
             </div>
           ) : (

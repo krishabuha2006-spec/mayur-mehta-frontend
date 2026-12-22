@@ -20,7 +20,7 @@ import { AdminResetPasswordPage } from './pages/admin/AdminResetPasswordPage';
 const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((m) => ({ default: m[exportName] || m.default })));
 
-const DashboardPage = lazyNamed(() => import('./pages/dashboard/DashboardPage'), 'DashboardPage');
+const DashboardPage = lazyNamed(() => import('./pages/dashboard/StudioDashboard'), 'StudioDashboard');
 const ProjectsPage = lazyNamed(() => import('./pages/projects/ProjectsPage'), 'ProjectsPage');
 const ProjectWorkspacePage = lazyNamed(() => import('./pages/projects/ProjectWorkspacePage'), 'ProjectWorkspacePage');
 const DrawingsPage = lazyNamed(() => import('./pages/drawings/DrawingsPage'), 'DrawingsPage');

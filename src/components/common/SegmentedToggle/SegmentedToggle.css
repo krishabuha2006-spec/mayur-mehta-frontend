@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   background-color: #EAE5DE;
-  border-radius: 20px;
+  border-radius: 10px;
   padding: 3px;
   position: relative;
   border: 1px solid rgba(183, 175, 166, 0.28);
@@ -13,7 +13,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 17px;
+  border-radius: 7px;
   background: transparent;
   color: #6E665E;
   font-weight: 500;

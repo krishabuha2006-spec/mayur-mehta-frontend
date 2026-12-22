@@ -18,6 +18,13 @@
   margin-left: var(--sidebar-width, 260px);
   transition: margin-left 200ms ease;
   overflow-x: hidden;
+  background-color: var(--bg, #FAF8F5);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='540' viewBox='0 0 960 540'%3E%3Ccircle cx='860' cy='-60' r='340' fill='%23B89A74' fill-opacity='0.10'/%3E%3Ccircle cx='610' cy='-20' r='260' fill='%23D8C6B0' fill-opacity='0.16'/%3E%3Ccircle cx='910' cy='240' r='200' fill='%236B5B4B' fill-opacity='0.06'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 52% 44% at 92% 94%, rgba(184, 154, 116, 0.09) 0%, transparent 70%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: top right, bottom right;
+  background-attachment: fixed, fixed;
 }
 
 .app-content {

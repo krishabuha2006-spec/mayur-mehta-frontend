@@ -4,7 +4,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-1',
     label: 'Dashboard',
-    iconKey: 'Home',
+    iconKey: 'LayoutDashboard',
     route: ROUTES.DASHBOARD,
     order: 1,
     permission: null
@@ -12,7 +12,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-2',
     label: 'Projects',
-    iconKey: 'FolderKanban',
+    iconKey: 'Building2',
     route: ROUTES.PROJECTS,
     order: 2,
     permission: null,
@@ -25,7 +25,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-4',
     label: 'Pending Request',
-    iconKey: 'FileCheck2',
+    iconKey: 'ClipboardCheck',
     route: ROUTES.APPROVALS,
     order: 3,
     permission: null,
@@ -37,7 +37,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-3',
     label: 'Master Task',
-    iconKey: 'CheckSquare',
+    iconKey: 'ListChecks',
     route: ROUTES.TASKS,
     order: 4,
     permission: null,
@@ -58,7 +58,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-shortcuts',
     label: 'Shortcuts',
-    iconKey: 'Bookmark',
+    iconKey: 'Zap',
     route: ROUTES.SHORTCUTS,
     order: 6,
     permission: null
@@ -66,7 +66,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-8',
     label: 'Directory',
-    iconKey: 'BookUser',
+    iconKey: 'ContactRound',
     route: ROUTES.DIRECTORY,
     order: 7,
     permission: null,
@@ -90,7 +90,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-reports',
     label: 'Reports',
-    iconKey: 'TrendingUp',
+    iconKey: 'BarChart3',
     route: ROUTES.REPORTS,
     order: 9,
     permission: null,
@@ -113,7 +113,7 @@ export const APP_NAVIGATION = [
   {
     id: 'nav-support-ticket',
     label: 'Support Ticket',
-    iconKey: 'Ticket',
+    iconKey: 'LifeBuoy',
     route: ROUTES.SUPPORT,
     order: 11,
     permission: null

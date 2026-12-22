@@ -58,7 +58,7 @@
   background-color: #7B6F62;
   color: #FFFFFF;
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: 10px;
   padding: 8px 18px;
   font-size: 13px;
   font-weight: 500;
@@ -80,7 +80,7 @@
   background-color: #FAF8F5;
   color: #2E2925;
   border: 1px solid rgba(183, 175, 166, 0.35);
-  border-radius: var(--radius-pill);
+  border-radius: 10px;
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 500;
@@ -451,7 +451,7 @@
 
 .filter-chip {
   padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   font-size: 11.5px;
   background-color: #FFFFFF;
   border: 1px solid rgba(183, 175, 166, 0.35);
@@ -3202,4 +3202,39 @@
   gap: 4px;
   font-size: 13px;
   color: #2E2925;
+}
+
+/* Clean, easy-to-scan Projects table polish (.projects-page-container) */
+.projects-page-container .btn {
+  border-radius: 10px !important;
+}
+
+.projects-page-container .badge {
+  border-radius: 6px !important;
+}
+
+.projects-page-container thead th {
+  background-color: #F8F5F0 !important;
+  color: #6F6254 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #EAE3D9 !important;
+  padding: 12px 14px !important;
+}
+
+.projects-page-container tbody td {
+  padding: 14px !important;
+  border-bottom: 1px solid #F2ECE3 !important;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+.projects-page-container tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.projects-page-container tbody tr:hover td {
+  background-color: #FAF7F2 !important;
 }

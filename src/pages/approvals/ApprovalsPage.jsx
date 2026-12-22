@@ -25,6 +25,7 @@ import { Badge } from '../../components/common/Badge/Badge';
 import { Dropdown } from '../../components/common/Dropdown/Dropdown';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Select } from '../../components/common/Select/Select';
+import { DatePicker } from '../../components/common/DatePicker/DatePicker';
 import { EmptyState } from '../../components/common/EmptyState/EmptyState';
 import { Toast } from '../../components/common/Toast/Toast';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -775,12 +776,14 @@ export function ApprovalsPage() {
               <label className="approval-form-label" htmlFor="req-due-date">
                 Target Review Date
               </label>
-              <input
-                id="req-due-date"
-                type="date"
-                className="approval-form-input"
+              <DatePicker
                 value={newRequestForm.dueDate}
-                onChange={(e) => setNewRequestForm({ ...newRequestForm, dueDate: e.target.value })}
+                onChange={(val) => setNewRequestForm({ ...newRequestForm, dueDate: val })}
+                placeholder="Select target date"
+                ariaLabel="Target Review Date"
+                align="right"
+                openUp
+                fullWidth
               />
             </div>
           </div>

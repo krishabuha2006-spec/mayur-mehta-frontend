@@ -37,6 +37,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Dropdown } from '../../components/common/Dropdown/Dropdown';
+import { Select } from '../../components/common/Select/Select';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Toast } from '../../components/common/Toast/Toast';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -290,7 +291,7 @@ export function DrawingsWorkbench({
         .then((list) => {
           if (Array.isArray(list)) setStudioMembers(list);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [createOpen]);
 
@@ -714,7 +715,7 @@ export function DrawingsWorkbench({
         backendStatus = 'WIP';
       }
       if (backendStatus !== drawing.status) {
-        await drawingService.updateDrawingStatus(id, { status: backendStatus }).catch(() => {});
+        await drawingService.updateDrawingStatus(id, { status: backendStatus }).catch(() => { });
       }
       showToast(customToastMsg || 'Review stage updated.');
       loadData();
@@ -1541,19 +1542,19 @@ export function DrawingsWorkbench({
 
           {showExtraFilters && (
             <div className="dwg-extra-filters-bar">
-              <select
-                className="dwg-select"
+              <Select
+                size="sm"
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value); setTablePage(1); }}
-                aria-label="Filter drawings by status"
-              >
-                <option value="ALL">All Statuses</option>
-                {DRAWING_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {STATUS_BADGE_MAP[st]?.label || st}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: 'ALL', label: 'All Statuses' },
+                  ...DRAWING_STATUSES.map((st) => ({
+                    value: st,
+                    label: STATUS_BADGE_MAP[st]?.label || st
+                  }))
+                ]}
+                style={{ width: 'auto', minWidth: '170px' }}
+              />
               <button
                 type="button"
                 className={`dwg-chip ${gfcFilter === 'GFC_ACTIVE' ? 'is-active' : ''}`}
@@ -1592,139 +1593,139 @@ export function DrawingsWorkbench({
           )}
         </div>
       ) : (
-      <div className="dwg-toolbar-card">
-        <div className="dwg-subtabs-row">
-          <div className="dwg-subtabs">
-            <button
-              type="button"
-              className={`dwg-subtab-btn ${subTab === 'drawings' ? 'is-active' : ''}`}
-              onClick={() => setSubTab('drawings')}
-            >
-              <Layers size={14} /> Drawings List
-              <span className="dwg-count-pill">{filteredDrawings.length}</span>
-            </button>
-
-            {isProjectMode && (
-              <>
-                <button
-                  type="button"
-                  className={`dwg-subtab-btn ${subTab === 'register' ? 'is-active' : ''}`}
-                  onClick={() => setSubTab('register')}
-                >
-                  <FileSpreadsheet size={14} /> Drawing Register
-                  <span className="dwg-count-pill">{registerRows.length}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`dwg-subtab-btn ${subTab === 'attention' ? 'is-active' : ''}`}
-                  onClick={() => setSubTab('attention')}
-                >
-                  <AlertTriangle size={14} /> Attention Queue
-                  <span className="dwg-count-pill">{attentionRows.length}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`dwg-subtab-btn ${subTab === 'gfc-issues' ? 'is-active' : ''}`}
-                  onClick={() => setSubTab('gfc-issues')}
-                >
-                  <ShieldCheck size={14} /> GFC Transmittals
-                  <span className="dwg-count-pill">{gfcIssues.length}</span>
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="dwg-actions-cluster">
-            {isProjectMode && (
-              <Dropdown
-                align="right"
-                trigger={
-                  <Button size="sm" variant="secondary" icon={Download}>
-                    Export
-                  </Button>
-                }
+        <div className="dwg-toolbar-card">
+          <div className="dwg-subtabs-row">
+            <div className="dwg-subtabs">
+              <button
+                type="button"
+                className={`dwg-subtab-btn ${subTab === 'drawings' ? 'is-active' : ''}`}
+                onClick={() => setSubTab('drawings')}
               >
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  onClick={handleExportRegisterCsv}
+                <Layers size={14} /> Drawings List
+                <span className="dwg-count-pill">{filteredDrawings.length}</span>
+              </button>
+
+              {isProjectMode && (
+                <>
+                  <button
+                    type="button"
+                    className={`dwg-subtab-btn ${subTab === 'register' ? 'is-active' : ''}`}
+                    onClick={() => setSubTab('register')}
+                  >
+                    <FileSpreadsheet size={14} /> Drawing Register
+                    <span className="dwg-count-pill">{registerRows.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`dwg-subtab-btn ${subTab === 'attention' ? 'is-active' : ''}`}
+                    onClick={() => setSubTab('attention')}
+                  >
+                    <AlertTriangle size={14} /> Attention Queue
+                    <span className="dwg-count-pill">{attentionRows.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`dwg-subtab-btn ${subTab === 'gfc-issues' ? 'is-active' : ''}`}
+                    onClick={() => setSubTab('gfc-issues')}
+                  >
+                    <ShieldCheck size={14} /> GFC Transmittals
+                    <span className="dwg-count-pill">{gfcIssues.length}</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="dwg-actions-cluster">
+              {isProjectMode && (
+                <Dropdown
+                  align="right"
+                  trigger={
+                    <Button size="sm" variant="secondary" icon={Download}>
+                      Export
+                    </Button>
+                  }
                 >
-                  <FileSpreadsheet size={14} className="dropdown-item-icon" />
-                  <span>Register CSV</span>
-                </button>
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  onClick={handleDownloadGfcZip}
-                >
-                  <FolderArchive size={14} className="dropdown-item-icon" />
-                  <span>Active GFC Set (.zip)</span>
-                </button>
-              </Dropdown>
-            )}
-            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadData}>
-              Refresh
-            </Button>
-            {(isProjectMode || projectsList.length > 0) && (
-              <Button
-                size="sm"
-                variant="primary"
-                icon={Plus}
-                onClick={() => {
-                  setCreateTargetProjectId(projectId || getId(projectsList[0]) || '');
-                  setCreateOpen(true);
-                }}
-              >
-                New Drawing
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    onClick={handleExportRegisterCsv}
+                  >
+                    <FileSpreadsheet size={14} className="dropdown-item-icon" />
+                    <span>Register CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    onClick={handleDownloadGfcZip}
+                  >
+                    <FolderArchive size={14} className="dropdown-item-icon" />
+                    <span>Active GFC Set (.zip)</span>
+                  </button>
+                </Dropdown>
+              )}
+              <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadData}>
+                Refresh
               </Button>
-            )}
+              {(isProjectMode || projectsList.length > 0) && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={Plus}
+                  onClick={() => {
+                    setCreateTargetProjectId(projectId || getId(projectsList[0]) || '');
+                    setCreateOpen(true);
+                  }}
+                >
+                  New Drawing
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Search + Status Filter Row */}
+          <div className="dwg-filter-row">
+            <div className="dwg-search-box">
+              <Search size={14} color="#7B6F62" />
+              <input
+                type="text"
+                placeholder="Search Code / Area / Stage / Title / Description..."
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setTablePage(1); }}
+              />
+            </div>
+
+            <div className="dwg-status-chips">
+              <Select
+                size="sm"
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setTablePage(1); }}
+                options={[
+                  { value: 'ALL', label: 'All Statuses' },
+                  ...DRAWING_STATUSES.map((st) => ({
+                    value: st,
+                    label: STATUS_BADGE_MAP[st]?.label || st
+                  }))
+                ]}
+                style={{ width: 'auto', minWidth: '170px' }}
+              />
+              <button
+                type="button"
+                className={`dwg-chip ${gfcFilter === 'GFC_ACTIVE' ? 'is-active' : ''}`}
+                onClick={() => { setGfcFilter((v) => (v === 'GFC_ACTIVE' ? 'ALL' : 'GFC_ACTIVE')); setTablePage(1); }}
+              >
+                Active GFC Only
+              </button>
+              <button
+                type="button"
+                className={`dwg-chip ${includeDeleted ? 'is-active' : ''}`}
+                onClick={() => setIncludeDeleted((v) => !v)}
+                title="Toggle deleted drawings to restore from trash"
+              >
+                Trash View
+              </button>
+            </div>
           </div>
         </div>
-
-        {/* Search + Status Filter Row */}
-        <div className="dwg-filter-row">
-          <div className="dwg-search-box">
-            <Search size={14} color="#7B6F62" />
-            <input
-              type="text"
-              placeholder="Search Code / Area / Stage / Title / Description..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setTablePage(1); }}
-            />
-          </div>
-
-          <div className="dwg-status-chips">
-            <select
-              className="dwg-select"
-              value={statusFilter}
-              onChange={(e) => { setStatusFilter(e.target.value); setTablePage(1); }}
-              aria-label="Filter drawings by status"
-            >
-              <option value="ALL">All Statuses</option>
-              {DRAWING_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {STATUS_BADGE_MAP[st]?.label || st}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={`dwg-chip ${gfcFilter === 'GFC_ACTIVE' ? 'is-active' : ''}`}
-              onClick={() => { setGfcFilter((v) => (v === 'GFC_ACTIVE' ? 'ALL' : 'GFC_ACTIVE')); setTablePage(1); }}
-            >
-              Active GFC Only
-            </button>
-            <button
-              type="button"
-              className={`dwg-chip ${includeDeleted ? 'is-active' : ''}`}
-              onClick={() => setIncludeDeleted((v) => !v)}
-              title="Toggle deleted drawings to restore from trash"
-            >
-              Trash View
-            </button>
-          </div>
-        </div>
-      </div>
       )}
 
       {/* Record count & pagination bar sits cleanly above the table card in Process Drawings */}
@@ -2307,41 +2308,23 @@ export function DrawingsWorkbench({
         )}
       </div>
 
-      {/* ADD PROCESS / GFC DRAWING TWO-PANE WIZARD MODAL */}
+      {/* ADD PROCESS / GFC DRAWING WIZARD MODAL */}
       {createOpen && (
         <div className="dwg-wizard-backdrop" onClick={() => !creating && setCreateOpen(false)}>
-          <div className="dwg-wizard-shell" onClick={(e) => e.stopPropagation()}>
-            {/* Left Sidebar */}
-            <aside className="dwg-wizard-sidebar">
-              <div className="dwg-wizard-sidebar-title">
-                {mode === 'gfc' ? 'Add GFC Dwg' : 'Add Process Dwg'}
-              </div>
-              <nav className="dwg-wizard-nav">
-                <button
-                  type="button"
-                  className={`dwg-wizard-nav-btn ${createStep === 'basic' ? 'is-active' : ''}`}
-                  onClick={() => setCreateStep('basic')}
-                >
-                  <span>Basic Details</span>
-                  {createStep === 'basic' && <ChevronRight size={14} />}
-                </button>
-                <button
-                  type="button"
-                  className={`dwg-wizard-nav-btn ${createStep === 'members' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    if (validateBasicStep()) setCreateStep('members');
-                  }}
-                >
-                  <span>Approval Members</span>
-                  {createStep === 'members' && <ChevronRight size={14} />}
-                </button>
-              </nav>
-            </aside>
-
-            {/* Right Content Pane */}
-            <div className="dwg-wizard-main">
-              <div className="dwg-wizard-header">
-                <h3>{createStep === 'basic' ? 'Basic Details' : 'Approval Members'}</h3>
+          <div className="dwg-wizard-shell is-modern" onClick={(e) => e.stopPropagation()}>
+            {/* Clean Modal Header */}
+            <div className="dwg-wizard-top">
+              <div className="dwg-wizard-top-row">
+                <div className="dwg-wizard-title-group">
+                  <h3 className="dwg-wizard-title">
+                    {mode === 'gfc' ? 'Add GFC Drawing' : 'Add Process Drawing'}
+                  </h3>
+                  <p className="dwg-wizard-subtitle">
+                    {createStep === 'basic'
+                      ? 'Fill in drawing details and attach your sheet or model file.'
+                      : 'Optionally assign reviewers for the approval workflow.'}
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="dwg-wizard-close"
@@ -2352,97 +2335,116 @@ export function DrawingsWorkbench({
                 </button>
               </div>
 
-              <div className="dwg-wizard-body">
+              {/* Horizontal Stepper */}
+              <div className="dwg-wizard-stepper">
+                <button
+                  type="button"
+                  className={`dwg-wizard-step-btn ${createStep === 'basic' ? 'is-active' : 'is-done'}`}
+                  onClick={() => setCreateStep('basic')}
+                >
+                  <span className="dwg-wizard-step-num">1</span>
+                  <span>Basic Details</span>
+                </button>
+                <span className="dwg-wizard-step-sep" />
+                <button
+                  type="button"
+                  className={`dwg-wizard-step-btn ${createStep === 'members' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    if (validateBasicStep()) setCreateStep('members');
+                  }}
+                >
+                  <span className="dwg-wizard-step-num">2</span>
+                  <span>Approval Members</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="dwg-wizard-main">
+              <div className="dwg-wizard-body is-modern">
                 {createStep === 'basic' ? (
                   <>
                     {/* Type Segmented Toggle */}
-                    <div className="dwg-wizard-row">
-                      <label className="dwg-wizard-label">Type</label>
-                      <div className="dwg-wizard-field">
-                        <div className="dwg-wizard-seg">
-                          <button
-                            type="button"
-                            className={`dwg-wizard-seg-btn ${createMode === 'NEW' ? 'is-active' : ''}`}
-                            onClick={() => {
-                              setCreateMode('NEW');
-                              setCreateErrors({});
-                            }}
-                          >
-                            New
-                          </button>
-                          <button
-                            type="button"
-                            className={`dwg-wizard-seg-btn ${createMode === 'REVISION' ? 'is-active' : ''}`}
-                            onClick={() => {
-                              setCreateMode('REVISION');
-                              setCreateErrors({});
-                            }}
-                          >
-                            Revision
-                          </button>
-                        </div>
+                    <div className="dwg-wizard-field-group">
+                      <label className="dwg-wizard-label-top">Drawing Type</label>
+                      <div className="dwg-wizard-seg">
+                        <button
+                          type="button"
+                          className={`dwg-wizard-seg-btn ${createMode === 'NEW' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setCreateMode('NEW');
+                            setCreateErrors({});
+                          }}
+                        >
+                          New Drawing
+                        </button>
+                        <button
+                          type="button"
+                          className={`dwg-wizard-seg-btn ${createMode === 'REVISION' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setCreateMode('REVISION');
+                            setCreateErrors({});
+                          }}
+                        >
+                          Revision
+                        </button>
                       </div>
                     </div>
 
                     {!isProjectMode && createMode === 'NEW' && (
-                      <div className="dwg-wizard-row">
-                        <label className="dwg-wizard-label">
+                      <div className="dwg-wizard-field-group">
+                        <label className="dwg-wizard-label-top">
                           Project<span className="dwg-wizard-req-star">*</span>
                         </label>
-                        <div className="dwg-wizard-field">
-                          <select
-                            className="dwg-select"
-                            value={createTargetProjectId}
-                            onChange={(e) => {
-                              setCreateTargetProjectId(e.target.value);
-                              setCreateErrors((p) => ({ ...p, projectId: '' }));
-                            }}
-                          >
-                            <option value="">Select Project</option>
-                            {projectsList.map((p) => (
-                              <option key={getId(p)} value={getId(p)}>
-                                {p.name || p.code}
-                              </option>
-                            ))}
-                          </select>
-                          {createErrors.projectId && <span className="dwg-wizard-err">{createErrors.projectId}</span>}
-                        </div>
+                        <Select
+                          value={createTargetProjectId}
+                          onChange={(e) => {
+                            setCreateTargetProjectId(e.target.value);
+                            setCreateErrors((p) => ({ ...p, projectId: '' }));
+                          }}
+                          placeholder="Select Project"
+                          options={[
+                            { value: '', label: 'Select Project' },
+                            ...projectsList.map((p) => ({
+                              value: getId(p),
+                              label: p.name || p.code
+                            }))
+                          ]}
+                        />
+                        {createErrors.projectId && <span className="dwg-wizard-err">{createErrors.projectId}</span>}
                       </div>
                     )}
 
                     {createMode === 'REVISION' ? (
                       <>
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Drawing<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
-                            <select
-                              className="dwg-select"
+                        <div className="dwg-wizard-grid-2">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Drawing<span className="dwg-wizard-req-star">*</span>
+                            </label>
+                            <Select
                               value={revisionForm.drawingId}
                               onChange={(e) => {
                                 setRevisionForm((p) => ({ ...p, drawingId: e.target.value }));
                                 setCreateErrors((p) => ({ ...p, revisionDrawingId: '' }));
                               }}
-                            >
-                              <option value="">Select Existing Drawing</option>
-                              {drawings.map((d) => (
-                                <option key={getId(d)} value={getId(d)}>
-                                  {getDrawingNumber(d)} — {d.title}
-                                </option>
-                              ))}
-                            </select>
+                              placeholder="Select Existing Drawing"
+                              options={[
+                                { value: '', label: 'Select Existing Drawing' },
+                                ...drawings.map((d) => ({
+                                  value: getId(d),
+                                  label: `${getDrawingNumber(d)} — ${d.title}`
+                                }))
+                              ]}
+                            />
                             {createErrors.revisionDrawingId && (
                               <span className="dwg-wizard-err">{createErrors.revisionDrawingId}</span>
                             )}
                           </div>
-                        </div>
 
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Revision<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Revision<span className="dwg-wizard-req-star">*</span>
+                            </label>
                             <input
                               className="dwg-input"
                               placeholder="e.g. R1, R2"
@@ -2458,27 +2460,25 @@ export function DrawingsWorkbench({
                           </div>
                         </div>
 
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">Notes</label>
-                          <div className="dwg-wizard-field">
-                            <textarea
-                              className="dwg-textarea"
-                              rows={3}
-                              placeholder="Enter Revision Change Notes"
-                              value={revisionForm.notes}
-                              onChange={(e) => setRevisionForm((p) => ({ ...p, notes: e.target.value }))}
-                            />
-                          </div>
+                        <div className="dwg-wizard-field-group">
+                          <label className="dwg-wizard-label-top">Revision Notes</label>
+                          <textarea
+                            className="dwg-textarea"
+                            rows={3}
+                            placeholder="Enter Revision Change Notes"
+                            value={revisionForm.notes}
+                            onChange={(e) => setRevisionForm((p) => ({ ...p, notes: e.target.value }))}
+                          />
                         </div>
                       </>
                     ) : (
                       <>
-                        {/* Stage * */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Stage<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
+                        {/* Row 1: Stage & Area */}
+                        <div className="dwg-wizard-grid-2">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Stage<span className="dwg-wizard-req-star">*</span>
+                            </label>
                             <input
                               className="dwg-input"
                               list="dwg-project-stages-list"
@@ -2501,54 +2501,11 @@ export function DrawingsWorkbench({
                             </datalist>
                             {createErrors.stage && <span className="dwg-wizard-err">{createErrors.stage}</span>}
                           </div>
-                        </div>
 
-                        {/* Title * */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Title<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
-                            <input
-                              className="dwg-input"
-                              placeholder="Enter Drawing Title"
-                              value={createForm.title}
-                              onChange={(e) => {
-                                setCreateForm((p) => ({ ...p, title: e.target.value }));
-                                setCreateErrors((p) => ({ ...p, title: '' }));
-                              }}
-                            />
-                            {createErrors.title && <span className="dwg-wizard-err">{createErrors.title}</span>}
-                          </div>
-                        </div>
-
-                        {/* Code * */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Code<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
-                            <input
-                              className="dwg-input"
-                              placeholder="e.g. CP_DWD_001"
-                              value={createForm.drawingNumber}
-                              onChange={(e) => {
-                                setCreateForm((p) => ({ ...p, drawingNumber: e.target.value }));
-                                setCreateErrors((p) => ({ ...p, drawingNumber: '' }));
-                              }}
-                            />
-                            {createErrors.drawingNumber && (
-                              <span className="dwg-wizard-err">{createErrors.drawingNumber}</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Area * */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">
-                            Area<span className="dwg-wizard-req-star">*</span>
-                          </label>
-                          <div className="dwg-wizard-field">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Area<span className="dwg-wizard-req-star">*</span>
+                            </label>
                             <input
                               className="dwg-input"
                               list="dwg-area-suggestions"
@@ -2571,149 +2528,183 @@ export function DrawingsWorkbench({
                           </div>
                         </div>
 
-                        {/* Kind & Discipline */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">Category</label>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                            <select
-                              className="dwg-select"
+                        {/* Row 2: Title & Code */}
+                        <div className="dwg-wizard-grid-2">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Drawing Title<span className="dwg-wizard-req-star">*</span>
+                            </label>
+                            <input
+                              className="dwg-input"
+                              placeholder="Enter Drawing Title"
+                              value={createForm.title}
+                              onChange={(e) => {
+                                setCreateForm((p) => ({ ...p, title: e.target.value }));
+                                setCreateErrors((p) => ({ ...p, title: '' }));
+                              }}
+                            />
+                            {createErrors.title && <span className="dwg-wizard-err">{createErrors.title}</span>}
+                          </div>
+
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">
+                              Drawing Code<span className="dwg-wizard-req-star">*</span>
+                            </label>
+                            <input
+                              className="dwg-input"
+                              placeholder="e.g. CP_DWD_001"
+                              value={createForm.drawingNumber}
+                              onChange={(e) => {
+                                setCreateForm((p) => ({ ...p, drawingNumber: e.target.value }));
+                                setCreateErrors((p) => ({ ...p, drawingNumber: '' }));
+                              }}
+                            />
+                            {createErrors.drawingNumber && (
+                              <span className="dwg-wizard-err">{createErrors.drawingNumber}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Row 3: Format & Discipline */}
+                        <div className="dwg-wizard-grid-2">
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">Format</label>
+                            <Select
                               value={createForm.kind || 'SHEET'}
                               onChange={(e) => setCreateForm((p) => ({ ...p, kind: e.target.value }))}
-                            >
-                              <option value="SHEET">2D Sheet / Drawing</option>
-                              <option value="MODEL_3D">3D Model / Render</option>
-                            </select>
-                            <select
-                              className="dwg-select"
+                              options={[
+                                { value: 'SHEET', label: '2D Sheet / Drawing' },
+                                { value: 'MODEL_3D', label: '3D Model / Render' }
+                              ]}
+                            />
+                          </div>
+
+                          <div className="dwg-wizard-field-group">
+                            <label className="dwg-wizard-label-top">Discipline</label>
+                            <Select
                               value={createForm.discipline}
                               onChange={(e) => setCreateForm((p) => ({ ...p, discipline: e.target.value }))}
-                            >
-                              {DISCIPLINES.map((disc) => (
-                                <option key={disc} value={disc}>{disc}</option>
-                              ))}
-                            </select>
+                              options={DISCIPLINES.map((disc) => ({ value: disc, label: disc }))}
+                            />
                           </div>
                         </div>
 
                         {/* Description */}
-                        <div className="dwg-wizard-row">
-                          <label className="dwg-wizard-label">Description</label>
-                          <div className="dwg-wizard-field">
-                            <textarea
-                              className="dwg-textarea"
-                              rows={3}
-                              placeholder="Enter Drawing Description"
-                              value={createForm.description}
-                              onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))}
-                            />
-                          </div>
+                        <div className="dwg-wizard-field-group">
+                          <label className="dwg-wizard-label-top">Description</label>
+                          <textarea
+                            className="dwg-textarea"
+                            rows={2}
+                            placeholder="Enter Drawing Description (optional)"
+                            value={createForm.description}
+                            onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))}
+                          />
                         </div>
                       </>
                     )}
 
                     {/* Media * */}
-                    <div className="dwg-wizard-row">
-                      <label className="dwg-wizard-label">
-                        Media<span className="dwg-wizard-req-star">*</span>
+                    <div className="dwg-wizard-field-group">
+                      <label className="dwg-wizard-label-top">
+                        Media File<span className="dwg-wizard-req-star">*</span>
                       </label>
-                      <div className="dwg-wizard-field">
-                        <div className={`dwg-wizard-dropzone ${createErrors.primaryFile ? 'has-error' : ''}`}>
+                      <div className={`dwg-wizard-dropzone ${createErrors.primaryFile ? 'has-error' : ''} ${createPrimaryFile ? 'has-file' : ''}`}>
+                        <input
+                          type="file"
+                          accept={createForm.kind === 'MODEL_3D' ? MODEL_3D_PRIMARY_ACCEPT : SHEET_PRIMARY_ACCEPT}
+                          onChange={(e) => {
+                            setCreatePrimaryFile(e.target.files?.[0] || null);
+                            setCreateErrors((p) => ({ ...p, primaryFile: '' }));
+                          }}
+                        />
+                        <div className="dwg-wizard-dropzone-icon">
+                          {createPrimaryFile ? <FileCheck2 size={20} /> : <Upload size={20} />}
+                        </div>
+                        {createPrimaryFile ? (
+                          <div className="dwg-wizard-dropzone-selected">
+                            <span className="dwg-wizard-dropzone-filename">{createPrimaryFile.name}</span>
+                            <span className="dwg-wizard-dropzone-hint">
+                              {formatBytes(createPrimaryFile.size)} • Click or drop to replace
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="dwg-wizard-dropzone-copy">
+                            <div className="dwg-wizard-dropzone-title">
+                              Drag &amp; drop your file here, or{' '}
+                              <span className="dwg-wizard-dropzone-link">Choose File</span>
+                            </div>
+                            <div className="dwg-wizard-dropzone-hint">
+                              {createForm.kind === 'MODEL_3D'
+                                ? 'Supports 3D models & renders'
+                                : 'Supports PDF, PNG, JPG, DWG sheets'}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      {createErrors.primaryFile && <span className="dwg-wizard-err">{createErrors.primaryFile}</span>}
+
+                      <div className="dwg-wizard-sources-row">
+                        <label className="dwg-wizard-sources-btn">
+                          <Plus size={13} />
+                          <span>Attach CAD / Source Files (optional, max 3)</span>
                           <input
                             type="file"
-                            accept={createForm.kind === 'MODEL_3D' ? MODEL_3D_PRIMARY_ACCEPT : SHEET_PRIMARY_ACCEPT}
-                            onChange={(e) => {
-                              setCreatePrimaryFile(e.target.files?.[0] || null);
-                              setCreateErrors((p) => ({ ...p, primaryFile: '' }));
-                            }}
+                            multiple
+                            accept={DRAWING_SOURCES_ACCEPT}
+                            style={{ display: 'none' }}
+                            onChange={(e) => setCreateSourceFiles(Array.from(e.target.files || []).slice(0, 3))}
                           />
-                          <Upload size={22} style={{ color: '#7B6F62', marginBottom: '6px' }} />
-                          <div style={{ fontSize: '12.5px', color: '#5A5147' }}>
-                            {createPrimaryFile ? (
-                              <strong style={{ color: '#1E1A17' }}>{createPrimaryFile.name}</strong>
-                            ) : (
-                              <>
-                                Drag &amp; drop your files here or{' '}
-                                <span style={{ color: '#7B6F62', textDecoration: 'underline', fontWeight: 600 }}>
-                                  Choose File
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        {createErrors.primaryFile && <span className="dwg-wizard-err">{createErrors.primaryFile}</span>}
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px' }}>
-                          <label style={{ fontSize: '11.5px', color: '#7B6F62', cursor: 'pointer', fontWeight: 600 }}>
-                            + Attach CAD / Source Files (optional, max 3)
-                            <input
-                              type="file"
-                              multiple
-                              accept={DRAWING_SOURCES_ACCEPT}
-                              style={{ display: 'none' }}
-                              onChange={(e) => setCreateSourceFiles(Array.from(e.target.files || []).slice(0, 3))}
-                            />
-                          </label>
-                          {createSourceFiles.length > 0 && (
-                            <span style={{ fontSize: '11.5px', color: '#4A4036' }}>
-                              {createSourceFiles.length} source file(s) attached
-                            </span>
-                          )}
-                        </div>
+                        </label>
+                        {createSourceFiles.length > 0 && (
+                          <span className="dwg-wizard-sources-count">
+                            {createSourceFiles.length} attached
+                          </span>
+                        )}
                       </div>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p style={{ margin: 0, fontSize: '12.5px', color: '#6B5F53' }}>
-                      Optionally assign studio and client reviewers for this drawing&apos;s approval workflow.
-                    </p>
-
-                    <div className="dwg-wizard-row">
-                      <label className="dwg-wizard-label">Office Reviewer</label>
-                      <div className="dwg-wizard-field">
-                        <select
-                          className="dwg-select"
-                          value={approvalMembers.officeReviewer}
-                          onChange={(e) => setApprovalMembers((p) => ({ ...p, officeReviewer: e.target.value }))}
-                        >
-                          <option value="">Select Office Reviewer (Optional)</option>
-                          {studioMembers.map((m) => (
-                            <option key={getId(m)} value={m.name || m.email}>
-                              {m.name || m.email} {m.designation ? `(${m.designation})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                    <div className="dwg-wizard-field-group">
+                      <label className="dwg-wizard-label-top">Office Reviewer</label>
+                      <Select
+                        value={approvalMembers.officeReviewer}
+                        onChange={(e) => setApprovalMembers((p) => ({ ...p, officeReviewer: e.target.value }))}
+                        placeholder="Select Office Reviewer (Optional)"
+                        options={[
+                          { value: '', label: 'Select Office Reviewer (Optional)' },
+                          ...studioMembers.map((m) => ({
+                            value: m.name || m.email,
+                            label: `${m.name || m.email}${m.designation ? ` (${m.designation})` : ''}`
+                          }))
+                        ]}
+                      />
                     </div>
 
-                    <div className="dwg-wizard-row">
-                      <label className="dwg-wizard-label">Client Reviewer</label>
-                      <div className="dwg-wizard-field">
-                        <input
-                          className="dwg-input"
-                          placeholder="Enter Client Reviewer Name (Optional)"
-                          value={approvalMembers.clientReviewer}
-                          onChange={(e) => setApprovalMembers((p) => ({ ...p, clientReviewer: e.target.value }))}
-                        />
-                      </div>
+                    <div className="dwg-wizard-field-group">
+                      <label className="dwg-wizard-label-top">Client Reviewer</label>
+                      <input
+                        className="dwg-input"
+                        placeholder="Enter Client Reviewer Name (Optional)"
+                        value={approvalMembers.clientReviewer}
+                        onChange={(e) => setApprovalMembers((p) => ({ ...p, clientReviewer: e.target.value }))}
+                      />
                     </div>
 
-                    <div className="dwg-wizard-row">
-                      <label className="dwg-wizard-label">Final Reviewer</label>
-                      <div className="dwg-wizard-field">
-                        <select
-                          className="dwg-select"
-                          value={approvalMembers.finalReviewer}
-                          onChange={(e) => setApprovalMembers((p) => ({ ...p, finalReviewer: e.target.value }))}
-                        >
-                          <option value="">Select Final Reviewer (Optional)</option>
-                          {studioMembers.map((m) => (
-                            <option key={getId(m)} value={m.name || m.email}>
-                              {m.name || m.email} {m.designation ? `(${m.designation})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                    <div className="dwg-wizard-field-group">
+                      <label className="dwg-wizard-label-top">Final Reviewer</label>
+                      <Select
+                        value={approvalMembers.finalReviewer}
+                        onChange={(e) => setApprovalMembers((p) => ({ ...p, finalReviewer: e.target.value }))}
+                        placeholder="Select Final Reviewer (Optional)"
+                        options={[
+                          { value: '', label: 'Select Final Reviewer (Optional)' },
+                          ...studioMembers.map((m) => ({
+                            value: m.name || m.email,
+                            label: `${m.name || m.email}${m.designation ? ` (${m.designation})` : ''}`
+                          }))
+                        ]}
+                      />
                     </div>
 
                     {creating && createProgress > 0 && (
@@ -3070,18 +3061,76 @@ export function DrawingsWorkbench({
                       </div>
                       <div className="dwg-input-group">
                         <label>Main Sheet (PDF / Image) *</label>
-                        <input
-                          type="file"
-                          onChange={(e) => setVerMainSheet(e.target.files?.[0] || null)}
-                        />
+                        <div className="dwg-rerev-file-group">
+                          <label
+                            className={`dwg-rerev-file-btn is-full ${verMainSheet ? 'is-selected' : ''}`}
+                            title={verMainSheet ? verMainSheet.name : 'Choose primary sheet file'}
+                          >
+                            <Upload size={14} />
+                            <span className="dwg-rerev-file-name">
+                              {verMainSheet ? verMainSheet.name : 'Choose Main Sheet file...'}
+                            </span>
+                            <input
+                              type="file"
+                              hidden
+                              onChange={(e) => {
+                                const picked = e.target.files?.[0] || null;
+                                setVerMainSheet(picked);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {verMainSheet && (
+                            <button
+                              type="button"
+                              className="dwg-rerev-file-clear"
+                              title="Remove primary file"
+                              onClick={() => setVerMainSheet(null)}
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="dwg-input-group">
                         <label>Optional CAD / 3D Source Files (Max 3)</label>
-                        <input
-                          type="file"
-                          multiple
-                          onChange={(e) => setVerSourceFiles(Array.from(e.target.files || []).slice(0, 3))}
-                        />
+                        <div className="dwg-rerev-file-group">
+                          <label
+                            className={`dwg-rerev-file-btn is-full ${verSourceFiles.length > 0 ? 'is-selected' : ''}`}
+                            title={
+                              verSourceFiles.length > 0
+                                ? verSourceFiles.map((f) => f.name).join(', ')
+                                : 'Choose source files (max 3)'
+                            }
+                          >
+                            <Layers size={14} />
+                            <span className="dwg-rerev-file-name">
+                              {verSourceFiles.length > 0
+                                ? `${verSourceFiles.length} file${verSourceFiles.length > 1 ? 's' : ''} (${verSourceFiles.map((f) => f.name).join(', ')})`
+                                : 'Choose source files...'}
+                            </span>
+                            <input
+                              type="file"
+                              multiple
+                              hidden
+                              onChange={(e) => {
+                                const picked = Array.from(e.target.files || []).slice(0, 3);
+                                setVerSourceFiles(picked);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {verSourceFiles.length > 0 && (
+                            <button
+                              type="button"
+                              className="dwg-rerev-file-clear"
+                              title="Clear source files"
+                              onClick={() => setVerSourceFiles([])}
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="dwg-input-group dwg-form-full">
                         <label>Version Notes</label>
@@ -3435,9 +3484,9 @@ export function DrawingsWorkbench({
                     <div key={getId(ev) || idx} className="dwg-timeline-event">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                         <strong>{String(ev.eventType || ev.type || ev.action || 'EVENT').replace(/_/g, ' ')}</strong>
-                        <span style={{ fontSize: '12px', color: '#7B6F62' }}>
-                          <Clock size={12} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                          {formatDateTime(ev.createdAt || ev.timestamp)}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: '#7B6F62', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          <Clock size={12} style={{ flexShrink: 0 }} />
+                          <span>{formatDateTime(ev.createdAt || ev.timestamp)}</span>
                         </span>
                       </div>
                       <div style={{ fontSize: '12.5px', color: '#4A4036', marginTop: '4px' }}>
@@ -3493,7 +3542,7 @@ export function DrawingsWorkbench({
         isOpen={Boolean(actionPrompt)}
         onClose={() => !submittingAction && setActionPrompt(null)}
         title={actionPrompt?.title || 'Confirm Drawing Action'}
-        size="sm"
+        maxWidth="540px"
       >
         <form onSubmit={handleSubmitActionPrompt} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {(actionPrompt?.type === 'issue-gfc' || actionPrompt?.type === 'acknowledge' || actionPrompt?.type === 'request-approval') && (
@@ -3671,20 +3720,48 @@ export function DrawingsWorkbench({
             {/* OPTIONAL REVIEW BAR (Real APIs: PATCH /drawings/:id, PUT /drawings/:id/status, POST /versions/:vid/request-approval) */}
             {lightbox.showReviewBar && parsedMeta && (
               <div className="dwg-lightbox-review-strip">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px' }}>
                   {[
                     { key: 'office', label: 'Office Review' },
                     { key: 'client', label: 'Client Review' },
                     { key: 'final', label: 'Final Review' }
                   ].map((stItem) => {
                     const stVal = parsedMeta.reviewMeta?.[stItem.key]?.status || '--';
+                    const norm = String(stVal).toLowerCase();
+                    const pillStyle = norm.includes('approv')
+                      ? { background: '#ECFDF5', color: '#1F6B41', borderColor: '#A7F3D0' }
+                      : norm.includes('pend')
+                        ? { background: '#FFF7ED', color: '#9A5B13', borderColor: '#FED7AA' }
+                        : norm.includes('rej') || norm.includes('rev')
+                          ? { background: '#FEF2F2', color: '#B42318', borderColor: '#FECACA' }
+                          : { background: '#FAF8F5', color: '#6E6459', borderColor: '#E5DFD5' };
                     return (
-                      <div key={stItem.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ color: '#6B5F53', fontWeight: 600 }}>{stItem.label}:</span>
+                      <div
+                        key={stItem.key}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '7px',
+                          padding: '4px 6px 4px 10px',
+                          background: '#FFFFFF',
+                          border: '1px solid #EAE3D9',
+                          borderRadius: '9px'
+                        }}
+                      >
+                        <span style={{ color: '#5A524A', fontWeight: 600, fontSize: '11.5px' }}>{stItem.label}</span>
                         <button
                           type="button"
                           className="dwg-lightbox-action-btn"
-                          style={{ padding: '3px 9px', fontSize: '11.5px' }}
+                          title="Click to cycle review status"
+                          style={{
+                            ...pillStyle,
+                            padding: '2px 8px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            borderRadius: '6px',
+                            borderWidth: '1px',
+                            borderStyle: 'solid'
+                          }}
                           disabled={savingReviewId === drawingId}
                           onClick={async () => {
                             await handleCycleProcessReview(d, stItem.key);
@@ -3692,7 +3769,7 @@ export function DrawingsWorkbench({
                             if (fresh) setLightbox((prev) => ({ ...prev, drawing: fresh }));
                           }}
                         >
-                          {stVal} (Cycle)
+                          {stVal === '--' ? 'Not Set' : stVal}
                         </button>
                       </div>
                     );
@@ -3723,7 +3800,7 @@ export function DrawingsWorkbench({
             {/* OPTIONAL INLINE RE-REVISION UPLOAD BAR (Real API: POST /drawings/:id/versions) */}
             {lightbox.showReRevision && (
               <form
-                className="dwg-lightbox-review-strip"
+                className="dwg-lightbox-review-strip dwg-lightbox-rerev-strip"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!verMainSheet && verSourceFiles.length === 0) {
@@ -3753,35 +3830,105 @@ export function DrawingsWorkbench({
                   }
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px' }}>
+                <div className="dwg-rerev-fields">
                   <input
                     type="text"
+                    className="dwg-rerev-input"
                     placeholder="Enter revision label"
                     value={verForm.versionLabel}
                     onChange={(e) => setVerForm((p) => ({ ...p, versionLabel: e.target.value }))}
-                    style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #D8CFC4', background: '#FFFFFF', color: '#1E1A17', width: '130px' }}
                   />
                   <input
                     type="text"
+                    className="dwg-rerev-input is-notes"
                     placeholder="Revision notes..."
                     value={verForm.notes}
                     onChange={(e) => setVerForm((p) => ({ ...p, notes: e.target.value }))}
-                    style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid #D8CFC4', background: '#FFFFFF', color: '#1E1A17', width: '210px' }}
                   />
-                  <label style={{ color: '#4A4036', fontWeight: 500 }}>
-                    Primary:{' '}
-                    <input type="file" onChange={(e) => setVerMainSheet(e.target.files?.[0] || null)} style={{ color: '#4A4036', fontSize: '11.5px' }} />
-                  </label>
-                  <label style={{ color: '#4A4036', fontWeight: 500 }}>
-                    Sources:{' '}
-                    <input type="file" multiple onChange={(e) => setVerSourceFiles(Array.from(e.target.files || []).slice(0, 3))} style={{ color: '#4A4036', fontSize: '11.5px' }} />
-                  </label>
+                  <div className="dwg-rerev-file-group">
+                    <label
+                      className={`dwg-rerev-file-btn ${verMainSheet ? 'is-selected' : ''}`}
+                      title={verMainSheet ? verMainSheet.name : 'Choose primary sheet file'}
+                    >
+                      <Upload size={13} />
+                      <span className="dwg-rerev-file-role">Primary:</span>
+                      <span className="dwg-rerev-file-name">
+                        {verMainSheet ? verMainSheet.name : 'Choose file'}
+                      </span>
+                      <input
+                        type="file"
+                        hidden
+                        onChange={(e) => {
+                          const picked = e.target.files?.[0] || null;
+                          setVerMainSheet(picked);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {verMainSheet && (
+                      <button
+                        type="button"
+                        className="dwg-rerev-file-clear"
+                        title="Remove primary file"
+                        onClick={() => setVerMainSheet(null)}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="dwg-rerev-file-group">
+                    <label
+                      className={`dwg-rerev-file-btn ${verSourceFiles.length > 0 ? 'is-selected' : ''}`}
+                      title={
+                        verSourceFiles.length > 0
+                          ? verSourceFiles.map((f) => f.name).join(', ')
+                          : 'Choose supporting source files (max 3)'
+                      }
+                    >
+                      <Layers size={13} />
+                      <span className="dwg-rerev-file-role">Sources:</span>
+                      <span className="dwg-rerev-file-name">
+                        {verSourceFiles.length > 0
+                          ? `${verSourceFiles.length} file${verSourceFiles.length > 1 ? 's' : ''} selected`
+                          : 'Choose files'}
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        hidden
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.files || []).slice(0, 3);
+                          setVerSourceFiles(picked);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {verSourceFiles.length > 0 && (
+                      <button
+                        type="button"
+                        className="dwg-rerev-file-clear"
+                        title="Clear source files"
+                        onClick={() => setVerSourceFiles([])}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button type="button" className="dwg-lightbox-action-btn" onClick={() => setLightbox((prev) => ({ ...prev, showReRevision: false }))}>
+                <div className="dwg-rerev-actions">
+                  <button
+                    type="button"
+                    className="dwg-lightbox-action-btn"
+                    onClick={() => setLightbox((prev) => ({ ...prev, showReRevision: false }))}
+                  >
                     Cancel
                   </button>
-                  <button type="submit" className="dwg-lightbox-action-btn is-active" disabled={uploadingVer}>
+                  <button
+                    type="submit"
+                    className="dwg-lightbox-action-btn is-active"
+                    disabled={uploadingVer}
+                  >
+                    <Upload size={13} />
                     {uploadingVer ? 'Uploading...' : 'Upload Revision'}
                   </button>
                 </div>

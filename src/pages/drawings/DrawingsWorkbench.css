@@ -567,6 +567,7 @@
 }
 
 @media (max-width: 720px) {
+
   .dwg-form-grid,
   .dwg-compare-grid {
     grid-template-columns: 1fr;
@@ -816,7 +817,7 @@
   padding: 4px 10px;
   font-size: 11.5px;
   font-weight: 600;
-  border-radius: 7px;
+  border-radius: 6px;
   background: #F4F0E8;
   color: #4A4036;
   border: 1px solid #D8CFC4;
@@ -840,7 +841,7 @@
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #FFFFFF;
   color: #4A4036;
   border: 1px solid #E2DAD0;
@@ -1064,6 +1065,152 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.dwg-lightbox-rerev-strip {
+  padding: 10px 18px;
+  background: #FAF8F5;
+  border-bottom: 1px solid #EAE3D9;
+}
+
+.dwg-rerev-fields {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.dwg-rerev-input {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid #DFD7CC;
+  background: #FFFFFF;
+  color: #1E1A17;
+  font-family: inherit;
+  font-size: 12.5px;
+  width: 155px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dwg-rerev-input::placeholder {
+  color: #9A8F82;
+}
+
+.dwg-rerev-input:focus {
+  border-color: #7B6F62;
+  box-shadow: 0 0 0 2px rgba(123, 111, 98, 0.12);
+}
+
+.dwg-rerev-input.is-notes {
+  width: 220px;
+  max-width: 100%;
+}
+
+.dwg-rerev-file-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dwg-input-group .dwg-rerev-file-group {
+  display: flex;
+  width: 100%;
+}
+
+.dwg-rerev-file-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px dashed #D3C8B8;
+  background: #FFFFFF;
+  color: #4A4036;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  max-width: 215px;
+}
+
+.dwg-rerev-file-btn.is-full {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+}
+
+.dwg-rerev-file-btn.is-full .dwg-rerev-file-name {
+  max-width: none;
+  flex: 1;
+}
+
+.dwg-rerev-file-btn:hover {
+  border-color: #7B6F62;
+  border-style: solid;
+  background: #FFFEFC;
+  color: #1E1A17;
+}
+
+.dwg-rerev-file-btn.is-selected {
+  border-style: solid;
+  border-color: #B8A996;
+  background: #F4EFE7;
+  color: #1E1A17;
+}
+
+.dwg-rerev-file-role {
+  font-weight: 600;
+  color: #6E6256;
+  flex-shrink: 0;
+}
+
+.dwg-rerev-file-name {
+  color: #8C7F70;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 115px;
+}
+
+.dwg-rerev-file-btn.is-selected .dwg-rerev-file-name {
+  color: #1E1A17;
+  font-weight: 600;
+}
+
+.dwg-rerev-file-clear {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #E2DAD0;
+  background: #FFFFFF;
+  color: #7B6F62;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dwg-rerev-file-clear:hover {
+  border-color: #B42318;
+  color: #B42318;
+  background: #FEF2F2;
+}
+
+.dwg-rerev-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dwg-rerev-actions .dwg-lightbox-action-btn {
+  height: 32px;
 }
 
 /* ============================================================
@@ -1500,16 +1647,623 @@
   .dwg-wizard-shell {
     flex-direction: column;
   }
+
   .dwg-wizard-sidebar {
     width: 100%;
     border-right: none;
     border-bottom: 1px solid #EAE3D8;
   }
+
   .dwg-wizard-row {
     grid-template-columns: 1fr;
     gap: 6px;
   }
+
   .dwg-wizard-label {
     padding-top: 0;
+  }
+}
+
+/* Clean single-row DrawingsWorkbench filter toolbar */
+.dwg-filter-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
+}
+
+.dwg-search-box {
+  flex: 1 1 320px !important;
+  min-width: 220px !important;
+  max-width: 480px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  border: 1px solid #DFD7CC !important;
+  background-color: #FFFFFF !important;
+  padding: 0 12px !important;
+  gap: 8px !important;
+}
+
+.dwg-search-box:focus-within {
+  border-color: #B89A74 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.12) !important;
+}
+
+.dwg-search-box input {
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 0 !important;
+}
+
+.dwg-status-chips {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  flex-shrink: 0 !important;
+}
+
+.dwg-status-chips .custom-select-trigger,
+.dwg-status-chips select {
+  width: auto !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  border: 1px solid #DFD7CC !important;
+  background-color: #FFFFFF !important;
+  min-width: 165px !important;
+  max-width: 220px !important;
+  padding: 0 32px 0 12px !important;
+  font-size: 13px !important;
+  color: #1E1A17 !important;
+  outline: none !important;
+}
+
+.dwg-status-chips select:focus {
+  border-color: #B89A74 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.12) !important;
+}
+
+.dwg-chip {
+  height: 36px !important;
+  padding: 0 13px !important;
+  border-radius: 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  white-space: nowrap !important;
+  font-size: 12.5px !important;
+}
+
+.dwg-toolbar-card .btn {
+  border-radius: 10px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+}
+
+/* Clean single-row extra filters bar (.dwg-extra-filters-bar & .dwg-select) */
+.dwg-extra-filters-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  padding: 10px 14px !important;
+  background-color: #FFFFFF !important;
+  border: 1px solid #EAE3D9 !important;
+  border-radius: 10px !important;
+}
+
+.dwg-extra-filters-bar .dwg-select {
+  width: auto !important;
+  min-width: 170px !important;
+  max-width: 220px !important;
+  height: 36px !important;
+  padding: 0 32px 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid #DFD7CC !important;
+  background-color: #FAF7F2 !important;
+  font-size: 13px !important;
+  color: #1E1A17 !important;
+  outline: none !important;
+  flex-shrink: 0 !important;
+}
+
+.dwg-extra-filters-bar .dwg-select:focus {
+  border-color: #B89A74 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.12) !important;
+}
+
+/* Clean, well-known Add GFC / Process Dwg modal polish */
+.dwg-modal-footer,
+.dwg-drawer-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  padding: 14px 24px !important;
+  border-top: 1px solid #EAE3D9 !important;
+  background-color: #FFFFFF !important;
+}
+
+.dwg-modal-footer button,
+.dwg-drawer-footer button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 38px !important;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.dwg-type-toggle button,
+.dwg-seg-btn {
+  outline: none !important;
+}
+
+.dwg-type-toggle button:focus,
+.dwg-type-toggle button:focus-visible,
+.dwg-seg-btn:focus,
+.dwg-seg-btn:focus-visible {
+  outline: none !important;
+}
+
+.dwg-form-input,
+.dwg-form-textarea,
+.dwg-form-select {
+  border-radius: 10px !important;
+  border-color: #DFD7CC !important;
+}
+
+.dwg-form-input:focus,
+.dwg-form-textarea:focus,
+.dwg-form-select:focus {
+  border-color: #B89A74 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.12) !important;
+  outline: none !important;
+}
+
+.dwg-upload-zone {
+  border-radius: 10px !important;
+  border-color: #D7CBB9 !important;
+  background-color: #FAF7F2 !important;
+}
+
+/* Exact Add GFC / Process Dwg wizard modal footer & buttons */
+.dwg-wizard-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  padding: 14px 24px !important;
+  border-top: 1px solid #EAE3D9 !important;
+  background-color: #FFFFFF !important;
+}
+
+.dwg-wizard-btn-close,
+.dwg-wizard-btn-next {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 38px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+
+.dwg-wizard-btn-close {
+  background-color: #FFFFFF !important;
+  border: 1px solid #DFD7CC !important;
+  color: #4A3E33 !important;
+}
+
+.dwg-wizard-btn-close:hover {
+  background-color: #FAF7F2 !important;
+  border-color: #B89A74 !important;
+}
+
+.dwg-wizard-btn-next {
+  background-color: #6B5B4B !important;
+  border: 1px solid #6B5B4B !important;
+  color: #FFFFFF !important;
+}
+
+.dwg-wizard-btn-next:hover:not(:disabled) {
+  background-color: #5A4B3D !important;
+  border-color: #5A4B3D !important;
+}
+
+/* Polished Add GFC / Process Dwg modal dropdowns & centered upload dropzone */
+.dwg-wizard-row .custom-select-trigger {
+  height: 38px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid #DFD7CC !important;
+  background-color: #FFFFFF !important;
+  font-size: 13px !important;
+  color: #1E1A17 !important;
+}
+
+.dwg-wizard-row .custom-select-trigger:hover:not(:disabled) {
+  border-color: #B89A74 !important;
+  background-color: #FFFFFF !important;
+}
+
+.dwg-wizard-row .custom-select-trigger.is-open {
+  border-color: #9C8364 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.14) !important;
+}
+
+.dwg-wizard-dropzone {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  padding: 22px 18px !important;
+  border: 1.5px dashed #CBBFAD !important;
+  border-radius: 10px !important;
+  background-color: #FAF8F5 !important;
+  text-align: center !important;
+  cursor: pointer !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease !important;
+  position: relative !important;
+}
+
+.dwg-wizard-dropzone:hover,
+.dwg-wizard-dropzone.is-drag {
+  border-color: #7B6F62 !important;
+  background-color: #F4EFE7 !important;
+}
+
+.dwg-wizard-dropzone.has-file {
+  border-style: solid !important;
+  border-color: #B8A996 !important;
+  background-color: #FBF9F5 !important;
+}
+
+.dwg-wizard-dropzone.has-error {
+  border-color: #DC2626 !important;
+  background-color: #FEF7F7 !important;
+}
+
+.dwg-wizard-dropzone-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: #EFEAE2;
+  color: #6B5B4B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.dwg-wizard-dropzone.has-file .dwg-wizard-dropzone-icon {
+  background-color: #E7F3EC;
+  color: #2D6A4F;
+}
+
+.dwg-wizard-dropzone-copy,
+.dwg-wizard-dropzone-selected {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.dwg-wizard-dropzone-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #4A4036;
+}
+
+.dwg-wizard-dropzone-link {
+  color: #6B5B4B;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dwg-wizard-dropzone-filename {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1E1A17;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.dwg-wizard-dropzone-hint {
+  font-size: 11.5px;
+  color: #8C7F70;
+}
+
+.dwg-wizard-sources-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.dwg-wizard-sources-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #E2DAD0;
+  background-color: #FFFFFF;
+  color: #6B5B4B;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dwg-wizard-sources-btn:hover {
+  border-color: #B89A74;
+  background-color: #FAF7F2;
+  color: #1E1A17;
+}
+
+.dwg-wizard-sources-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #2D6A4F;
+  background-color: #E7F3EC;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+/* Modern single-column Add GFC / Process Dwg modal with horizontal stepper */
+.dwg-wizard-shell.is-modern {
+  flex-direction: column !important;
+  max-width: 720px !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: 90vh !important;
+  border-radius: 14px !important;
+  border: 1px solid #E5DFD5 !important;
+  box-shadow: 0 24px 64px rgba(30, 26, 23, 0.22) !important;
+  overflow: hidden !important;
+}
+
+.dwg-wizard-shell.is-modern .dwg-wizard-main {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.dwg-wizard-top {
+  flex: 0 0 auto;
+  padding: 16px 24px 12px;
+  background-color: #FAF8F5;
+  border-bottom: 1px solid #EAE3D9;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dwg-wizard-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dwg-wizard-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dwg-wizard-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #1E1A17;
+  line-height: 1.25;
+}
+
+.dwg-wizard-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: #7B6F62;
+  line-height: 1.35;
+}
+
+.dwg-wizard-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dwg-wizard-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 9px;
+  border: 1px solid #E2DAD0;
+  background-color: #FFFFFF;
+  color: #6B5F53;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dwg-wizard-step-btn:hover {
+  border-color: #C7B9A5;
+  color: #1E1A17;
+}
+
+.dwg-wizard-step-btn.is-active {
+  background-color: #6B5B4B;
+  border-color: #6B5B4B;
+  color: #FFFFFF;
+}
+
+.dwg-wizard-step-btn.is-done {
+  border-color: #C7B9A5;
+  color: #4A4036;
+}
+
+.dwg-wizard-step-num {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  background-color: #EFEAE2;
+  color: #5A5147;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dwg-wizard-step-btn.is-active .dwg-wizard-step-num {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+.dwg-wizard-step-sep {
+  flex: 1;
+  max-width: 44px;
+  height: 1px;
+  background-color: #DCD3C6;
+}
+
+.dwg-wizard-body.is-modern {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 16px 24px !important;
+  gap: 12px !important;
+  background-color: #FFFFFF;
+  scrollbar-width: thin;
+  scrollbar-color: #D6CCC0 transparent;
+}
+
+.dwg-wizard-body.is-modern::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dwg-wizard-body.is-modern::-webkit-scrollbar-thumb {
+  background-color: #D6CCC0;
+  border-radius: 6px;
+}
+
+.dwg-wizard-body.is-modern::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dwg-wizard-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dwg-wizard-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dwg-wizard-label-top {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2C2520;
+  line-height: 1.25;
+}
+
+.dwg-wizard-field-group .dwg-input,
+.dwg-wizard-field-group .dwg-textarea,
+.dwg-wizard-field-group .custom-select-trigger {
+  width: 100% !important;
+  border-radius: 10px !important;
+  border: 1px solid #DFD7CC !important;
+  background-color: #FFFFFF !important;
+  font-size: 13px !important;
+  color: #1E1A17 !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+}
+
+.dwg-wizard-field-group .dwg-input,
+.dwg-wizard-field-group .custom-select-trigger {
+  height: 36px !important;
+  padding: 0 12px !important;
+}
+
+.dwg-wizard-field-group .dwg-textarea {
+  padding: 8px 12px !important;
+  resize: vertical;
+  min-height: 56px;
+}
+
+.dwg-wizard-field-group .dwg-input:focus,
+.dwg-wizard-field-group .dwg-textarea:focus,
+.dwg-wizard-field-group .custom-select-trigger:focus,
+.dwg-wizard-field-group .custom-select-trigger:focus-visible,
+.dwg-wizard-field-group .custom-select-trigger.is-open {
+  border-color: #9C8364 !important;
+  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.14) !important;
+  outline: none !important;
+}
+
+.dwg-wizard-field-group .dwg-wizard-seg {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  background-color: #F4EFE8;
+  border: 1px solid #E5DFD5;
+  border-radius: 10px;
+}
+
+.dwg-wizard-field-group .dwg-wizard-seg-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6B5F53;
+  outline: none !important;
+}
+
+.dwg-wizard-field-group .dwg-wizard-seg-btn.is-active {
+  background-color: #FFFFFF;
+  color: #1E1A17;
+  border-color: #DFD7CC;
+  box-shadow: 0 1px 3px rgba(30, 26, 23, 0.08);
+}
+
+.dwg-wizard-shell.is-modern .dwg-wizard-dropzone {
+  padding: 16px 16px !important;
+  gap: 8px !important;
+}
+
+.dwg-wizard-shell.is-modern .dwg-wizard-footer {
+  flex: 0 0 auto !important;
+}
+
+@media (max-width: 600px) {
+  .dwg-wizard-grid-2 {
+    grid-template-columns: 1fr;
   }
 }

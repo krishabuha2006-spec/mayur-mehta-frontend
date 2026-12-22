@@ -71,8 +71,18 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled((window.scrollY || window.pageYOffset || 0) > 8);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleOpenProfile = () => {
     setProfileForm({
@@ -216,7 +226,7 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
 
   return (
     <>
-      <header className={`app-header ${sidebarExpanded ? 'sidebar-is-expanded' : 'sidebar-is-collapsed'}`}>
+      <header className={`app-header ${sidebarExpanded ? 'sidebar-is-expanded' : 'sidebar-is-collapsed'} ${isScrolled ? 'is-scrolled' : ''}`}>
         {/* Left: Mobile hamburger trigger + Mayur Mehta Brand Logo */}
         <div className="header-left">
           <button
@@ -240,17 +250,31 @@ export function Header({ onOpenMobileMenu, onToggleSidebar, sidebarExpanded }) {
             style={{ cursor: 'pointer' }}
           >
             {hasCustomLogo && companyLogoUrl ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="header-brand-lockup">
                 <img
                   src={companyLogoUrl}
                   alt={company?.name || 'Company Logo'}
-                  style={{ maxHeight: '32px', maxWidth: '140px', objectFit: 'contain' }}
+                  className="header-brand-custom-img"
                   onError={() => setCompanyLogoUrl(null)}
                 />
-                <span className="header-company-title-text" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', letterSpacing: '0.04em' }}>
-                  {company?.name}
-                </span>
+                {company?.name && (
+                  <span className="header-brand-name header-company-title-text">
+                    {company.name}
+                  </span>
+                )}
               </div>
+            ) : company?.name ? (
+              <>
+                <div className="header-logo-full header-brand-lockup">
+                  <span className="header-brand-mark">
+                    <MayurMehtaSymbol size={24} color="charcoal" strokeWidth={2.6} />
+                  </span>
+                  <span className="header-brand-name">{company.name}</span>
+                </div>
+                <div className="header-logo-symbol">
+                  <MayurMehtaSymbol size={32} color="charcoal" strokeWidth={2.8} />
+                </div>
+              </>
             ) : (
               <>
                 <div className="header-logo-full">

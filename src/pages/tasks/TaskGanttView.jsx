@@ -22,6 +22,7 @@ import { Select } from '../../components/common/Select/Select';
 import { taskAdvancedService } from '../../services/taskAdvancedService';
 import { formatDate } from '../../utils/formatDate';
 import { extractErrorMessage } from '../../utils/errorHandler';
+import './TaskGanttView.css';
 
 export function TaskGanttView({
   selectedProjectId,
@@ -116,39 +117,61 @@ export function TaskGanttView({
 
   const getStatusColor = (status) => {
     switch (String(status).toUpperCase()) {
-      case 'DONE': return '#18794E';
-      case 'IN_REVIEW': return '#8C3710';
-      case 'IN_PROGRESS': return '#B08D57';
-      case 'CANCELLED': return '#9A8E7F';
-      default: return '#7B6F62';
+      case 'DONE':
+      case 'COMPLETED':
+        return '#1F6B41';
+      case 'IN_REVIEW':
+        return '#B45309';
+      case 'IN_PROGRESS':
+        return '#B08D57';
+      case 'CANCELLED':
+        return '#9A8E7F';
+      default:
+        return '#6F6254';
     }
   };
 
+  // Evenly-spaced axis ticks (6 ticks across the span)
+  const tickCount = 6;
+  const ticks = Array.from({ length: tickCount }, (_, idx) => {
+    const pct = (idx / (tickCount - 1)) * 100;
+    const dt = new Date(minDate.getTime() + (idx / (tickCount - 1)) * totalSpanDays * 86400000);
+    return {
+      pct,
+      label: dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+      isFirst: idx === 0,
+      isLast: idx === tickCount - 1
+    };
+  });
+
+  // Today marker line if within visible timeline span
+  const todayTime = new Date().setHours(0, 0, 0, 0);
+  const minTime = new Date(minDate).setHours(0, 0, 0, 0);
+  const maxTime = new Date(maxDate).setHours(0, 0, 0, 0);
+  const todayPct =
+    todayTime >= minTime && todayTime <= maxTime
+      ? Math.min(100, Math.max(0, ((todayTime - minTime) / Math.max(1, maxTime - minTime)) * 100))
+      : null;
+
   return (
-    <div className="task-gantt-container" style={{
-      background: 'var(--color-card, #FFFFFF)',
-      borderRadius: '12px',
-      border: '1px solid var(--color-border, #E8E0D5)',
-      padding: '20px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '16px'
-    }}>
+    <div className="gantt-card">
       {/* TOP CONTROLS */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <GitCommit size={20} style={{ color: 'var(--color-primary, #7B6F62)' }} />
+      <div className="gantt-topbar">
+        <div className="gantt-title-group">
+          <span className="gantt-icon-tile">
+            <GitCommit size={18} />
+          </span>
           <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Interactive Gantt & Timeline</h3>
-            <span style={{ fontSize: '12px', color: '#6B7280' }}>
+            <h3 className="gantt-title">Interactive Gantt &amp; Timeline</h3>
+            <span className="gantt-subtitle">
               Project schedule, task dependencies, and cascade date shifting.
             </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className="gantt-controls">
           {projectOptions.length > 0 && (
-            <div style={{ minWidth: 240 }}>
+            <div className="gantt-project-picker">
               <Select
                 value={selectedProjectId || ''}
                 onChange={(e) => onSelectProject(e.target.value)}
@@ -172,185 +195,176 @@ export function TaskGanttView({
 
       {/* BODY */}
       {!selectedProjectId ? (
-        <div style={{ padding: '48px', textAlign: 'center', color: '#6B7280' }}>
-          <GitCommit size={36} style={{ color: '#D1D5DB', margin: '0 auto 10px' }} />
-          <h4 style={{ margin: '0 0 6px', fontWeight: 600 }}>Please select a project to view its Gantt timeline</h4>
+        <div className="gantt-empty-state">
+          <GitCommit size={32} style={{ color: '#B8A996', margin: '0 auto 10px' }} />
+          <h4 style={{ margin: '0 0 6px', fontWeight: 600, color: '#1E1A17' }}>Select a project to view its Gantt timeline</h4>
           <p style={{ margin: 0, fontSize: '13px' }}>
             Choose a project from the dropdown above to load scheduled tasks, dependencies, and timelines.
           </p>
         </div>
       ) : loading ? (
-        <div style={{ padding: '48px', textAlign: 'center', color: '#6B7280' }}>
-          <RotateCw size={24} className="spin-icon" style={{ margin: '0 auto 10px', color: 'var(--color-primary, #7B6F62)' }} />
-          <div>Loading interactive Gantt schedule from backend...</div>
+        <div className="gantt-empty-state">
+          <RotateCw size={22} className="spin-icon" style={{ margin: '0 auto 10px', color: '#7B6F62' }} />
+          <div>Loading interactive Gantt schedule...</div>
         </div>
       ) : error ? (
-        <div style={{ padding: '24px', textAlign: 'center', color: '#DC2626', background: '#FEF2F2', borderRadius: '8px' }}>
-          <AlertTriangle size={24} style={{ margin: '0 auto 8px' }} />
+        <div style={{ padding: '24px', textAlign: 'center', color: '#B42318', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px' }}>
+          <AlertTriangle size={22} style={{ margin: '0 auto 8px' }} />
           <div>{error}</div>
         </div>
       ) : scheduledTasks.length === 0 ? (
-        <div style={{ padding: '48px', textAlign: 'center', color: '#6B7280' }}>
-          <Calendar size={36} style={{ color: '#D1D5DB', margin: '0 auto 10px' }} />
-          <h4 style={{ margin: '0 0 6px', fontWeight: 600 }}>No scheduled tasks in this project</h4>
-          <p style={{ margin: '0 0 14px', fontSize: '13px' }}>
+        <div className="gantt-empty-state">
+          <Calendar size={32} style={{ color: '#B8A996', margin: '0 auto 10px' }} />
+          <h4 style={{ margin: '0 0 6px', fontWeight: 600, color: '#1E1A17' }}>No scheduled tasks in this project</h4>
+          <p style={{ margin: '0 0 10px', fontSize: '13px' }}>
             Tasks must have a Start Date and Due Date to appear on the Gantt timeline.
           </p>
           {unscheduledTasks.length > 0 && (
-            <div style={{ fontSize: '12.5px', color: '#4B5563' }}>
-              ({unscheduledTasks.length} unscheduled tasks found without dates)
+            <div style={{ fontSize: '12px', color: '#6E6256', fontWeight: 500 }}>
+              {unscheduledTasks.length} unscheduled task{unscheduledTasks.length > 1 ? 's' : ''} without dates
             </div>
           )}
         </div>
       ) : (
-        <div style={{ overflowX: 'auto', border: '1px solid #E5E7EB', borderRadius: '8px' }}>
-          {/* TIMELINE HEADER */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '260px 1fr',
-            background: '#F9FAFB',
-            borderBottom: '1px solid #E5E7EB',
-            padding: '10px 14px',
-            fontSize: '12px',
-            fontWeight: 600,
-            color: '#4B5563'
-          }}>
-            <div>Task & Details</div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{formatDate(minDate)}</span>
-              <span style={{ color: '#9CA3AF' }}>Project Span ({totalSpanDays} Days)</span>
-              <span>{formatDate(maxDate)}</span>
+        <div className="gantt-board-wrap">
+          <div className="gantt-board-inner">
+            {/* TIMELINE AXIS HEADER */}
+            <div className="gantt-axis-header">
+              <div className="gantt-axis-left">
+                <span>Task &amp; Details</span>
+                <span className="gantt-span-pill">{totalSpanDays} Days</span>
+              </div>
+              <div className="gantt-axis-right">
+                <div className="gantt-ticks-row">
+                  {ticks.map((tk) => (
+                    <span
+                      key={tk.pct}
+                      className={`gantt-tick-label ${tk.isFirst ? 'is-first' : ''} ${tk.isLast ? 'is-last' : ''}`}
+                      style={{ left: `${tk.pct}%` }}
+                    >
+                      {tk.label}
+                    </span>
+                  ))}
+                  {todayPct !== null && (
+                    <span className="gantt-today-badge" style={{ left: `${todayPct}%` }}>
+                      Today
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* TASKS TIMELINE ROWS */}
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {scheduledTasks.map((t) => {
-              const id = t.id || t._id;
-              const title = t.title || t.name || 'Untitled';
-              const leftPercent = getPositionPercent(t.startDate);
-              const rightPercent = getPositionPercent(t.dueDate);
-              const widthPercent = Math.max(2.5, rightPercent - leftPercent);
-              const color = getStatusColor(t.status);
+            {/* TASKS TIMELINE ROWS */}
+            <div>
+              {scheduledTasks.map((t) => {
+                const id = t.id || t._id;
+                const title = t.title || t.name || 'Untitled';
+                const leftPercent = getPositionPercent(t.startDate);
+                const rightPercent = getPositionPercent(t.dueDate);
+                const widthPercent = Math.max(4, rightPercent - leftPercent);
+                const color = getStatusColor(t.status);
+                const startD = t.startDate ? new Date(t.startDate) : null;
+                const endD = t.dueDate ? new Date(t.dueDate) : null;
+                const durationDays =
+                  startD && endD && !isNaN(startD.getTime()) && !isNaN(endD.getTime())
+                    ? Math.max(1, Math.round((endD - startD) / 86400000) + 1)
+                    : null;
 
-              return (
-                <div
-                  key={id}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '260px 1fr',
-                    alignItems: 'center',
-                    borderBottom: '1px solid #F3F4F6',
-                    padding: '8px 14px',
-                    fontSize: '12.5px',
-                    transition: 'background 0.15s ease'
-                  }}
-                  className="gantt-task-row"
-                >
-                  {/* Left Label */}
-                  <div
-                    style={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      paddingRight: '12px',
-                      cursor: 'pointer'
-                    }}
-                    onClick={() => onSelectTask && onSelectTask(t)}
-                  >
-                    <div style={{ fontWeight: 600, color: '#1F2937' }}>{title}</div>
-                    <div style={{ fontSize: '11px', color: '#6B7280', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{
-                        display: 'inline-block',
-                        width: '6px',
-                        height: '6px',
-                        borderRadius: '50%',
-                        background: color
-                      }} />
-                      <span>{t.status || 'TODO'}</span>
-                      {t.assignee && <span>• {t.assignee.name || t.assignee}</span>}
-                    </div>
-                  </div>
-
-                  {/* Right Timeline Bar */}
-                  <div style={{ position: 'relative', height: '32px', background: '#FAFAFA', borderRadius: '6px', overflow: 'hidden' }}>
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      backgroundImage: 'repeating-linear-gradient(to right, transparent, transparent calc(100% / 4 - 1px), #F0EDE8 calc(100% / 4))',
-                      opacity: 0.7,
-                      pointerEvents: 'none'
-                    }} />
+                return (
+                  <div key={id} className="gantt-row">
+                    {/* Left Label */}
                     <div
-                      style={{
-                        position: 'absolute',
-                        left: `${leftPercent}%`,
-                        width: `${Math.max(4, widthPercent)}%`,
-                        minWidth: '28px',
-                        height: '24px',
-                        top: '4px',
-                        borderRadius: '6px',
-                        background: color,
-                        color: '#FFFFFF',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: widthPercent > 18 ? 'space-between' : 'center',
-                        padding: '0 8px',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        zIndex: 2
-                      }}
-                      title={`${title} (${formatDate(t.startDate)} – ${formatDate(t.dueDate)})`}
+                      className="gantt-row-left"
                       onClick={() => onSelectTask && onSelectTask(t)}
                     >
-                      {widthPercent > 18 && (
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', marginRight: '6px' }}>{title}</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShiftTaskId(id);
-                          setShiftModalOpen(true);
-                        }}
-                        style={{
-                          background: 'rgba(255,255,255,0.28)',
-                          border: 'none',
-                          color: '#fff',
-                          borderRadius: '4px',
-                          cursor: 'pointer',
-                          padding: '1px 5px',
-                          fontSize: '10px',
-                          fontWeight: 600
-                        }}
-                        title="Shift Schedule Dates"
-                      >
-                        Shift
-                      </button>
-                    </div>
-                    {widthPercent <= 18 && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          left: `calc(${leftPercent}% + ${Math.max(4, widthPercent)}% + 8px)`,
-                          top: '7px',
-                          fontSize: '11.5px',
-                          fontWeight: 500,
-                          color: '#374151',
-                          whiteSpace: 'nowrap',
-                          pointerEvents: 'none'
-                        }}
-                      >
-                        {title}
+                      <div className="gantt-row-title" title={title}>{title}</div>
+                      <div className="gantt-row-meta">
+                        <span className="gantt-status-tag" style={{ color }}>
+                          <span className="gantt-status-dot" style={{ backgroundColor: color }} />
+                          {(t.status || 'TODO').replace('_', ' ')}
+                        </span>
+                        {durationDays && <span>• {durationDays}d</span>}
+                        {t.assignee && <span>• {t.assignee.name || t.assignee}</span>}
                       </div>
-                    )}
+                    </div>
+
+                    {/* Right Timeline Bar */}
+                    <div className="gantt-row-track-cell">
+                      <div className="gantt-track">
+                        {ticks.slice(1, -1).map((tk) => (
+                          <div key={tk.pct} className="gantt-gridline" style={{ left: `${tk.pct}%` }} />
+                        ))}
+                        {todayPct !== null && (
+                          <div className="gantt-today-line" style={{ left: `${todayPct}%` }} />
+                        )}
+                        <div
+                          className="gantt-bar"
+                          style={{
+                            left: `${leftPercent}%`,
+                            width: `${widthPercent}%`,
+                            backgroundColor: color,
+                            justifyContent: widthPercent > 18 ? 'space-between' : 'center'
+                          }}
+                          title={`${title} (${formatDate(t.startDate)} – ${formatDate(t.dueDate)})`}
+                          onClick={() => onSelectTask && onSelectTask(t)}
+                        >
+                          {widthPercent > 18 && (
+                            <span className="gantt-bar-label">{title}</span>
+                          )}
+                          <button
+                            type="button"
+                            className="gantt-shift-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShiftTaskId(id);
+                              setShiftModalOpen(true);
+                            }}
+                            title="Shift Schedule Dates"
+                          >
+                            Shift
+                          </button>
+                        </div>
+                        {widthPercent <= 18 && (
+                          <div
+                            className="gantt-bar-outside-label"
+                            style={{ left: `calc(${leftPercent}% + ${widthPercent}% + 8px)` }}
+                          >
+                            {title}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            {/* FOOTER LEGEND */}
+            <div className="gantt-footer">
+              <div className="gantt-legend">
+                <span className="gantt-legend-item">
+                  <span className="gantt-status-dot" style={{ backgroundColor: '#6F6254' }} /> To Do
+                </span>
+                <span className="gantt-legend-item">
+                  <span className="gantt-status-dot" style={{ backgroundColor: '#B08D57' }} /> In Progress
+                </span>
+                <span className="gantt-legend-item">
+                  <span className="gantt-status-dot" style={{ backgroundColor: '#B45309' }} /> In Review
+                </span>
+                <span className="gantt-legend-item">
+                  <span className="gantt-status-dot" style={{ backgroundColor: '#1F6B41' }} /> Completed
+                </span>
+                {todayPct !== null && (
+                  <span className="gantt-legend-item">
+                    <span className="gantt-status-dot" style={{ backgroundColor: '#B08D57', borderRadius: 1, width: 10, height: 2 }} /> Today
+                  </span>
+                )}
+              </div>
+              <span>
+                {scheduledTasks.length} scheduled
+                {unscheduledTasks.length > 0 ? ` • ${unscheduledTasks.length} unscheduled` : ''}
+              </span>
+            </div>
           </div>
         </div>
       )}

@@ -131,25 +131,29 @@
 }
 
 /* Tabs Navigation Bar - Luxury Segmented Container */
+.directory-page-container .btn {
+  border-radius: 6px !important;
+}
+
 .directory-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  background-color: #F6F3EE;
-  padding: 4px;
-  border-radius: 8px;
+  gap: 3px;
+  background-color: #F4F0EA;
+  padding: 3px;
+  border-radius: 7px;
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid #ECE7E0;
+  border: 1px solid #E5DFD5;
 }
 
 .directory-tab-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 14px;
-  border-radius: 6px;
+  padding: 6px 13px;
+  border-radius: 5px;
   border: none;
   background: transparent;
   color: var(--color-text-muted, #7B6F62);
@@ -179,7 +183,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
   background-color: rgba(123, 111, 98, 0.14);
@@ -191,18 +195,18 @@
   color: #FFFFFF;
 }
 
-/* Filter & Controls Toolbar Card */
+/* Filter & Controls Toolbar */
 .directory-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  background: #FFFFFF;
-  border: 1px solid #E8E3DB;
-  border-radius: 10px;
-  padding: 12px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
 }
 
 .directory-search-wrapper {
@@ -326,13 +330,13 @@
 
 .directory-entry-card {
   background: #FFFFFF;
-  border: 1px solid #E8E3DB;
-  border-radius: 14px;
-  padding: 22px;
+  border: 1px solid #EAE3D9;
+  border-radius: 10px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(30, 26, 23, 0.025);
   transition: all 0.2s ease;
   position: relative;
 }
@@ -364,9 +368,9 @@
 }
 
 .card-avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
   background: #F4EFEB;
   color: #7B6F62;
   display: flex;
@@ -431,9 +435,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 9px;
-  border-radius: 12px;
-  font-size: 0.75rem;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -461,9 +465,9 @@
   gap: 9px;
   font-size: 0.8125rem;
   color: #7B6F62;
-  padding: 12px 14px;
+  padding: 11px 13px;
   background: #FAF8F5;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid #F0ECE6;
 }
 
@@ -505,12 +509,12 @@
 }
 
 .action-btn-subtle {
-  border: 1px solid #E8E3DB;
+  border: 1px solid #DFD7CC;
   background: #FFFFFF;
-  color: #7B6F62;
-  border-radius: 8px;
-  width: 34px;
-  height: 34px;
+  color: #6E6256;
+  border-radius: 6px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -744,9 +748,9 @@
 .acvc-icon-btn {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  border: 1px solid #DFD8CE;
-  background: #FAF8F5;
+  border-radius: 6px;
+  border: 1px solid #DFD7CC;
+  background: #FFFFFF;
   color: #5A524A;
   display: inline-flex;
   align-items: center;
@@ -766,7 +770,7 @@
 .acvc-share-btn {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: 6px;
   border: 1px solid #E5C89E;
   background: #FDF8F0;
   color: #C2822A;
@@ -791,9 +795,9 @@
 
 .acvc-search-box {
   height: 36px !important;
-  border-radius: 8px !important;
-  background: #FAF8F5 !important;
-  border: 1px solid #DFD8CE !important;
+  border-radius: 6px !important;
+  background: #FFFFFF !important;
+  border: 1px solid #DFD7CC !important;
   padding: 0 12px !important;
   width: 100%;
   max-width: none;
@@ -917,7 +921,7 @@
   color: #8A5A19;
   border: 1px solid #E8D5B7;
   padding: 1px 8px;
-  border-radius: 9999px;
+  border-radius: 5px;
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -962,7 +966,7 @@
 }
 
 .acvc-table-wrap {
-  border-radius: var(--radius-md, 12px);
+  border-radius: 10px;
   border: 1px solid var(--border, #E8E3DB);
   background: var(--surface, #FFFFFF);
   box-shadow: var(--shadow-sm);
@@ -1296,7 +1300,7 @@
   gap: 8px;
   padding: 12px;
   border: 1px solid #E2DBD0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #FAF8F5;
 }
 
@@ -1311,7 +1315,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid #DFD7CB;
   background: #FFFFFF;
   color: #4A423A;
@@ -1339,7 +1343,7 @@
   color: #8C6F4B;
   background: rgba(184, 154, 116, 0.14);
   padding: 2px 8px;
-  border-radius: 9999px;
+  border-radius: 5px;
 }
 
 /* Sharing Box */
@@ -1614,4 +1618,8 @@
 .acvc-filter-drawer .custom-select-field {
   width: auto;
   min-width: 155px;
+}
+
+.directory-page-container .btn {
+  border-radius: 10px !important;
 }

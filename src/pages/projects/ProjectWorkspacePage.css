@@ -12,6 +12,10 @@
   color: #1E1A17;
 }
 
+.pw-page .btn {
+  border-radius: 6px;
+}
+
 /* Top Header */
 .pw-header {
   display: flex;
@@ -19,11 +23,11 @@
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  background: linear-gradient(180deg, #FFFFFF 0%, #FCFBF8 100%);
-  border: 1px solid #E5DFD5;
-  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid #EAE3D9;
+  border-radius: 12px;
   padding: 14px 18px;
-  box-shadow: 0 4px 16px rgba(30, 26, 23, 0.035);
+  box-shadow: 0 2px 10px rgba(30, 26, 23, 0.03);
 }
 
 .pw-header-left {
@@ -40,7 +44,7 @@
   padding: 6px 12px;
   background: #FFFFFF;
   border: 1px solid #E8E3DB;
-  border-radius: 8px;
+  border-radius: 6px;
   color: #7B6F62;
   font-size: 12.5px;
   font-weight: 600;
@@ -82,7 +86,7 @@
   justify-content: center;
   background: #FFFFFF;
   border: 1px solid #E8E3DB;
-  border-radius: 8px;
+  border-radius: 6px;
   color: #5A524A;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -159,7 +163,7 @@
   padding: 6px 12px;
   background: #FAF8F5;
   border: 1px solid #E8E3DB;
-  border-radius: 9999px;
+  border-radius: 6px;
   font-size: 12.5px;
   font-weight: 500;
   color: #5A524A;
@@ -187,7 +191,7 @@
   min-width: 20px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: rgba(123, 111, 98, 0.14);
   font-size: 11px;
   font-weight: 600;
@@ -218,22 +222,39 @@
 }
 
 .pw-widget-card {
-  background: linear-gradient(180deg, #FFFFFF 0%, #FDFCFA 100%);
-  border: 1px solid #E5DFD5;
-  border-radius: 14px;
-  padding: 18px;
+  background: #FFFFFF;
+  border: 1px solid #EAE3D9;
+  border-top: 3px solid #D8C9B6;
+  border-radius: 12px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 170px;
-  box-shadow: 0 4px 16px rgba(30, 26, 23, 0.035);
+  min-height: 142px;
+  box-shadow: 0 2px 10px rgba(30, 26, 23, 0.03);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 
+.pw-cards-4 .pw-widget-card:nth-child(1) {
+  border-top-color: #B89A74;
+}
+
+.pw-cards-4 .pw-widget-card:nth-child(2) {
+  border-top-color: #9F6B54;
+}
+
+.pw-cards-4 .pw-widget-card:nth-child(3) {
+  border-top-color: #27784C;
+}
+
+.pw-cards-4 .pw-widget-card:nth-child(4) {
+  border-top-color: #6F6254;
+}
+
 .pw-widget-card:hover {
-  border-color: #D2BFA6;
-  box-shadow: 0 8px 24px rgba(30, 26, 23, 0.06);
-  transform: translateY(-1px);
+  border-color: #C7B7A1;
+  box-shadow: 0 10px 24px rgba(30, 26, 23, 0.065);
+  transform: translateY(-2px);
 }
 
 .pw-widget-head {
@@ -241,23 +262,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: -16px -18px 4px;
+  padding: 12px 16px;
+  background: #FAF8F5;
+  border-bottom: 1px solid #EAE3D9;
 }
 
 .pw-widget-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #1E1A17;
+  letter-spacing: -0.01em;
 }
 
 .pw-widget-badge {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 2px 8px;
-  border-radius: 9999px;
-  background: #FAF8F5;
-  border: 1px solid #E8E3DB;
-  color: #7B6F62;
+  border-radius: 6px;
+  background: #FFFFFF;
+  border: 1px solid #E2D9CC;
+  color: #5A524A;
 }
 
 .pw-widget-list {
@@ -311,6 +337,14 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
+}
+
+.pw-matrix-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.pw-matrix-table tbody tr:hover {
+  background-color: #FAF7F2;
 }
 
 .pw-matrix-table th,
@@ -720,4 +754,63 @@
   .pw-drive-box {
     padding: 14px;
   }
+}
+
+/* Noticeable clean & simple Project Workspace Dashboard polish */
+.pw-page .btn {
+  border-radius: 10px !important;
+}
+
+.pw-page .pw-tabs-bar,
+.pw-page .pw-filter-bar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.pw-page .pw-status-card,
+.pw-page .pw-card {
+  border: 1px solid #EAE3D9 !important;
+  border-top: 1px solid #EAE3D9 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 2px 8px rgba(30, 26, 23, 0.03) !important;
+}
+
+.pw-page .pw-pulse-item,
+.pw-page .pw-metric-tile {
+  background: #FAF7F2 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.pw-page .pw-pulse-item:hover,
+.pw-page .pw-metric-tile:hover {
+  background: #F2ECE3 !important;
+}
+
+/* Clean Task Type - Log card polish */
+.pw-page .pw-log-track,
+.pw-page .pw-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background-color: #F1ECE4;
+}
+
+.pw-page .pw-time-summary,
+.pw-page .pw-total-time-box {
+  background-color: #FAF7F2 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 11px 14px !important;
+}
+
+.pw-page .pw-log-tabs {
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.pw-page .pw-log-tab {
+  border-radius: 6px;
 }

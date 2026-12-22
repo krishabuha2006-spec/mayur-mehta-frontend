@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-2);
-  border-radius: var(--radius-md, 12px);
+  border-radius: 10px !important;
   font-family: var(--font-family-base, "Inter", sans-serif);
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -21,21 +21,21 @@
 }
 
 .btn-sm {
-  height: 32px;
-  padding: 0 12px;
-  font-size: var(--font-size-xs);
+  height: 34px;
+  padding: 0 13px;
+  font-size: 13px;
 }
 
 .btn-md {
   height: 42px;
   padding: 0 18px;
-  font-size: var(--font-size-sm);
+  font-size: 14.5px;
 }
 
 .btn-lg {
   height: 48px;
   padding: 0 24px;
-  font-size: var(--font-size-md);
+  font-size: 16px;
 }
 
 /* Variants */

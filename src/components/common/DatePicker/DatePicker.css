@@ -1,0 +1,329 @@
+.mm-dp {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-family-base, 'Inter', sans-serif);
+}
+
+.mm-dp.is-full {
+  display: block;
+  width: 100%;
+}
+
+.mm-dp-trigger {
+  height: 34px;
+  min-width: 146px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #DFD7CC;
+  background: #FFFFFF;
+  color: #1E1A17;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.mm-dp.is-full .mm-dp-trigger {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  font-size: 13px;
+}
+
+.mm-dp-trigger:hover:not(:disabled) {
+  border-color: #B8A996;
+  background: #FFFEFC;
+}
+
+.mm-dp-trigger.is-open,
+.mm-dp-trigger:focus-visible {
+  outline: none;
+  border-color: #7B6F62;
+  box-shadow: 0 0 0 2px rgba(123, 111, 98, 0.14);
+}
+
+.mm-dp-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mm-dp-trigger-icon {
+  color: #7B6F62;
+  flex-shrink: 0;
+}
+
+.mm-dp-trigger-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mm-dp-trigger-text.is-placeholder {
+  color: #9A8F82;
+  font-weight: 400;
+}
+
+.mm-dp-trigger-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: #8C7F70;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  flex-shrink: 0;
+}
+
+.mm-dp-trigger-clear:hover {
+  background: #F4EFE7;
+  color: #1E1A17;
+}
+
+.mm-dp-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 276px;
+  background: #FFFFFF;
+  border: 1px solid #E5DFD5;
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 14px 32px rgba(30, 26, 23, 0.12), 0 2px 8px rgba(30, 26, 23, 0.05);
+  z-index: 1200;
+  animation: mmDpIn 0.14s ease-out;
+  box-sizing: border-box;
+}
+
+.mm-dp-popover.align-right {
+  left: auto;
+  right: 0;
+}
+
+.mm-dp-popover.open-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+@keyframes mmDpIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mm-dp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #F2EDE5;
+}
+
+.mm-dp-month-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #1E1A17;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.mm-dp-month-btn:hover {
+  background: #FAF8F5;
+  border-color: #EAE3D9;
+}
+
+.mm-dp-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mm-dp-nav-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #EAE3D9;
+  background: #FAF8F5;
+  color: #5A524A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mm-dp-nav-btn:hover {
+  background: #FFFFFF;
+  border-color: #B8A996;
+  color: #1E1A17;
+}
+
+.mm-dp-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.mm-dp-weekday {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8C7F70;
+  padding: 4px 0;
+}
+
+.mm-dp-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.mm-dp-day {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #1E1A17;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.mm-dp-day:hover:not(:disabled):not(.is-selected) {
+  background: #F4EFE7;
+  color: #1E1A17;
+}
+
+.mm-dp-day.is-outside {
+  color: #C4BBB0;
+}
+
+.mm-dp-day.is-in-range:not(.is-selected) {
+  background: #F6F1EA;
+  color: #4A4036;
+  border-radius: 4px;
+}
+
+.mm-dp-day.is-today:not(.is-selected) {
+  border-color: #B89A74;
+  background: #FAF8F5;
+  color: #1E1A17;
+  font-weight: 700;
+}
+
+.mm-dp-day.is-selected {
+  background: #6F6254;
+  border-color: #6F6254;
+  color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(111, 98, 84, 0.25);
+}
+
+.mm-dp-day:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.mm-dp-months-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+
+.mm-dp-month-cell {
+  height: 36px;
+  border-radius: 6px;
+  border: 1px solid #EFEAE2;
+  background: #FAF8F5;
+  color: #4A4036;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mm-dp-month-cell:hover {
+  border-color: #B8A996;
+  background: #FFFFFF;
+  color: #1E1A17;
+}
+
+.mm-dp-month-cell.is-active {
+  background: #6F6254;
+  border-color: #6F6254;
+  color: #FFFFFF;
+}
+
+.mm-dp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #F2EDE5;
+}
+
+.mm-dp-footer-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7B6F62;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mm-dp-footer-btn:hover {
+  background: #FAF8F5;
+  color: #1E1A17;
+}
+
+.mm-dp-footer-btn.is-today {
+  background: #F4EFE7;
+  border-color: #E2DAD0;
+  color: #4A4036;
+}
+
+.mm-dp-footer-btn.is-today:hover {
+  background: #6F6254;
+  border-color: #6F6254;
+  color: #FFFFFF;
+}

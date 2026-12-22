@@ -14,7 +14,6 @@ import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Input } from '../../components/common/Input/Input';
 import { Select } from '../../components/common/Select/Select';
-import { EmptyState } from '../../components/common/EmptyState/EmptyState';
 import { Toast } from '../../components/common/Toast/Toast';
 import './SupportTicketsPage.css';
 
@@ -68,6 +67,7 @@ export function SupportTicketsPage() {
     priority: 'NORMAL',
     description: ''
   });
+  const [errors, setErrors] = useState({ subject: '', description: '' });
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
@@ -86,7 +86,12 @@ export function SupportTicketsPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.subject.trim() || !form.description.trim()) {
+    const nextErrors = {
+      subject: form.subject.trim() ? '' : 'Please enter a subject for this ticket.',
+      description: form.description.trim() ? '' : 'Please provide ticket details.'
+    };
+    if (nextErrors.subject || nextErrors.description) {
+      setErrors(nextErrors);
       showToast('Subject and details are required.', 'error');
       return;
     }
@@ -104,6 +109,7 @@ export function SupportTicketsPage() {
 
     persistTickets([newTicket, ...tickets]);
     setForm({ subject: '', category: 'Technical Issue', priority: 'NORMAL', description: '' });
+    setErrors({ subject: '', description: '' });
     showToast(`Support ticket ${newTicket.id} logged.`);
   };
 
@@ -195,10 +201,12 @@ export function SupportTicketsPage() {
       {/* Main 2-Column Grid */}
       <div className="support-grid">
         {/* Left: Log Ticket Form */}
-        <form onSubmit={handleSubmit} className="support-card">
-          <div>
-            <h3 className="support-card-title">Log New Support Ticket</h3>
-            <p className="support-card-subtitle">Provide clear details so your request can be tracked easily.</p>
+        <form onSubmit={handleSubmit} noValidate className="support-card">
+          <div className="support-card-header">
+            <div>
+              <h3 className="support-card-title">Log New Support Ticket</h3>
+              <p className="support-card-subtitle">Provide clear details so your request can be tracked easily.</p>
+            </div>
           </div>
 
           <Input
@@ -206,8 +214,12 @@ export function SupportTicketsPage() {
             id="support-subject"
             placeholder="Brief summary of the issue or request..."
             value={form.subject}
-            onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
-            required
+            error={errors.subject}
+            onChange={(e) => {
+              const val = e.target.value;
+              setForm((p) => ({ ...p, subject: val }));
+              if (errors.subject && val.trim()) setErrors((er) => ({ ...er, subject: '' }));
+            }}
           />
 
           <div className="support-form-row-2">
@@ -229,22 +241,28 @@ export function SupportTicketsPage() {
 
           <div className="support-field">
             <label htmlFor="support-details" className="support-field-label">
-              Details *
+              Details <span className="required-indicator">*</span>
             </label>
             <textarea
               id="support-details"
               rows={4}
-              className="support-textarea"
+              className={`support-textarea ${errors.description ? 'is-error' : ''}`}
               placeholder="Describe steps, project or module affected..."
               value={form.description}
-              onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-              required
+              onChange={(e) => {
+                const val = e.target.value;
+                setForm((p) => ({ ...p, description: val }));
+                if (errors.description && val.trim()) setErrors((er) => ({ ...er, description: '' }));
+              }}
             />
+            {errors.description && (
+              <span className="support-field-error">{errors.description}</span>
+            )}
           </div>
 
           <div className="support-form-footer">
-            <span className="support-local-hint">Saved in this browser session log</span>
-            <Button type="submit" variant="primary" icon={Plus}>
+            <span className="support-local-hint">Tracked in your workspace support log</span>
+            <Button type="submit" variant="primary" size="sm" icon={Plus}>
               Submit Ticket
             </Button>
           </div>
@@ -290,15 +308,19 @@ export function SupportTicketsPage() {
           </div>
 
           {filteredTickets.length === 0 ? (
-            <EmptyState
-              icon={Ticket}
-              title={tickets.length === 0 ? 'No Support Tickets Yet' : 'No Matching Tickets'}
-              description={
-                tickets.length === 0
+            <div className="support-empty-box">
+              <div className="support-empty-icon">
+                <Ticket size={20} />
+              </div>
+              <div className="support-empty-title">
+                {tickets.length === 0 ? 'No Support Tickets Yet' : 'No Matching Tickets'}
+              </div>
+              <div className="support-empty-desc">
+                {tickets.length === 0
                   ? 'Use the form on the left to log a support issue or feature request.'
-                  : 'Try adjusting your status filter or search query.'
-              }
-            />
+                  : 'Try adjusting your status filter or search query.'}
+              </div>
+            </div>
           ) : (
             <div className="support-tickets-list">
               {filteredTickets.map((t) => (

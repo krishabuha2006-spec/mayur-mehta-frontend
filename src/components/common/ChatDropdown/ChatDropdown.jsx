@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  MessageSquare,
+  MessageCircle,
   CheckSquare,
   FolderKanban,
   ArrowRight,
@@ -74,7 +74,7 @@ export function ChatDropdown() {
       trigger={({ isOpen }) => (
         <div onClick={() => !isOpen && fetchThreads()}>
           <IconButton
-            icon={MessageSquare}
+            icon={MessageCircle}
             badgeCount={unreadCount}
             title={unreadCount > 0 ? `${unreadCount} unread discussions` : 'Team Chat & Discussions'}
             ariaLabel="Team chat"
@@ -135,7 +135,7 @@ export function ChatDropdown() {
           ) : filteredThreads.length === 0 ? (
             <div className="chat-empty-state">
               <div className="chat-empty-icon-wrap">
-                <MessageSquare size={20} />
+                <MessageCircle size={20} />
               </div>
               <span className="chat-empty-title">No conversations yet</span>
               <span className="chat-empty-sub">

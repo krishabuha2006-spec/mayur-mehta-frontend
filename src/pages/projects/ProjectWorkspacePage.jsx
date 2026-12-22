@@ -1430,25 +1430,42 @@ export function ProjectWorkspacePage() {
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '6px' }}>
-                {[
-                  { label: 'To Do', val: chartLogStats.TODO, color: '#9A8F83' },
-                  { label: 'In Progress', val: chartLogStats.IN_PROGRESS, color: '#B89A74' },
-                  { label: 'In Review', val: chartLogStats.IN_REVIEW, color: '#B08D57' },
-                  { label: 'Completed', val: chartLogStats.DONE, color: '#2F6B45' }
-                ].map((bar) => {
-                  const pct = chartLogStats.total > 0 ? Math.round((bar.val / chartLogStats.total) * 100) : 0;
-                  return (
-                    <div key={bar.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
-                        <span style={{ color: '#5A524A', fontWeight: 500 }}>{bar.label}</span>
-                        <strong style={{ color: '#1E1A17' }}>{bar.val} ({pct}%)</strong>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                  {[
+                    { label: 'To Do', val: chartLogStats.TODO, color: '#9A8F83', bg: 'rgba(154,143,131,0.12)' },
+                    { label: 'In Progress', val: chartLogStats.IN_PROGRESS, color: '#B89A74', bg: 'rgba(184,154,116,0.14)' },
+                    { label: 'In Review', val: chartLogStats.IN_REVIEW, color: '#B08D57', bg: 'rgba(176,141,87,0.14)' },
+                    { label: 'Completed', val: chartLogStats.DONE, color: '#2F6B45', bg: 'rgba(47,107,69,0.12)' }
+                  ].map((item) => {
+                    const pct = chartLogStats.total > 0 ? Math.round((item.val / chartLogStats.total) * 100) : 0;
+                    return (
+                      <div
+                        key={item.label}
+                        style={{
+                          background: '#FAF7F2',
+                          borderRadius: '10px',
+                          padding: '13px 15px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '12.5px', fontWeight: 600, color: '#5A524A' }}>
+                            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color, flexShrink: 0 }} />
+                            {item.label}
+                          </span>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: item.color, background: item.bg, padding: '2px 7px', borderRadius: '6px' }}>
+                            {pct}%
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '24px', fontWeight: 700, color: '#1E1A17', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                          {item.val}
+                        </div>
                       </div>
-                      <div style={{ height: '8px', background: '#FAF8F5', border: '1px solid #E8E3DB', borderRadius: '9999px', overflow: 'hidden' }}>
-                        <div style={{ width: `${pct}%`, height: '100%', background: bar.color, borderRadius: '9999px', transition: 'width 0.3s ease' }} />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
                 <div style={{ fontSize: '11.5px', color: '#7B6F62', display: 'flex', justifyContent: 'space-between', paddingTop: '2px' }}>
                   <span>
                     Showing {chartRange === 'all' ? 'all project' : chartRange === 'today' ? "today's" : 'last 15 days'} task activity

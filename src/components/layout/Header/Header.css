@@ -3,17 +3,25 @@
   box-sizing: border-box;
   height: var(--header-height, 68px);
   padding: 0 var(--spacing-6);
-  background-color: #FFFEFC;
+  background-color: transparent;
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid #E5DFD5;
+  border-bottom: 1px solid transparent;
   position: sticky;
   top: 0;
   z-index: 90;
+  transition: background-color 0.2s ease, border-color 0.2s ease, backdrop-filter 0.2s ease;
+}
+
+.app-header.is-scrolled {
+  background-color: rgba(250, 248, 245, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom-color: rgba(229, 223, 213, 0.72);
 }
 
 .header-left {
@@ -41,6 +49,46 @@
 
 .header-company-brand:hover {
   opacity: 0.9;
+}
+
+.header-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.header-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #FAF6F0;
+  border: 1px solid #E5DFD5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(42, 36, 29, 0.04);
+}
+
+.header-brand-custom-img {
+  max-height: 32px;
+  max-width: 120px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.header-brand-name {
+  font-family: var(--font-family-base, "Plus Jakarta Sans", "Inter", sans-serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #1E1A17;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
 }
 
 .header-company-title {
@@ -71,61 +119,72 @@
   flex-shrink: 0;
 }
 
-/* Cohesive Luxury Suite for all Header Action Buttons */
+/* Cohesive Translucent Glass Circle Suite for Header Action Icons */
 .header-right .icon-btn {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
-  background-color: var(--surface-alt, #FAF8F5);
-  border: 1px solid var(--border, #E8E0D5);
-  color: var(--text-secondary, #5A5147);
-  box-shadow: 0 1px 2px rgba(46, 40, 34, 0.04);
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(196, 183, 166, 0.45);
+  color: #3E362E;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
+.header-right .icon-btn svg {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .header-right .icon-btn:hover:not(:disabled) {
-  background-color: #FFFFFF;
-  border-color: #B89A74;
+  background-color: rgba(255, 255, 255, 0.72);
+  border-color: rgba(184, 154, 116, 0.65);
   color: #1E1A17;
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(123, 111, 98, 0.14);
+  transform: translateY(-1.5px);
+  box-shadow: 0 4px 12px rgba(123, 111, 98, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.header-right .icon-btn:hover:not(:disabled) svg {
+  transform: scale(1.06);
 }
 
 .header-right .icon-btn:active:not(:disabled) {
   transform: translateY(0);
 }
 
-/* Primary Quick Create (+) Button */
+/* Primary Quick Create (+) Button - Warm Champagne Translucent Ring */
 .header-right .icon-btn-primary {
-  background: linear-gradient(135deg, #7B6F62 0%, #685D51 100%) !important;
-  color: #FFFFFF !important;
-  border-color: #685D51 !important;
-  box-shadow: 0 2px 6px rgba(104, 93, 81, 0.28);
+  background: rgba(184, 154, 116, 0.14) !important;
+  color: #7A5C34 !important;
+  border-color: rgba(184, 154, 116, 0.48) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
 
 .header-right .icon-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #685D51 0%, #584E43 100%) !important;
-  border-color: #584E43 !important;
-  box-shadow: 0 4px 12px rgba(104, 93, 81, 0.38);
-  transform: translateY(-1px);
+  background: rgba(184, 154, 116, 0.24) !important;
+  border-color: #B08D57 !important;
+  color: #5C4221 !important;
+  box-shadow: 0 4px 12px rgba(176, 141, 87, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+  transform: translateY(-1.5px);
 }
 
 /* Notification & Message Badges */
 .header-right .icon-btn-badge {
-  top: -4px;
-  right: -4px;
-  background: #A64B3E;
+  top: -1px;
+  right: -1px;
+  background: linear-gradient(135deg, #B44335 0%, #9E3428 100%);
   color: #FFFFFF;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  height: 18px;
-  min-width: 18px;
-  border-radius: 9px;
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
+  height: 17px;
+  min-width: 17px;
+  border-radius: 9999px;
+  border: 2px solid #FAF8F5;
+  box-shadow: 0 2px 6px rgba(166, 75, 62, 0.28);
 }
 
 .header-avatar-trigger {
@@ -237,12 +296,19 @@
      The sidebar only shows icons; keep the full logo with text in the search header!
    ========================================================================== */
 @media (min-width: 769px) {
-  .app-header.sidebar-is-expanded .header-company-brand {
+  .app-header {
+    padding: 0 36px;
+    gap: 18px;
+  }
+
+  .app-header.sidebar-is-expanded .header-left {
     display: none !important;
   }
 
-  .app-header.sidebar-is-expanded .header-search-center {
-    margin-left: 0;
+  .app-header.sidebar-is-collapsed .header-left {
+    display: flex !important;
+    padding-right: 18px;
+    border-right: 1px solid rgba(218, 208, 194, 0.75);
   }
 
   .app-header.sidebar-is-collapsed .header-company-brand {
@@ -255,6 +321,23 @@
 
   .app-header.sidebar-is-collapsed .header-logo-symbol {
     display: none !important;
+  }
+
+  .app-header .header-search-center {
+    margin-left: 0;
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .app-header {
+    padding: 0 24px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1023px) {
+  .app-header {
+    padding: 0 20px;
   }
 }
 
@@ -272,7 +355,6 @@
 @media (max-height: 750px) and (min-width: 769px) {
   .app-header {
     height: 66px;
-    padding: 0 24px;
   }
 }
 
@@ -309,7 +391,8 @@
     font-size: var(--font-size-md);
   }
 
-  .header-company-logo, .header-company-logo-placeholder {
+  .header-company-logo,
+  .header-company-logo-placeholder {
     width: 32px;
     height: 32px;
   }
@@ -369,11 +452,12 @@
    Quick Create (+) Dropdown Menu
    ============================================================ */
 .dropdown-menu.quick-create-dropdown-menu {
-  min-width: 248px;
+  min-width: 232px;
   padding: 6px;
-  border: 1px solid #E8E0D5;
-  border-radius: 14px;
-  box-shadow: 0 14px 32px -6px rgba(30, 26, 23, 0.14), 0 4px 12px -2px rgba(30, 26, 23, 0.06);
+  background-color: #FFFFFF;
+  border: 1px solid #E6DFD4;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px -6px rgba(30, 26, 23, 0.13), 0 4px 12px -2px rgba(30, 26, 23, 0.05);
   text-align: left;
 }
 
@@ -381,13 +465,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding: 6px 10px 8px;
+  padding: 4px 8px 6px;
   margin-bottom: 4px;
   border-bottom: 1px solid #F1ECE4;
 }
 
 .quick-create-menu-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -403,32 +487,35 @@
 .dropdown-item.quick-create-item {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  transition: background-color 0.15s ease, transform 0.12s ease;
+  gap: 10px;
+  padding: 6px 8px;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .dropdown-item.quick-create-item:hover {
-  background-color: #FAF7F2;
+  background-color: #FAF6F0;
+  border-color: rgba(184, 154, 116, 0.25);
 }
 
 .quick-create-item-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   background-color: #F4EFE8;
-  color: #685D51;
+  color: #7B6F62;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .dropdown-item.quick-create-item:hover .quick-create-item-icon {
-  background-color: #7B6F62;
-  color: #FFFFFF;
+  background-color: rgba(184, 154, 116, 0.2);
+  color: #6E5231;
 }
 
 .quick-create-item-content {
@@ -439,14 +526,14 @@
 }
 
 .quick-create-item-label {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: #1E1A17;
   line-height: 1.25;
 }
 
 .quick-create-item-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 400;
   color: #8A7F74;
   line-height: 1.25;

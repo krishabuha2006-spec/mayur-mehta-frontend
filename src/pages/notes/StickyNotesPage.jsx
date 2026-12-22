@@ -233,6 +233,7 @@ export function StickyNotesPage() {
             <Search size={14} color="#7B6F62" />
             <input
               type="text"
+              className="sn-search-input"
               placeholder="Search notes..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
