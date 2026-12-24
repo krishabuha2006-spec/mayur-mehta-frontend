@@ -75,6 +75,7 @@ export function ClientPortalPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
   const [disconnectModalLink, setDisconnectModalLink] = useState(null);
+  const [previewFile, setPreviewFile] = useState(null);
   const [showPw, setShowPw] = useState({
     login: false,
     register: false,
@@ -174,7 +175,7 @@ export function ClientPortalPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedLink]);
+  }, []);
 
   useEffect(() => {
     if (viewMode === 'PORTAL') {
@@ -185,6 +186,8 @@ export function ClientPortalPage() {
   // 2. Load Projects, Portfolio, Approvals, Chat Threads & Firm Summary when Link or Scope changes
   const fetchPortalLinkResources = useCallback(async () => {
     if (viewMode !== 'PORTAL') return;
+    // Avoid racing GET /client/approvals before /client/links resolves selectedLink on initial mount
+    if (loading && !selectedLink && firmScope !== 'ALL') return;
     setResourcesLoading(true);
     try {
       if (firmScope === 'ALL' || !selectedLink) {
@@ -193,12 +196,24 @@ export function ClientPortalPage() {
           clientPortalService.getAllApprovals().catch(() => [])
         ]);
         const pList = Array.isArray(allProjs) ? allProjs : [];
+        const aList = Array.isArray(allApprs) ? allApprs : [];
         setFirmProjects(pList);
-        setPortalApprovals(Array.isArray(allApprs) ? allApprs : []);
+        setPortalApprovals(aList);
         setLinkSummary(null);
         setFirmPortfolio([]);
         setChatThreads([]);
-        if (pList.length > 0 && !selectedProject) setSelectedProject(pList[0]);
+        if (pList.length > 0) {
+          setSelectedProject((prev) => {
+            const stillExists = pList.find((p) => (p._id || p.id) === (prev?._id || prev?.id));
+            return stillExists || pList[0];
+          });
+          setSelectedChatProjectId((prev) => {
+            const stillExists = pList.find((p) => (p._id || p.id) === prev);
+            return stillExists ? prev : (pList[0]._id || pList[0].id || '');
+          });
+        } else {
+          setSelectedProject(null);
+        }
         return;
       }
 
@@ -210,6 +225,16 @@ export function ClientPortalPage() {
         clientPortalService.getLinkApprovals(linkId).catch(() => []),
         clientPortalService.getLinkChatThreads(linkId).catch(() => [])
       ]);
+
+      // Fallback: if link-scoped approvals endpoint returns empty, check aggregated /client/approvals
+      let apprList = Array.isArray(approvals) ? approvals : [];
+      if (apprList.length === 0) {
+        const allApprs = await clientPortalService.getAllApprovals().catch(() => []);
+        if (Array.isArray(allApprs) && allApprs.length > 0) {
+          const matching = allApprs.filter((a) => !a.linkId || String(a.linkId) === String(linkId));
+          apprList = matching.length > 0 ? matching : allApprs;
+        }
+      }
 
       const projList = Array.isArray(projects) ? projects : [];
       setFirmProjects(projList);
@@ -224,11 +249,13 @@ export function ClientPortalPage() {
 
       setFirmPortfolio(Array.isArray(portfolio) ? portfolio : []);
       setLinkSummary(summary);
-      const apprList = Array.isArray(approvals) ? approvals : [];
       setPortalApprovals(apprList);
-      if (apprList.length > 0 && !selectedApproval) {
-        setSelectedApproval(apprList[0]);
-      }
+      setSelectedApproval((prev) => {
+        if (apprList.length === 0) return null;
+        if (!prev) return apprList[0];
+        const stillExists = apprList.find((a) => (a._id || a.id) === (prev._id || prev.id));
+        return stillExists || apprList[0];
+      });
 
       const tList = Array.isArray(threads) ? threads : [];
       setChatThreads(tList);
@@ -240,11 +267,11 @@ export function ClientPortalPage() {
     } finally {
       setResourcesLoading(false);
     }
-  }, [viewMode, firmScope, selectedLink, selectedProject, selectedApproval]);
+  }, [viewMode, firmScope, selectedLink, loading]);
 
   useEffect(() => {
     fetchPortalLinkResources();
-  }, [selectedLink, firmScope, viewMode]);
+  }, [selectedLink, firmScope, viewMode, loading, fetchPortalLinkResources]);
 
   // 3. Load Curated Project Detail (stages, progress) + Shared Files when Selected Project changes
   useEffect(() => {
@@ -295,30 +322,39 @@ export function ClientPortalPage() {
   }, [activePortalTab, selectedApproval, fetchSelectedApprovalDetail]);
 
   // 5. Load Chat Messages & mark read when activePortalTab === 'chat' and selectedChatProjectId changes
+  const resolveChatLinkId = useCallback((projId) => {
+    if (!projId) return selectedLink?._id || selectedLink?.id || null;
+    const threadMatch = chatThreads.find((t) => String(t.projectId?._id || t.projectId || t.project?._id || '') === String(projId));
+    if (threadMatch?.linkId) return threadMatch.linkId;
+    const projMatch = firmProjects.find((p) => String(p._id || p.id) === String(projId));
+    if (projMatch?.linkId) return projMatch.linkId;
+    return selectedLink?._id || selectedLink?.id || null;
+  }, [chatThreads, firmProjects, selectedLink]);
+
   const fetchChatMessages = useCallback(async (projId) => {
-    if (!selectedLink || !projId) {
+    const linkId = resolveChatLinkId(projId);
+    if (!linkId || !projId) {
       setChatMessages([]);
       return;
     }
-    const linkId = selectedLink._id || selectedLink.id;
     setChatLoading(true);
     try {
       const msgs = await clientPortalService.getProjectChatMessages(linkId, projId);
       setChatMessages(Array.isArray(msgs) ? msgs : []);
-      await clientPortalService.markProjectChatRead(linkId, projId);
-      clientPortalService.getLinkSummary(linkId).then((s) => s && setLinkSummary(s)).catch(() => {});
+      await clientPortalService.markProjectChatRead(linkId, projId).catch(() => { });
+      clientPortalService.getLinkSummary(linkId).then((s) => s && setLinkSummary(s)).catch(() => { });
     } catch {
       setChatMessages([]);
     } finally {
       setChatLoading(false);
     }
-  }, [selectedLink]);
+  }, [resolveChatLinkId]);
 
   useEffect(() => {
-    if (activePortalTab === 'chat' && selectedChatProjectId && selectedLink) {
+    if (activePortalTab === 'chat' && selectedChatProjectId) {
       fetchChatMessages(selectedChatProjectId);
     }
-  }, [activePortalTab, selectedChatProjectId, selectedLink, fetchChatMessages]);
+  }, [activePortalTab, selectedChatProjectId, fetchChatMessages]);
 
   // ==========================================
   // Direct Code Access Flow
@@ -328,7 +364,7 @@ export function ClientPortalPage() {
     const cleanCode = inputCode.trim().toUpperCase();
     if (!cleanCode) return;
     showAlert('Please sign in to your Client Portal account first, then link your studio using Connect Codes.', 'info');
-    setPortalMode('AUTH');
+    setViewMode('LOGIN');
   };
 
   // ==========================================
@@ -560,7 +596,7 @@ export function ClientPortalPage() {
   // Chat handlers
   const handleSendPortalChat = async (e) => {
     e.preventDefault();
-    const linkId = selectedLink?._id || selectedLink?.id;
+    const linkId = resolveChatLinkId(selectedChatProjectId);
     if (!linkId || !selectedChatProjectId || !chatInput.trim()) return;
     setChatSending(true);
     try {
@@ -575,7 +611,7 @@ export function ClientPortalPage() {
   };
 
   const handleDeletePortalMessage = async (msgId) => {
-    const linkId = selectedLink?._id || selectedLink?.id;
+    const linkId = resolveChatLinkId(selectedChatProjectId);
     if (!linkId || !selectedChatProjectId || !msgId) return;
     try {
       await clientPortalService.deleteProjectChatMessage(linkId, selectedChatProjectId, msgId);
@@ -730,20 +766,41 @@ export function ClientPortalPage() {
     }
   };
 
-  const handleCopyCode = (codeStr) => {
+  const handleCopyCode = async (codeStr) => {
     if (!codeStr) return;
-    navigator.clipboard.writeText(codeStr);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(codeStr);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = codeStr;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedCode(true);
+      showAlert('Connect code copied to clipboard.');
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      showAlert('Could not copy code automatically. Please select and copy manually.', 'error');
+    }
   };
 
   // Handle File Download
   const handleDownloadFile = async (file) => {
-    if (!selectedLink || !selectedProject) return;
+    const linkId = selectedProject?.linkId || selectedLink?._id || selectedLink?.id;
+    const projId = selectedProject?._id || selectedProject?.id;
+    if (!linkId || !projId) {
+      showAlert('Please select a linked project first.', 'error');
+      return;
+    }
     try {
       await clientPortalService.downloadProjectFile(
-        selectedLink._id || selectedLink.id,
-        selectedProject._id || selectedProject.id,
+        linkId,
+        projId,
         file._id || file.id,
         file.name || 'Project-File'
       );
@@ -768,24 +825,67 @@ export function ClientPortalPage() {
       {/* Top Header */}
       <header className="portal-header">
         <div className="portal-brand">
-          <MayurMehtaLogo size="sm" color="charcoal" showTagline={false} />
-          <span className="portal-brand-divider" />
-          <span className="portal-access-badge">
-            <KeyRound size={12} />
-            <span>Client Portal</span>
+          <span className="cp-header-logo-wrap">
+            <MayurMehtaLogo size="sm" color="charcoal" showTagline={false} />
           </span>
+          <span className="portal-brand-divider cp-header-logo-divider" />
+          <span className="portal-access-label">Client Portal</span>
+          {viewMode === 'PORTAL' && (
+            <>
+              <span className="portal-brand-divider cp-header-crumb-sep" />
+              <span className="cp-header-crumb">
+                {{
+                  projects: 'Curated Projects',
+                  approvals: 'Approvals',
+                  chat: 'Studio Chat',
+                  files: 'Drawings & Files',
+                  portfolio: 'Firm Portfolio',
+                  connect_code: 'Connect Code & Firms',
+                  profile: 'Profile & Security'
+                }[activePortalTab] || 'Overview'}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="portal-header-meta">
           {clientPortalService.isLoggedIn() ? (
             <div className="portal-header-actions">
-              <span className="client-user-pill">
-                <User size={13} />
-                <span>{clientProfile?.fullName || 'Client'}</span>
-              </span>
-              <Button size="sm" variant="secondary" icon={LogOut} onClick={handleLogout}>
-                Sign Out
-              </Button>
+              <button
+                type="button"
+                className="cp-header-icon-btn"
+                title="Refresh portal data"
+                aria-label="Refresh portal data"
+                disabled={loading || resourcesLoading}
+                onClick={async () => {
+                  await loadClientPortalData();
+                  await fetchPortalLinkResources();
+                  showAlert('Portal data refreshed.');
+                }}
+              >
+                <RefreshCw size={15} className={(loading || resourcesLoading) ? 'portal-spin' : ''} />
+              </button>
+              <span className="cp-header-sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="cp-header-user-btn"
+                onClick={() => setActivePortalTab('profile')}
+                title="Profile & Security"
+              >
+                <span className="cp-header-avatar" aria-hidden="true">
+                  {(clientProfile?.fullName || 'C').charAt(0).toUpperCase()}
+                </span>
+                <span className="cp-header-user-meta">
+                  <span className="cp-header-username">{clientProfile?.fullName || 'Client'}</span>
+                  {clientProfile?.email && (
+                    <span className="cp-header-email">{clientProfile.email}</span>
+                  )}
+                </span>
+              </button>
+              <button type="button" className="cp-header-signout" onClick={handleLogout}>
+                <LogOut size={14} />
+                <span>Sign out</span>
+              </button>
             </div>
           ) : (
             <div className="portal-header-actions">
@@ -1205,38 +1305,104 @@ export function ClientPortalPage() {
         )}
 
         {/* ---------------------------------------------------- */}
-        {/* VIEW 6: Authenticated Client Portal Hub */}
+        {/* VIEW 6: Authenticated Client Portal Hub (2-Column Architectural Shell) */}
         {/* ---------------------------------------------------- */}
         {viewMode === 'PORTAL' && (
-          <div className="portal-hub-container">
-            {/* Firm Selector & Welcome Row */}
-            <div className="portal-welcome-row">
-              <div>
-                <h1 className="portal-heading">Welcome, {clientProfile?.fullName || 'Client'}</h1>
-                <p className="portal-subheading">
-                  Review your active projects, approve drawings, chat with your studio team, and access project documents.
-                </p>
-                {linkSummary && firmScope === 'LINK' && (
-                  <div className="portal-summary-pills">
-                    <span className={`summary-pill-badge ${(linkSummary.pendingApprovals || linkSummary.pendingApprovalsCount || 0) > 0 ? 'has-pending' : ''}`}>
-                      <FileCheck2 size={12} />
-                      <span>{linkSummary.pendingApprovals ?? linkSummary.pendingApprovalsCount ?? 0} Pending Approvals</span>
-                    </span>
-                    <span className={`summary-pill-badge ${(linkSummary.unreadMessages || linkSummary.unreadChatCount || 0) > 0 ? 'has-unread' : ''}`}>
-                      <MessageCircle size={12} />
-                      <span>{linkSummary.unreadMessages ?? linkSummary.unreadChatCount ?? 0} Unread Messages</span>
-                    </span>
-                  </div>
-                )}
+          <div className="cp-shell">
+            {/* Left Vertical Workspace Navigation Rail */}
+            <aside className="cp-sidebar" aria-label="Client portal navigation">
+              <div className="cp-sidebar-brand">
+                <MayurMehtaLogo size="sm" color="charcoal" showTagline={true} />
               </div>
 
-              {/* Connected Firm Switcher */}
-              <div className="portal-firm-switcher">
-                <span className="firm-switcher-label">Connected Firm:</span>
+              <div className="cp-sidebar-group">
+                <div className="cp-sidebar-label">Workspace</div>
+                <nav className="cp-nav-list">
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'projects' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('projects')}
+                  >
+                    <Briefcase size={16} />
+                    <span className="cp-nav-text">Curated Projects</span>
+                    <span className="cp-nav-count">{firmProjects.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'approvals' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('approvals')}
+                  >
+                    <FileCheck2 size={16} />
+                    <span className="cp-nav-text">Approvals</span>
+                    <span className="cp-nav-count">{portalApprovals.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'chat' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('chat')}
+                  >
+                    <MessageSquare size={16} />
+                    <span className="cp-nav-text">Studio Chat</span>
+                    <span className="cp-nav-count">{chatThreads.length || firmProjects.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'files' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('files')}
+                  >
+                    <FileText size={16} />
+                    <span className="cp-nav-text">Drawings &amp; Files</span>
+                    <span className="cp-nav-count">{projectFiles.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'portfolio' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('portfolio')}
+                  >
+                    <Sparkles size={16} />
+                    <span className="cp-nav-text">Firm Portfolio</span>
+                    <span className="cp-nav-count">{firmPortfolio.length}</span>
+                  </button>
+                </nav>
+              </div>
+
+              <div className="cp-sidebar-group">
+                <div className="cp-sidebar-label">Account</div>
+                <nav className="cp-nav-list">
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'connect_code' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('connect_code')}
+                  >
+                    <KeyRound size={16} />
+                    <span className="cp-nav-text">Connect Code &amp; Firms</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cp-nav-item ${activePortalTab === 'profile' ? 'is-active' : ''}`}
+                    onClick={() => setActivePortalTab('profile')}
+                  >
+                    <User size={16} />
+                    <span className="cp-nav-text">Profile &amp; Security</span>
+                  </button>
+                </nav>
+              </div>
+
+              {/* Connected Firm Switcher Card inside Sidebar */}
+              <div className="cp-firm-box">
+                <div className="cp-sidebar-label">Connected Firm</div>
                 {firmLinks.length === 0 ? (
-                  <Badge variant="neutral">No Firms Linked Yet</Badge>
+                  <div className="cp-firm-empty">
+                    <span className="cp-firm-dot is-offline" />
+                    <span>No Firms Linked Yet</span>
+                  </div>
                 ) : (
-                  <div className="portal-firm-select-wrap">
+                  <div className="cp-firm-select">
                     <Select
                       size="sm"
                       id="portal-firm-switcher"
@@ -1262,453 +1428,584 @@ export function ClientPortalPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </aside>
 
-            {/* Portal Hub Navigation Tabs */}
-            <div className="portal-tabs-nav">
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'projects' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('projects')}
-              >
-                <Briefcase size={15} />
-                <span>Curated Projects ({firmProjects.length})</span>
-              </button>
+            {/* Right Main Workspace Canvas */}
+            <section className="cp-main">
+              {/* Clean Editorial Greeting + 3-Card KPI Strip */}
+              <div className="cp-hero">
+                <div className="cp-hero-copy">
+                  <h1 className="cp-hero-title">Welcome, {clientProfile?.fullName || 'Client'}</h1>
+                  <p className="cp-hero-sub">
+                    Review your active projects, approve drawings, chat with your studio team, and access project documents.
+                  </p>
+                </div>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'approvals' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('approvals')}
-              >
-                <FileCheck2 size={15} />
-                <span>Approvals ({portalApprovals.length})</span>
-              </button>
+                <div className="cp-kpi-row">
+                  <button
+                    type="button"
+                    className={`cp-kpi-card ${activePortalTab === 'projects' ? 'is-focused' : ''}`}
+                    onClick={() => setActivePortalTab('projects')}
+                  >
+                    <div className="cp-kpi-top">
+                      <span className="cp-kpi-label">Active Projects</span>
+                      <span className="cp-kpi-icon"><Briefcase size={15} /></span>
+                    </div>
+                    <div className="cp-kpi-bottom">
+                      <strong className="cp-kpi-val">{firmProjects.length}</strong>
+                      <span className="cp-kpi-hint">
+                        {firmLinks.length === 1 ? '1 linked studio' : `${firmLinks.length} linked studios`}
+                      </span>
+                    </div>
+                  </button>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'chat' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('chat')}
-              >
-                <MessageSquare size={15} />
-                <span>Studio Chat ({chatThreads.length || firmProjects.length})</span>
-              </button>
+                  <button
+                    type="button"
+                    className={`cp-kpi-card ${activePortalTab === 'approvals' ? 'is-focused' : ''}`}
+                    onClick={() => setActivePortalTab('approvals')}
+                  >
+                    <div className="cp-kpi-top">
+                      <span className="cp-kpi-label">Pending Approvals</span>
+                      <span className="cp-kpi-icon is-amber"><FileCheck2 size={15} /></span>
+                    </div>
+                    <div className="cp-kpi-bottom">
+                      <strong className="cp-kpi-val">
+                        {linkSummary && firmScope === 'LINK'
+                          ? Math.max(
+                            Number(linkSummary.pendingApprovals ?? linkSummary.pendingApprovalsCount ?? 0) || 0,
+                            portalApprovals.length
+                          )
+                          : portalApprovals.length}
+                      </strong>
+                      <span className="cp-kpi-hint">
+                        {portalApprovals.length > 0 ? 'Needs review' : 'All caught up'}
+                      </span>
+                    </div>
+                  </button>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'files' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('files')}
-              >
-                <FileText size={15} />
-                <span>Drawings &amp; Files ({projectFiles.length})</span>
-              </button>
+                  <button
+                    type="button"
+                    className={`cp-kpi-card ${activePortalTab === 'chat' ? 'is-focused' : ''}`}
+                    onClick={() => setActivePortalTab('chat')}
+                  >
+                    <div className="cp-kpi-top">
+                      <span className="cp-kpi-label">Unread Messages</span>
+                      <span className="cp-kpi-icon is-green"><MessageCircle size={15} /></span>
+                    </div>
+                    <div className="cp-kpi-bottom">
+                      <strong className="cp-kpi-val">
+                        {linkSummary && firmScope === 'LINK'
+                          ? (linkSummary.unreadMessages ?? linkSummary.unreadChatCount ?? 0)
+                          : 0}
+                      </strong>
+                      <span className="cp-kpi-hint">
+                        {chatThreads.length > 0 ? `${chatThreads.length} active thread${chatThreads.length > 1 ? 's' : ''}` : 'Open studio chat'}
+                      </span>
+                    </div>
+                  </button>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'portfolio' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('portfolio')}
-              >
-                <Sparkles size={15} />
-                <span>Firm Portfolio ({firmPortfolio.length})</span>
-              </button>
+                  <button
+                    type="button"
+                    className={`cp-kpi-card ${activePortalTab === 'files' ? 'is-focused' : ''}`}
+                    onClick={() => setActivePortalTab('files')}
+                  >
+                    <div className="cp-kpi-top">
+                      <span className="cp-kpi-label">Shared Files</span>
+                      <span className="cp-kpi-icon is-slate"><FileText size={15} /></span>
+                    </div>
+                    <div className="cp-kpi-bottom">
+                      <strong className="cp-kpi-val">{projectFiles.length}</strong>
+                      <span className="cp-kpi-hint">Drawings &amp; PDFs</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'connect_code' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('connect_code')}
-              >
-                <KeyRound size={15} />
-                <span>Connect Code &amp; Firms</span>
-              </button>
+              {/* Tab 1: Curated Projects Dashboard View */}
+              {activePortalTab === 'projects' && (
+                <div className="cp-dashboard-grid">
+                  <div className="portal-tab-content">
+                    {(loading || resourcesLoading) ? (
+                      <div className="portal-loading-box">
+                        <Loader2 size={24} className="portal-spin" />
+                        <span>Loading your curated projects...</span>
+                      </div>
+                    ) : firmProjects.length === 0 ? (
+                      <div className="portal-empty-card">
+                        <EmptyState
+                          icon={Building}
+                          title="No Active Projects"
+                          message="There are currently no active projects linked to this studio connection. Generate a Connect Code to link with an architectural firm."
+                          actionButton={
+                            <Button size="sm" variant="primary" icon={KeyRound} onClick={() => setActivePortalTab('connect_code')}>
+                              Manage Connect Code
+                            </Button>
+                          }
+                        />
+                      </div>
+                    ) : firmProjects.length > 1 ? (
+                      <div className="portal-projects-grid is-responsive">
+                        {firmProjects.map((p) => {
+                          const isSelected = (selectedProject?._id || selectedProject?.id) === (p._id || p.id);
+                          const statusText = String(p.status || 'ACTIVE').replace(/_/g, ' ').toLowerCase();
+                          const prettyStatus = statusText.charAt(0).toUpperCase() + statusText.slice(1);
+                          return (
+                            <div
+                              key={p._id || p.id}
+                              className={`portal-project-card ${isSelected ? 'is-selected' : ''}`}
+                              onClick={() => setSelectedProject(p)}
+                            >
+                              <div className="project-card-header">
+                                <span className="project-code-badge">{p.code || 'PRJ'}</span>
+                                <Badge variant={String(p.status).toUpperCase() === 'ACTIVE' ? 'success' : 'neutral'}>
+                                  {prettyStatus}
+                                </Badge>
+                              </div>
+                              <h3 className="project-title">{p.title || p.name}</h3>
+                              <p className="project-loc">{p.siteAddress || p.city || 'Gujarat, India'}</p>
 
-              <button
-                type="button"
-                className={`portal-tab-btn ${activePortalTab === 'profile' ? 'active' : ''}`}
-                onClick={() => setActivePortalTab('profile')}
-              >
-                <User size={15} />
-                <span>Profile &amp; Security</span>
-              </button>
-            </div>
+                              {(p.projectManager || p.currentStage) && (
+                                <div className="project-specs-list">
+                                  {p.projectManager && (
+                                    <div className="spec-row">
+                                      <span className="spec-label">Project manager</span>
+                                      <span className="spec-val">{p.projectManager.name || p.projectManager}</span>
+                                    </div>
+                                  )}
+                                  {p.currentStage && (
+                                    <div className="spec-row">
+                                      <span className="spec-label">Current stage</span>
+                                      <span className="spec-val">{p.currentStage}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
 
-            {/* Tab 1: Curated Projects View */}
-            {activePortalTab === 'projects' && (
-              <div className="portal-tab-content">
-                {(loading || resourcesLoading) ? (
-                  <div className="portal-loading-box">
-                    <Loader2 size={24} className="portal-spin" />
-                    <span>Loading your curated projects...</span>
-                  </div>
-                ) : firmProjects.length === 0 ? (
-                  <div className="portal-empty-card">
-                    <EmptyState
-                      icon={Building}
-                      title="No Active Projects"
-                      message="There are currently no active projects linked to this studio connection. Generate a Connect Code to link with an architectural firm."
-                      actionButton={
-                        <Button size="sm" variant="primary" icon={KeyRound} onClick={() => setActivePortalTab('connect_code')}>
-                          Manage Connect Code
-                        </Button>
-                      }
-                    />
-                  </div>
-                ) : (
-                  <div className="portal-projects-grid">
-                    {firmProjects.map((p) => {
-                      const isSelected = (selectedProject?._id || selectedProject?.id) === (p._id || p.id);
+                              <div className="project-card-footer">
+                                <span className="view-detail-link">
+                                  {isSelected ? 'Selected' : 'View details'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+
+                    {/* Selected Project Full Curated View */}
+                    {selectedProject && (() => {
+                      const rawStatus = String(projectDetail?.status || selectedProject.status || 'ACTIVE').replace(/_/g, ' ').toLowerCase();
+                      const prettyStatus = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
+                      const pct = typeof projectDetail?.progressPercent === 'number'
+                        ? Math.min(100, Math.max(0, projectDetail.progressPercent))
+                        : null;
+                      const firmLabel = projectDetail?.companyName || selectedLink?.companyName || 'Architectural Studio';
+                      const codeLabel = projectDetail?.code || selectedProject.code || 'PRJ';
+                      const rawLocation = String(projectDetail?.site?.city || projectDetail?.siteAddress || selectedProject.siteAddress || selectedProject.city || 'Not specified').trim();
+                      const locationLabel = rawLocation ? rawLocation.charAt(0).toUpperCase() + rawLocation.slice(1) : 'Not specified';
+                      const managerLabel = projectDetail?.manager?.name || projectDetail?.projectManager?.name || selectedProject.projectManager?.name || 'Lead Architect';
+
                       return (
-                        <div
-                          key={p._id || p.id}
-                          className={`portal-project-card ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() => setSelectedProject(p)}
-                        >
-                          <div className="project-card-header">
-                            <span className="project-code-badge">{p.code || 'PRJ'}</span>
-                            <Badge variant={p.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                              {p.status || 'ACTIVE'}
-                            </Badge>
-                          </div>
-                          <h3 className="project-title">{p.title || p.name}</h3>
-                          <p className="project-loc">{p.siteAddress || p.city || 'Gujarat, India'}</p>
-
-                          <div className="project-specs-list">
-                            {p.projectManager && (
-                              <div className="spec-row">
-                                <span className="spec-label">Project Manager</span>
-                                <span className="spec-val">{p.projectManager.name || p.projectManager}</span>
+                        <div className="selected-project-detail-box cp-project-hero-card">
+                          <div className="cp-project-head">
+                            <div className="cp-project-title-wrap">
+                              <h2 className="cp-project-title">
+                                {projectDetail?.title || projectDetail?.name || selectedProject.title || selectedProject.name}
+                              </h2>
+                              <div className="cp-project-code-row">
+                                <span className="project-code-badge">{codeLabel}</span>
+                                <span className="cp-project-firm">{firmLabel}</span>
                               </div>
-                            )}
-                            {p.currentStage && (
-                              <div className="spec-row">
-                                <span className="spec-label">Current Stage</span>
-                                <span className="spec-val">{p.currentStage}</span>
-                              </div>
-                            )}
+                            </div>
+                            <div className="cp-project-actions">
+                              <Button size="sm" variant="secondary" icon={FileText} onClick={() => setActivePortalTab('files')}>
+                                Drawings
+                              </Button>
+                              <Button size="sm" variant="secondary" icon={FileCheck2} onClick={() => setActivePortalTab('approvals')}>
+                                Approvals
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                icon={MessageSquare}
+                                onClick={() => {
+                                  const pid = selectedProject?._id || selectedProject?.id;
+                                  if (pid) setSelectedChatProjectId(pid);
+                                  setActivePortalTab('chat');
+                                }}
+                              >
+                                Chat
+                              </Button>
+                            </div>
                           </div>
 
-                          <div className="project-card-footer">
-                            <span className="view-detail-link">
-                              {isSelected ? 'Viewing Project →' : 'Select Project'}
-                            </span>
+                          {pct !== null && (
+                            <div className="cp-progress-wrap" aria-label={`Project progress ${pct}%`}>
+                              <div className="cp-progress-label-row">
+                                <span className="cp-progress-label">Project progress</span>
+                                <strong className="cp-progress-pct">{pct}%</strong>
+                              </div>
+                              <div className="cp-progress-track">
+                                <div className="cp-progress-fill" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="cp-detail-meta-strip">
+                            <div className="cp-detail-meta-item">
+                              <span className="cp-detail-meta-label">Location</span>
+                              <span className="cp-detail-meta-val">{locationLabel}</span>
+                            </div>
+                            <div className="cp-detail-meta-item">
+                              <span className="cp-detail-meta-label">Project manager</span>
+                              <span className="cp-detail-meta-val">{managerLabel}</span>
+                            </div>
+                            <div className="cp-detail-meta-item">
+                              <span className="cp-detail-meta-label">Status</span>
+                              <span className="cp-detail-meta-val">{prettyStatus}</span>
+                            </div>
                           </div>
+
+                          {Array.isArray(projectDetail?.stages) && projectDetail.stages.length > 0 && (
+                            <div className="cp-stages-section">
+                              <h3 className="portal-stages-heading">Project stages ({projectDetail.stages.length})</h3>
+                              <div className="portal-stages-list">
+                                {projectDetail.stages.map((stg, idx) => {
+                                  const st = String(stg.status || 'NOT_STARTED').toUpperCase();
+                                  const stPretty = st.replace(/_/g, ' ').toLowerCase();
+                                  return (
+                                    <div
+                                      key={stg._id || stg.id || idx}
+                                      className={`portal-stage-item ${st === 'DONE' || st === 'COMPLETED' ? 'is-done' : st === 'IN_PROGRESS' ? 'is-active' : ''}`}
+                                    >
+                                      <div className="portal-stage-head">
+                                        <strong className="portal-stage-name">{stg.name || stg.title}</strong>
+                                        <Badge variant={st === 'DONE' || st === 'COMPLETED' ? 'success' : st === 'IN_PROGRESS' ? 'warning' : 'neutral'}>
+                                          {stPretty.charAt(0).toUpperCase() + stPretty.slice(1)}
+                                        </Badge>
+                                      </div>
+                                      {stg.code && <span className="portal-stage-code">{stg.code}</span>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
-                    })}
+                    })()}
                   </div>
-                )}
 
-                {/* Selected Project Full Curated View */}
-                {selectedProject && (
-                  <div className="selected-project-detail-box">
-                    <div className="detail-header-row">
-                      <div>
-                        <h2 className="detail-heading">{projectDetail?.title || projectDetail?.name || selectedProject.title || selectedProject.name}</h2>
-                        <p className="detail-sub">
-                          {projectDetail?.companyName || selectedLink?.companyName || 'Architectural Studio'} • {projectDetail?.code || selectedProject.code || 'PRJ'}
-                        </p>
+                  {/* Right Dashboard Insights Panel */}
+                  <aside className="cp-dash-aside" aria-label="Portal status and quick actions">
+                    <div className="cp-side-card">
+                      <div className="cp-side-card-head">
+                        <span className="cp-side-card-title">Studio Connection</span>
+                        <span className={`cp-status-chip ${firmLinks.length > 0 ? 'is-connected' : ''}`}>
+                          {firmLinks.length > 0 ? 'Connected' : 'Pending'}
+                        </span>
                       </div>
-                      {typeof projectDetail?.progressPercent === 'number' && (
-                        <Badge variant="success">{projectDetail.progressPercent}% Complete</Badge>
-                      )}
+                      <p className="cp-side-card-desc">
+                        {firmLinks.length > 0
+                          ? `Linked with ${firmLinks.length} architectural ${firmLinks.length === 1 ? 'studio' : 'studios'}.`
+                          : 'Generate a single-use Connect Code to link your account with your design firm.'}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon={KeyRound}
+                        onClick={() => setActivePortalTab('connect_code')}
+                        style={{ width: '100%' }}
+                      >
+                        {firmLinks.length > 0 ? 'Manage Connections' : 'Generate Connect Code'}
+                      </Button>
                     </div>
 
-                    {typeof projectDetail?.progressPercent === 'number' && (
-                      <div className="portal-progress-bar-wrap">
-                        <div className="portal-progress-track">
-                          <div
-                            className="portal-progress-fill"
-                            style={{ width: `${Math.min(100, Math.max(0, projectDetail.progressPercent))}%` }}
-                          />
-                        </div>
+                    <div className="cp-side-card">
+                      <div className="cp-side-card-head">
+                        <span className="cp-side-card-title">Quick Actions</span>
                       </div>
-                    )}
-
-                    <div className="detail-grid-3">
-                      <div className="detail-kpi-card">
-                        <span className="kpi-label">LOCATION</span>
-                        <span className="kpi-val">{projectDetail?.site?.city || projectDetail?.siteAddress || selectedProject.siteAddress || selectedProject.city || '—'}</span>
-                      </div>
-                      <div className="detail-kpi-card">
-                        <span className="kpi-label">PROJECT MANAGER</span>
-                        <span className="kpi-val">{projectDetail?.manager?.name || projectDetail?.projectManager?.name || selectedProject.projectManager?.name || 'Lead Architect'}</span>
-                      </div>
-                      <div className="detail-kpi-card">
-                        <span className="kpi-label">STATUS</span>
-                        <span className="kpi-val">{projectDetail?.status || selectedProject.status || 'ACTIVE'}</span>
+                      <div className="cp-quick-list">
+                        <button type="button" className="cp-quick-item" onClick={() => setActivePortalTab('approvals')}>
+                          <FileCheck2 size={15} />
+                          <span>Review Approvals</span>
+                          <span className="cp-quick-badge">{portalApprovals.length}</span>
+                        </button>
+                        <button type="button" className="cp-quick-item" onClick={() => setActivePortalTab('chat')}>
+                          <MessageSquare size={15} />
+                          <span>Open Studio Chat</span>
+                          <span className="cp-quick-badge">{chatThreads.length || firmProjects.length}</span>
+                        </button>
+                        <button type="button" className="cp-quick-item" onClick={() => setActivePortalTab('files')}>
+                          <FileText size={15} />
+                          <span>Drawings &amp; Files</span>
+                          <span className="cp-quick-badge">{projectFiles.length}</span>
+                        </button>
+                        <button type="button" className="cp-quick-item" onClick={() => setActivePortalTab('profile')}>
+                          <User size={15} />
+                          <span>Profile &amp; Security</span>
+                        </button>
                       </div>
                     </div>
+                  </aside>
+                </div>
+              )}
 
-                    {Array.isArray(projectDetail?.stages) && projectDetail.stages.length > 0 && (
-                      <div>
-                        <h3 className="portal-stages-heading">Architectural &amp; Execution Stages ({projectDetail.stages.length})</h3>
-                        <div className="portal-stages-list">
-                          {projectDetail.stages.map((stg, idx) => {
-                            const st = String(stg.status || 'NOT_STARTED').toUpperCase();
-                            return (
-                              <div
-                                key={stg._id || stg.id || idx}
-                                className={`portal-stage-item ${st === 'DONE' || st === 'COMPLETED' ? 'is-done' : st === 'IN_PROGRESS' ? 'is-active' : ''}`}
-                              >
-                                <div className="portal-stage-head">
-                                  <strong className="portal-stage-name">{stg.name || stg.title}</strong>
-                                  <Badge variant={st === 'DONE' || st === 'COMPLETED' ? 'success' : st === 'IN_PROGRESS' ? 'warning' : 'neutral'}>
-                                    {st.replace('_', ' ')}
-                                  </Badge>
-                                </div>
-                                {stg.code && <span className="portal-stage-code">{stg.code}</span>}
+              {/* Tab 2: Client Portal Approvals */}
+              {activePortalTab === 'approvals' && (
+                <div className="portal-tab-content">
+                  {resourcesLoading ? (
+                    <div className="portal-loading-box">
+                      <Loader2 size={24} className="portal-spin" />
+                      <span>Loading approval requests...</span>
+                    </div>
+                  ) : portalApprovals.length === 0 ? (
+                    <div className="portal-empty-card">
+                      <EmptyState
+                        icon={FileCheck2}
+                        title="No Approval Requests"
+                        message="When your architectural studio submits drawings, finishes, or BOQs for client sign-off, they will appear here."
+                      />
+                    </div>
+                  ) : (
+                    <div className="portal-approvals-grid">
+                      <div className="portal-approvals-list">
+                        {portalApprovals.map((appr) => {
+                          const aId = appr._id || appr.id;
+                          const isSel = (selectedApproval?._id || selectedApproval?.id) === aId;
+                          const st = String(appr.status || 'PENDING').toUpperCase();
+                          return (
+                            <div
+                              key={aId}
+                              className={`portal-approval-card ${isSel ? 'is-selected' : ''}`}
+                              onClick={() => setSelectedApproval(appr)}
+                            >
+                              <div className="portal-approval-card-head">
+                                <span className="project-code-badge">{appr.code || appr.drawingNo || 'SIGN-OFF'}</span>
+                                <Badge variant={st === 'APPROVED' ? 'success' : st === 'REJECTED' ? 'danger' : 'warning'}>
+                                  {st.replace('_', ' ')}
+                                </Badge>
                               </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Tab 2: Client Portal Approvals */}
-            {activePortalTab === 'approvals' && (
-              <div className="portal-tab-content">
-                {resourcesLoading ? (
-                  <div className="portal-loading-box">
-                    <Loader2 size={24} className="portal-spin" />
-                    <span>Loading approval requests...</span>
-                  </div>
-                ) : portalApprovals.length === 0 ? (
-                  <div className="portal-empty-card">
-                    <EmptyState
-                      icon={FileCheck2}
-                      title="No Approval Requests"
-                      message="When your architectural studio submits drawings, finishes, or BOQs for client sign-off, they will appear here."
-                    />
-                  </div>
-                ) : (
-                  <div className="portal-approvals-grid">
-                    <div className="portal-approvals-list">
-                      {portalApprovals.map((appr) => {
-                        const aId = appr._id || appr.id;
-                        const isSel = (selectedApproval?._id || selectedApproval?.id) === aId;
-                        const st = String(appr.status || 'PENDING').toUpperCase();
-                        return (
-                          <div
-                            key={aId}
-                            className={`portal-approval-card ${isSel ? 'is-selected' : ''}`}
-                            onClick={() => setSelectedApproval(appr)}
-                          >
-                            <div className="portal-approval-card-head">
-                              <span className="project-code-badge">{appr.code || appr.drawingNo || 'SIGN-OFF'}</span>
-                              <Badge variant={st === 'APPROVED' ? 'success' : st === 'REJECTED' ? 'danger' : 'warning'}>
-                                {st.replace('_', ' ')}
-                              </Badge>
-                            </div>
-                            <h4 className="portal-approval-card-title">{appr.title || appr.subject || 'Approval Request'}</h4>
-                            <p className="portal-approval-card-meta">
-                              {appr.project?.name || appr.projectName || 'Project'} • {appr.createdAt ? new Date(appr.createdAt).toLocaleDateString() : 'Recent'}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="portal-approval-detail-panel">
-                      {approvalLoading ? (
-                        <div className="portal-loading-box" style={{ border: 'none' }}>
-                          <Loader2 size={22} className="portal-spin" />
-                          <span>Loading approval items &amp; attachments...</span>
-                        </div>
-                      ) : !selectedApproval ? (
-                        <EmptyState
-                          icon={FileCheck2}
-                          title="Select an Approval Request"
-                          message="Choose an item from the left list to inspect drawings and record your decision."
-                        />
-                      ) : (
-                        <>
-                          <div className="portal-approval-detail-header">
-                            <div>
-                              <h3 className="detail-heading">
-                                {(approvalDetail || selectedApproval).title || (approvalDetail || selectedApproval).subject || 'Approval Request'}
-                              </h3>
-                              <p className="detail-sub">
-                                {(approvalDetail || selectedApproval).description || 'Review submitted drawings/items and record your sign-off.'}
+                              <h4 className="portal-approval-card-title">{appr.title || appr.subject || 'Approval Request'}</h4>
+                              <p className="portal-approval-card-meta">
+                                {appr.project?.name || appr.projectName || 'Project'} • {appr.createdAt ? new Date(appr.createdAt).toLocaleDateString() : 'Recent'}
                               </p>
                             </div>
-                            <Badge variant={String((approvalDetail || selectedApproval).status).toUpperCase() === 'APPROVED' ? 'success' : 'warning'}>
-                              {String((approvalDetail || selectedApproval).status || 'PENDING').replace('_', ' ')}
-                            </Badge>
+                          );
+                        })}
+                      </div>
+
+                      <div className="portal-approval-detail-panel">
+                        {approvalLoading ? (
+                          <div className="portal-loading-box" style={{ border: 'none' }}>
+                            <Loader2 size={22} className="portal-spin" />
+                            <span>Loading approval items &amp; attachments...</span>
                           </div>
+                        ) : !selectedApproval ? (
+                          <EmptyState
+                            icon={FileCheck2}
+                            title="Select an Approval Request"
+                            message="Choose an item from the left list to inspect drawings and record your decision."
+                          />
+                        ) : (
+                          <>
+                            <div className="portal-approval-detail-header">
+                              <div>
+                                <h3 className="detail-heading">
+                                  {(approvalDetail || selectedApproval).title || (approvalDetail || selectedApproval).subject || 'Approval Request'}
+                                </h3>
+                                <p className="detail-sub">
+                                  {(approvalDetail || selectedApproval).description || 'Review submitted drawings/items and record your sign-off.'}
+                                </p>
+                              </div>
+                              <Badge variant={String((approvalDetail || selectedApproval).status).toUpperCase() === 'APPROVED' ? 'success' : 'warning'}>
+                                {String((approvalDetail || selectedApproval).status || 'PENDING').replace('_', ' ')}
+                              </Badge>
+                            </div>
 
-                          {(Array.isArray((approvalDetail || selectedApproval).items) && (approvalDetail || selectedApproval).items.length > 0
-                            ? (approvalDetail || selectedApproval).items
-                            : [approvalDetail || selectedApproval]
-                          ).map((item, idx) => {
-                            const itemId = item._id || item.id;
-                            const itemStatus = String(item.decision || item.status || 'PENDING').toUpperCase();
-                            const hasDownloadableAsset = Boolean(item.fileId || item.assetUrl || item.hasAsset);
-                            return (
-                              <div key={itemId || idx} className="portal-approval-item-box">
-                                <div className="portal-approval-item-head">
-                                  <div>
-                                    <strong style={{ fontSize: '14px', color: '#1E1A17' }}>{item.title || item.name || `Drawing Item ${idx + 1}`}</strong>
-                                    {item.version && <span style={{ marginLeft: '8px', fontSize: '11.5px', color: '#7B6F62' }}>({item.version})</span>}
-                                  </div>
-                                  <div className="portal-header-actions">
-                                    <Badge variant={itemStatus === 'APPROVED' ? 'success' : itemStatus === 'REJECTED' ? 'danger' : 'warning'}>
-                                      {itemStatus.replace('_', ' ')}
-                                    </Badge>
-                                    {hasDownloadableAsset && itemId && (
-                                      <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        icon={Download}
-                                        onClick={() => handleDownloadApprovalAsset(item)}
-                                      >
-                                        Asset
-                                      </Button>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {itemId && (
-                                  <>
-                                    <input
-                                      type="text"
-                                      className="portal-inline-input"
-                                      placeholder="Optional decision note or change instructions..."
-                                      value={approvalDecisionRemarks[itemId] || ''}
-                                      onChange={(e) => setApprovalDecisionRemarks((prev) => ({ ...prev, [itemId]: e.target.value }))}
-                                    />
-                                    <div className="portal-decision-bar">
-                                      <Button
-                                        size="sm"
-                                        variant="primary"
-                                        icon={Check}
-                                        disabled={approvalActionLoading}
-                                        onClick={() => handleApprovalDecision(itemId, 'APPROVED')}
-                                      >
-                                        Approve
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        icon={RotateCcw}
-                                        disabled={approvalActionLoading}
-                                        onClick={() => handleApprovalDecision(itemId, 'CHANGES_REQUESTED')}
-                                      >
-                                        Request Changes
-                                      </Button>
-                                      <Button
-                                        size="sm"
-                                        variant="danger"
-                                        icon={Trash2}
-                                        disabled={approvalActionLoading}
-                                        onClick={() => handleApprovalDecision(itemId, 'REJECTED')}
-                                      >
-                                        Reject
-                                      </Button>
+                            {(Array.isArray((approvalDetail || selectedApproval).items) && (approvalDetail || selectedApproval).items.length > 0
+                              ? (approvalDetail || selectedApproval).items
+                              : [approvalDetail || selectedApproval]
+                            ).map((item, idx) => {
+                              const itemId = item._id || item.id;
+                              const itemStatus = String(item.decision || item.status || 'PENDING').toUpperCase();
+                              const hasDownloadableAsset = Boolean(item.fileId || item.assetUrl || item.hasAsset);
+                              return (
+                                <div key={itemId || idx} className="portal-approval-item-box">
+                                  <div className="portal-approval-item-head">
+                                    <div>
+                                      <strong style={{ fontSize: '14px', color: '#1E1A17' }}>{item.title || item.name || `Drawing Item ${idx + 1}`}</strong>
+                                      {item.version && <span style={{ marginLeft: '8px', fontSize: '11.5px', color: '#7B6F62' }}>({item.version})</span>}
                                     </div>
+                                    <div className="portal-header-actions">
+                                      <Badge variant={itemStatus === 'APPROVED' ? 'success' : itemStatus === 'REJECTED' ? 'danger' : 'warning'}>
+                                        {itemStatus.replace('_', ' ')}
+                                      </Badge>
+                                      {hasDownloadableAsset && itemId && (
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          icon={Download}
+                                          onClick={() => handleDownloadApprovalAsset(item)}
+                                        >
+                                          Asset
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </div>
 
-                                    {Array.isArray(item.comments) && item.comments.length > 0 && (
-                                      <div className="portal-comments-list">
-                                        {item.comments.map((cm, cIdx) => (
-                                          <div key={cm._id || cIdx} className="portal-comment-item">
-                                            <strong>{cm.authorName || cm.author?.name || 'Reviewer'}: </strong>
-                                            <span>{cm.comment || cm.text || cm.body}</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
-
-                                    <div className="portal-inline-input-row">
+                                  {itemId && (
+                                    <>
                                       <input
                                         type="text"
                                         className="portal-inline-input"
-                                        placeholder="Add a comment or question on this item..."
-                                        value={approvalCommentInputs[itemId] || ''}
-                                        onChange={(e) => setApprovalCommentInputs((prev) => ({ ...prev, [itemId]: e.target.value }))}
+                                        placeholder="Optional decision note or change instructions..."
+                                        value={approvalDecisionRemarks[itemId] || ''}
+                                        onChange={(e) => setApprovalDecisionRemarks((prev) => ({ ...prev, [itemId]: e.target.value }))}
                                       />
-                                      <Button
-                                        size="md"
-                                        variant="secondary"
-                                        icon={Send}
-                                        disabled={approvalActionLoading || !(approvalCommentInputs[itemId] || '').trim()}
-                                        onClick={() => handleAddApprovalItemComment(itemId)}
-                                      >
-                                        Comment
-                                      </Button>
-                                    </div>
-                                  </>
+                                      <div className="portal-decision-bar">
+                                        <Button
+                                          size="sm"
+                                          variant="primary"
+                                          icon={Check}
+                                          disabled={approvalActionLoading}
+                                          onClick={() => handleApprovalDecision(itemId, 'APPROVED')}
+                                        >
+                                          Approve
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          icon={RotateCcw}
+                                          disabled={approvalActionLoading}
+                                          onClick={() => handleApprovalDecision(itemId, 'CHANGES_REQUESTED')}
+                                        >
+                                          Request Changes
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="danger"
+                                          icon={Trash2}
+                                          disabled={approvalActionLoading}
+                                          onClick={() => handleApprovalDecision(itemId, 'REJECTED')}
+                                        >
+                                          Reject
+                                        </Button>
+                                      </div>
+
+                                      {Array.isArray(item.comments) && item.comments.length > 0 && (
+                                        <div className="portal-comments-list">
+                                          {item.comments.map((cm, cIdx) => (
+                                            <div key={cm._id || cIdx} className="portal-comment-item">
+                                              <strong>{cm.authorName || cm.author?.name || 'Reviewer'}: </strong>
+                                              <span>{cm.comment || cm.text || cm.body}</span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      <div className="portal-inline-input-row">
+                                        <input
+                                          type="text"
+                                          className="portal-inline-input"
+                                          placeholder="Add a comment or question on this item..."
+                                          value={approvalCommentInputs[itemId] || ''}
+                                          onChange={(e) => setApprovalCommentInputs((prev) => ({ ...prev, [itemId]: e.target.value }))}
+                                        />
+                                        <Button
+                                          size="md"
+                                          variant="secondary"
+                                          icon={Send}
+                                          disabled={approvalActionLoading || !(approvalCommentInputs[itemId] || '').trim()}
+                                          onClick={() => handleAddApprovalItemComment(itemId)}
+                                        >
+                                          Comment
+                                        </Button>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 3: Client-Firm Project Chat */}
+              {activePortalTab === 'chat' && (
+                <div className="portal-tab-content">
+                  {!selectedLink || firmScope === 'ALL' ? (
+                    <div className="portal-empty-card">
+                      <EmptyState
+                        icon={MessageSquare}
+                        title="Select a Design Firm"
+                        message="Choose a specific connected architectural firm in the top switcher to open project chat threads."
+                      />
+                    </div>
+                  ) : (
+                    <div className="portal-chat-grid">
+                      <div className="portal-chat-threads">
+                        <div className="portal-chat-threads-header">
+                          Project Threads ({chatThreads.length || firmProjects.length})
+                        </div>
+                        {(chatThreads.length > 0 ? chatThreads : firmProjects.map((p) => ({
+                          projectId: p._id || p.id,
+                          projectName: p.title || p.name,
+                          projectCode: p.code,
+                          unreadCount: 0
+                        }))).map((th, idx) => {
+                          const pId = th.projectId?._id || th.projectId || th.project?._id || th._id || th.id;
+                          const pTitle = th.projectName || th.project?.name || th.title || th.name || `Project ${idx + 1}`;
+                          const active = String(selectedChatProjectId) === String(pId);
+                          return (
+                            <button
+                              key={pId || idx}
+                              type="button"
+                              className={`portal-chat-thread-btn ${active ? 'is-active' : ''}`}
+                              onClick={() => setSelectedChatProjectId(pId)}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div className="portal-chat-thread-title">{pTitle}</div>
+                                {th.lastMessage?.text && (
+                                  <div className="portal-chat-thread-preview">{th.lastMessage.text}</div>
                                 )}
                               </div>
-                            );
-                          })}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Tab 3: Client-Firm Project Chat */}
-            {activePortalTab === 'chat' && (
-              <div className="portal-tab-content">
-                {!selectedLink || firmScope === 'ALL' ? (
-                  <div className="portal-empty-card">
-                    <EmptyState
-                      icon={MessageSquare}
-                      title="Select a Design Firm"
-                      message="Choose a specific connected architectural firm in the top switcher to open project chat threads."
-                    />
-                  </div>
-                ) : (
-                  <div className="portal-chat-grid">
-                    <div className="portal-chat-threads">
-                      <div className="portal-chat-threads-header">
-                        Project Threads ({chatThreads.length || firmProjects.length})
+                              {th.unreadCount > 0 && <Badge variant="success">{th.unreadCount}</Badge>}
+                            </button>
+                          );
+                        })}
                       </div>
-                      {(chatThreads.length > 0 ? chatThreads : firmProjects.map((p) => ({
-                        projectId: p._id || p.id,
-                        projectName: p.title || p.name,
-                        projectCode: p.code,
-                        unreadCount: 0
-                      }))).map((th, idx) => {
-                        const pId = th.projectId?._id || th.projectId || th.project?._id || th._id || th.id;
-                        const pTitle = th.projectName || th.project?.name || th.title || th.name || `Project ${idx + 1}`;
-                        const active = String(selectedChatProjectId) === String(pId);
-                        return (
-                          <button
-                            key={pId || idx}
-                            type="button"
-                            className={`portal-chat-thread-btn ${active ? 'is-active' : ''}`}
-                            onClick={() => setSelectedChatProjectId(pId)}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <div className="portal-chat-thread-title">{pTitle}</div>
-                              {th.lastMessage?.text && (
-                                <div className="portal-chat-thread-preview">{th.lastMessage.text}</div>
-                              )}
-                            </div>
-                            {th.unreadCount > 0 && <Badge variant="success">{th.unreadCount}</Badge>}
-                          </button>
-                        );
-                      })}
-                    </div>
 
-                    <div className="portal-chat-main">
-                      {chatLoading ? (
-                        <div className="portal-loading-box" style={{ flex: 1, border: 'none' }}>
-                          <Loader2 size={22} className="portal-spin" />
-                          <span>Loading conversation...</span>
-                        </div>
-                      ) : (
-                        <div className="portal-chat-messages">
-                          {chatMessages.length === 0 ? (
-                            <div style={{ margin: 'auto', textAlign: 'center', color: '#7B6F62', fontSize: '13px' }}>
-                              No messages yet for this project. Send a message to your architectural team below.
-                            </div>
-                          ) : (
-                            chatMessages.map((msg, mIdx) => {
+                      <div className="portal-chat-main">
+                        {chatLoading ? (
+                          <div className="portal-loading-box" style={{ flex: 1, border: 'none' }}>
+                            <Loader2 size={22} className="portal-spin" />
+                            <span>Loading conversation...</span>
+                          </div>
+                        ) : (
+                          <div className="portal-chat-messages">
+                            {(chatMessages.length > 0 ? chatMessages : [
+                              {
+                                _id: 'sample-msg-1',
+                                senderType: 'STUDIO',
+                                senderName: 'Studio Team (Preview)',
+                                text: 'Welcome! Ground floor layout R1 has been uploaded for your review.',
+                                createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+                                isSample: true
+                              },
+                              {
+                                _id: 'sample-msg-2',
+                                senderType: 'CLIENT',
+                                senderName: 'You (Preview)',
+                                text: 'Thanks, reviewing the plan today and will share feedback soon.',
+                                createdAt: new Date(Date.now() - 3600000).toISOString(),
+                                isSample: true
+                              }
+                            ]).map((msg, mIdx) => {
                               const mId = msg._id || msg.id;
                               const isMine = msg.senderType === 'CLIENT' || msg.isOwn || msg.senderRole === 'CLIENT';
                               const body = msg.text || msg.body || msg.message || msg.content || '';
@@ -1718,9 +2015,9 @@ export function ClientPortalPage() {
                                     <div>{body}</div>
                                     <div className="portal-chat-meta-row">
                                       <span>
-                                        {msg.senderName || (isMine ? 'You' : 'Studio Team')} • {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                        {msg.senderName || (isMine ? 'You' : 'Studio Team')} · {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                                       </span>
-                                      {isMine && mId && (
+                                      {isMine && mId && !msg.isSample && (
                                         <button
                                           type="button"
                                           className="portal-chat-delete-btn"
@@ -1734,384 +2031,433 @@ export function ClientPortalPage() {
                                   </div>
                                 </div>
                               );
-                            })
-                          )}
+                            })}
+                          </div>
+                        )}
+
+                        <form onSubmit={handleSendPortalChat} className="portal-chat-composer">
+                          <input
+                            type="text"
+                            className="portal-inline-input"
+                            placeholder="Write a message to your architect..."
+                            value={chatInput}
+                            onChange={(e) => setChatInput(e.target.value)}
+                            disabled={!selectedChatProjectId || chatSending}
+                          />
+                          <Button type="submit" variant="primary" size="md" icon={Send} disabled={!selectedChatProjectId || !chatInput.trim() || chatSending}>
+                            {chatSending ? 'Sending...' : 'Send'}
+                          </Button>
+                        </form>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 4: Shared Drawings & Files */}
+              {activePortalTab === 'files' && (
+                <div className="portal-tab-content">
+                  <div className="portal-table-card">
+                    <div className="table-header-row">
+                      <div>
+                        <h3 className="table-header-title">
+                          Shared Drawings &amp; Documents {selectedProject ? `• ${selectedProject.title || selectedProject.name}` : ''}
+                        </h3>
+                        <p className="table-header-sub">
+                          Documents and drawing sheets shared by your design firm
+                        </p>
+                      </div>
+                      {firmProjects.length > 0 && (
+                        <div className="portal-firm-select-wrap">
+                          <Select
+                            size="sm"
+                            value={selectedProject?._id || selectedProject?.id || ''}
+                            onChange={(e) => {
+                              const match = firmProjects.find((p) => (p._id || p.id) === e.target.value);
+                              if (match) setSelectedProject(match);
+                            }}
+                            options={firmProjects.map((p) => ({
+                              value: p._id || p.id,
+                              label: `${p.code ? `${p.code} · ` : ''}${p.title || p.name}`
+                            }))}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {filesLoading ? (
+                      <div className="portal-loading-box" style={{ border: 'none' }}>
+                        <Loader2 size={22} className="portal-spin" />
+                        <span>Loading shared files...</span>
+                      </div>
+                    ) : (
+                      <div className="portal-table-scroll">
+                        <table className="portal-data-table">
+                          <thead>
+                            <tr>
+                              <th>Document Title</th>
+                              <th>Shared Date</th>
+                              <th>Size</th>
+                              <th style={{ textAlign: 'right' }}>Download</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(projectFiles.length > 0 ? projectFiles : [
+                              {
+                                _id: 'sample-file-1',
+                                name: 'A-101 Ground Floor Furniture Layout (R1).pdf',
+                                mimeType: 'PDF Drawing · Preview',
+                                sharedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+                                sizeBytes: 1843200,
+                                isSample: true
+                              },
+                              {
+                                _id: 'sample-file-2',
+                                name: 'E-201 Lighting & Ceiling Plan (R0).pdf',
+                                mimeType: 'PDF Drawing · Preview',
+                                sharedAt: new Date(Date.now() - 86400000).toISOString(),
+                                sizeBytes: 1269760,
+                                isSample: true
+                              }
+                            ]).map((f) => (
+                              <tr key={f._id || f.id}>
+                                <td>
+                                  <div className="drawing-title-cell">
+                                    <span className="sheet-title">{f.name || f.title}</span>
+                                    <span className="sheet-size">{f.mimeType || 'Document'}</span>
+                                  </div>
+                                </td>
+                                <td>{f.sharedAt ? new Date(f.sharedAt).toLocaleDateString() : 'Recent'}</td>
+                                <td>{f.sizeBytes ? `${(f.sizeBytes / 1024).toFixed(0)} KB` : '—'}</td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    icon={Download}
+                                    onClick={() => f.isSample
+                                      ? setPreviewFile(f)
+                                      : handleDownloadFile(f)}
+                                  >
+                                    {f.isSample ? 'Preview' : 'Download'}
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 5: Firm Portfolio Showcase */}
+              {activePortalTab === 'portfolio' && (
+                <div className="portal-tab-content">
+                  {firmScope === 'ALL' || !selectedLink ? (
+                    <div className="portal-empty-card">
+                      <EmptyState
+                        icon={Sparkles}
+                        title="Select a Specific Design Firm"
+                        message="Choose a single studio in the top Connected Firm switcher to browse that studio's public portfolio showcase."
+                      />
+                    </div>
+                  ) : (
+                    <div className="cp-portfolio-grid">
+                      {(firmPortfolio.length > 0 ? firmPortfolio : [
+                        {
+                          _id: 'sample-prt-1',
+                          code: 'PRT-01',
+                          category: 'Residential',
+                          title: 'Courtyard Residence',
+                          portfolio: { city: 'Surat' },
+                          description: 'Contemporary warm-minimalist family residence with natural stone courtyard and double-height living area.',
+                          isSample: true
+                        },
+                        {
+                          _id: 'sample-prt-2',
+                          code: 'PRT-02',
+                          category: 'Interiors',
+                          title: 'Skyline Penthouse Interior',
+                          portfolio: { city: 'Ahmedabad' },
+                          description: 'Bespoke timber and lime-plaster apartment interior designed for soft daylight and quiet acoustics.',
+                          isSample: true
+                        }
+                      ]).map((item) => (
+                        <article key={item._id || item.id} className="cp-portfolio-card">
+                          <div className="cp-portfolio-head">
+                            <span className="project-code-badge">{item.code || 'PRT'}</span>
+                            <span className="cp-portfolio-city">{item.portfolio?.city || item.city || 'Studio'}</span>
+                          </div>
+                          <h3 className="cp-portfolio-title">{item.title}</h3>
+                          {item.description && <p className="cp-portfolio-desc">{item.description}</p>}
+                          <div className="cp-portfolio-foot">
+                            <span className="cp-portfolio-cat">{item.category || 'Architecture'}</span>
+                            {item.isSample && <span className="cp-portfolio-tag">Preview</span>}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 6: My Connect Code & Connected Firms */}
+              {activePortalTab === 'connect_code' && (
+                <div className="portal-tab-content">
+                  <div className="cp-connect-grid">
+                    {/* Left: Unique Connect Code Card */}
+                    <div className="cp-connect-card">
+                      <div className="portal-connect-header">
+                        <div className="portal-auth-icon-wrap" style={{ margin: 0 }}>
+                          <KeyRound size={20} />
+                        </div>
+                        <div>
+                          <h2 className="detail-heading">Unique Connect Code</h2>
+                          <p className="detail-sub">
+                            Single-use 10-character studio invitation code
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="cp-connect-desc">
+                        Provide this code to your architectural or interior design studio. They can link your client profile directly to share projects, drawings, and approvals.
+                      </p>
+
+                      {activeConnectCode?.code ? (
+                        <div className="active-code-display-card">
+                          <div className="code-string-row">
+                            <span className="code-large-text">{activeConnectCode.code}</span>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              icon={Copy}
+                              onClick={() => handleCopyCode(activeConnectCode.code)}
+                            >
+                              {copiedCode ? 'Copied!' : 'Copy Code'}
+                            </Button>
+                          </div>
+
+                          <div className="code-expiry-row">
+                            <Clock size={13} />
+                            <span>
+                              Expires: {activeConnectCode.expiresAt ? new Date(activeConnectCode.expiresAt).toLocaleString() : '72 Hours'}
+                            </span>
+                          </div>
+
+                          <div style={{ marginTop: '14px' }}>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={handleRevokeCode}
+                              disabled={actionLoading}
+                            >
+                              Revoke Code
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="cp-connect-empty">
+                          <p className="portal-subheading" style={{ margin: '0 0 14px' }}>
+                            No active connect code found. Generate a fresh code to link with a new design firm.
+                          </p>
+                          <Button
+                            variant="primary"
+                            icon={Plus}
+                            onClick={handleGenerateCode}
+                            disabled={actionLoading}
+                          >
+                            {actionLoading ? 'Generating...' : 'Generate New Connect Code'}
+                          </Button>
                         </div>
                       )}
 
-                      <form onSubmit={handleSendPortalChat} className="portal-chat-composer">
-                        <input
-                          type="text"
-                          className="portal-inline-input"
-                          placeholder="Write a message to your architect..."
-                          value={chatInput}
-                          onChange={(e) => setChatInput(e.target.value)}
-                          disabled={!selectedChatProjectId || chatSending}
+                      <div className="cp-security-note">
+                        <Shield size={15} style={{ flexShrink: 0 }} />
+                        <span>
+                          Connect Codes expire automatically once redeemed or after 72 hours so your client links remain private and secure.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right: Connected Design Firms Card */}
+                    <div className="cp-connect-card">
+                      <div className="cp-firms-head">
+                        <div>
+                          <h3 className="detail-heading">Connected Design Firms ({firmLinks.length})</h3>
+                          <p className="detail-sub">Studios linked with your client account</p>
+                        </div>
+                      </div>
+
+                      {firmLinks.length === 0 ? (
+                        <div className="cp-firms-empty">
+                          <Building size={22} />
+                          <strong>No firms connected yet</strong>
+                          <span>Share your generated Connect Code with your studio to activate access.</span>
+                        </div>
+                      ) : (
+                        <div className="portal-comments-list" style={{ gap: '10px' }}>
+                          {firmLinks.map((lnk) => {
+                            const lId = lnk._id || lnk.id;
+                            return (
+                              <div key={lId} className="portal-linked-firm-row">
+                                <div>
+                                  <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#1E1A17' }}>
+                                    {lnk.companyName || lnk.company?.name || 'Architectural Studio'}
+                                  </div>
+                                  <div style={{ fontSize: '11.5px', color: '#7B6F62' }}>
+                                    Status: {lnk.status || 'ACTIVE'} {lnk.accessExpiresAt ? `• Expires ${new Date(lnk.accessExpiresAt).toLocaleDateString()}` : ''}
+                                  </div>
+                                </div>
+                                <Button variant="danger" size="sm" icon={Unlink} disabled={actionLoading} onClick={() => handleDisconnectFirm(lnk)}>
+                                  Disconnect
+                                </Button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 7: Profile & Security */}
+              {activePortalTab === 'profile' && (
+                <div className="portal-tab-content">
+                  <div className="portal-profile-grid">
+                    <div className="portal-section-card">
+                      <div className="cp-profile-head">
+                        <h3 className="portal-section-title">Account Profile</h3>
+                        <p className="detail-sub">Update your display name and contact details</p>
+                      </div>
+                      <form onSubmit={handleUpdateClientProfile} noValidate className="portal-modal-form">
+                        <Input
+                          label="Full Name *"
+                          placeholder="Enter full name"
+                          value={profileForm.fullName}
+                          onChange={(e) => {
+                            setProfileForm((p) => ({ ...p, fullName: e.target.value }));
+                            if (portalFormErrors.profName) setPortalFormErrors((p) => ({ ...p, profName: '' }));
+                          }}
+                          error={portalFormErrors.profName}
+                          required
                         />
-                        <Button type="submit" variant="primary" size="md" icon={Send} disabled={!selectedChatProjectId || !chatInput.trim() || chatSending}>
-                          {chatSending ? 'Sending...' : 'Send'}
+                        <Input
+                          label="Email Address"
+                          type="email"
+                          placeholder="Email address"
+                          value={clientProfile?.email || ''}
+                          disabled
+                        />
+                        <Input
+                          label="Phone Number"
+                          type="tel"
+                          isPhone={true}
+                          placeholder="Enter phone number"
+                          value={profileForm.phone}
+                          onChange={(e) => {
+                            setProfileForm((p) => ({ ...p, phone: e.target.value }));
+                            if (portalFormErrors.profPhone) setPortalFormErrors((p) => ({ ...p, profPhone: '' }));
+                          }}
+                          error={portalFormErrors.profPhone}
+                        />
+                        <Button type="submit" variant="primary" size="md" disabled={profileSaving}>
+                          {profileSaving ? 'Saving...' : 'Save Profile'}
                         </Button>
                       </form>
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* Tab 4: Shared Drawings & Files */}
-            {activePortalTab === 'files' && (
-              <div className="portal-tab-content">
-                <div className="portal-table-card">
-                  <div className="table-header-row">
-                    <div>
-                      <h3 className="table-header-title">
-                        Shared Drawings &amp; Documents {selectedProject ? `• ${selectedProject.title || selectedProject.name}` : ''}
-                      </h3>
-                      <p className="table-header-sub">
-                        Documents and drawing sheets shared by your design firm
-                      </p>
-                    </div>
-                    {firmProjects.length > 0 && (
-                      <div className="portal-firm-select-wrap">
-                        <Select
-                          size="sm"
-                          value={selectedProject?._id || selectedProject?.id || ''}
+                    <div className="portal-section-card">
+                      <div className="cp-profile-head">
+                        <h3 className="portal-section-title">Change Password</h3>
+                        <p className="detail-sub">Keep your client portal account secure</p>
+                      </div>
+                      <form onSubmit={handleChangeClientPassword} noValidate className="portal-modal-form">
+                        <Input
+                          label="Current Password *"
+                          type={showPw.current ? 'text' : 'password'}
+                          placeholder="Enter current password"
+                          value={pwForm.currentPassword}
                           onChange={(e) => {
-                            const match = firmProjects.find((p) => (p._id || p.id) === e.target.value);
-                            if (match) setSelectedProject(match);
+                            setPwForm((p) => ({ ...p, currentPassword: e.target.value }));
+                            if (portalFormErrors.curPw) setPortalFormErrors((p) => ({ ...p, curPw: '' }));
                           }}
-                          options={firmProjects.map((p) => ({
-                            value: p._id || p.id,
-                            label: `${p.code ? `${p.code} · ` : ''}${p.title || p.name}`
-                          }))}
+                          error={portalFormErrors.curPw}
+                          required
+                          rightElement={
+                            <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('current')} aria-label="Toggle password">
+                              {showPw.current ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                          }
                         />
-                      </div>
-                    )}
-                  </div>
-
-                  {filesLoading ? (
-                    <div className="portal-loading-box" style={{ border: 'none' }}>
-                      <Loader2 size={22} className="portal-spin" />
-                      <span>Loading shared files...</span>
-                    </div>
-                  ) : projectFiles.length === 0 ? (
-                    <div className="portal-empty-card" style={{ border: 'none' }}>
-                      <EmptyState
-                        icon={FolderOpen}
-                        title="No Shared Documents Yet"
-                        message="No documents or drawings have been published for the selected project yet."
-                      />
-                    </div>
-                  ) : (
-                    <div className="portal-table-scroll">
-                      <table className="portal-data-table">
-                        <thead>
-                          <tr>
-                            <th>Document Title</th>
-                            <th>Shared Date</th>
-                            <th>Size</th>
-                            <th style={{ textAlign: 'right' }}>Download</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {projectFiles.map((f) => (
-                            <tr key={f._id || f.id}>
-                              <td>
-                                <div className="drawing-title-cell">
-                                  <span className="sheet-title">{f.name || f.title}</span>
-                                  <span className="sheet-size">{f.mimeType || 'Document'}</span>
-                                </div>
-                              </td>
-                              <td>{f.sharedAt ? new Date(f.sharedAt).toLocaleDateString() : 'Recent'}</td>
-                              <td>{f.sizeBytes ? `${(f.sizeBytes / 1024).toFixed(0)} KB` : '—'}</td>
-                              <td style={{ textAlign: 'right' }}>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  icon={Download}
-                                  onClick={() => handleDownloadFile(f)}
-                                >
-                                  Download
-                                </Button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 5: Firm Portfolio Showcase */}
-            {activePortalTab === 'portfolio' && (
-              <div className="portal-tab-content">
-                {firmScope === 'ALL' || !selectedLink ? (
-                  <div className="portal-empty-card">
-                    <EmptyState
-                      icon={Sparkles}
-                      title="Select a Specific Design Firm"
-                      message="Choose a single studio in the top Connected Firm switcher to browse that studio's public portfolio showcase."
-                    />
-                  </div>
-                ) : firmPortfolio.length === 0 ? (
-                  <div className="portal-empty-card">
-                    <EmptyState
-                      icon={Sparkles}
-                      title="No Portfolio Items Published"
-                      message="This studio has not published any public portfolio showcase projects yet."
-                    />
-                  </div>
-                ) : (
-                  <div className="portal-projects-grid">
-                    {firmPortfolio.map((item) => (
-                      <div key={item._id || item.id} className="portal-project-card">
-                        <span className="project-code-badge">{item.code || 'PRT'}</span>
-                        <h3 className="project-title">{item.title}</h3>
-                        <p className="project-loc">{item.portfolio?.city || item.category || 'Architecture'}</p>
-                        {item.description && <p className="portal-subheading" style={{ marginTop: '4px' }}>{item.description}</p>}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Tab 6: My Connect Code */}
-            {activePortalTab === 'connect_code' && (
-              <div className="portal-tab-content">
-                <div className="portal-auth-card is-wide-left">
-                  <div className="portal-connect-header">
-                    <div className="portal-auth-icon-wrap">
-                      <KeyRound size={24} />
-                    </div>
-                    <div>
-                      <h2 className="detail-heading">Unique Connect Code</h2>
-                      <p className="detail-sub">
-                        Single-use 10-character studio invitation code
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="portal-auth-desc" style={{ marginBottom: '12px' }}>
-                    Provide this code to your architectural or interior design studio. They can link your client profile directly to share projects, drawings, and approvals.
-                  </p>
-
-                  {activeConnectCode?.code ? (
-                    <div className="active-code-display-card">
-                      <div className="code-string-row">
-                        <span className="code-large-text">{activeConnectCode.code}</span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={Copy}
-                          onClick={() => handleCopyCode(activeConnectCode.code)}
-                        >
-                          {copiedCode ? 'Copied!' : 'Copy Code'}
-                        </Button>
-                      </div>
-
-                      <div className="code-expiry-row">
-                        <Clock size={13} />
-                        <span>
-                          Expires: {activeConnectCode.expiresAt ? new Date(activeConnectCode.expiresAt).toLocaleString() : '72 Hours'}
-                        </span>
-                      </div>
-
-                      <div style={{ marginTop: '16px' }}>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={handleRevokeCode}
-                          disabled={actionLoading}
-                        >
-                          Revoke Code
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ textAlign: 'center', padding: '18px 0' }}>
-                      <p className="portal-subheading" style={{ marginBottom: '16px' }}>
-                        No active connect code found. Generate a fresh code to link with a new design firm.
-                      </p>
-                      <Button
-                        variant="primary"
-                        icon={Plus}
-                        onClick={handleGenerateCode}
-                        disabled={actionLoading}
-                      >
-                        {actionLoading ? 'Generating...' : 'Generate New Connect Code'}
-                      </Button>
-                    </div>
-                  )}
-
-                  <div className="portal-security-notice">
-                    <Shield size={16} style={{ flexShrink: 0 }} />
-                    <span>
-                      Connect Codes expire automatically once redeemed or after 72 hours so your client links remain private and secure.
-                    </span>
-                  </div>
-
-                  {/* Connected Design Firms Management */}
-                  <div className="portal-linked-firms-section">
-                    <h3 className="portal-stages-heading">
-                      Connected Design Firms ({firmLinks.length})
-                    </h3>
-                    {firmLinks.length === 0 ? (
-                      <p className="portal-subheading">No firms connected yet.</p>
-                    ) : (
-                      <div className="portal-comments-list" style={{ gap: '8px' }}>
-                        {firmLinks.map((lnk) => {
-                          const lId = lnk._id || lnk.id;
-                          return (
-                            <div key={lId} className="portal-linked-firm-row">
-                              <div>
-                                <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#1E1A17' }}>
-                                  {lnk.companyName || lnk.company?.name || 'Architectural Studio'}
-                                </div>
-                                <div style={{ fontSize: '11.5px', color: '#7B6F62' }}>
-                                  Status: {lnk.status || 'ACTIVE'} {lnk.accessExpiresAt ? `• Expires ${new Date(lnk.accessExpiresAt).toLocaleDateString()}` : ''}
-                                </div>
-                              </div>
-                              <Button variant="danger" size="sm" icon={Unlink} disabled={actionLoading} onClick={() => handleDisconnectFirm(lnk)}>
-                                Disconnect
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Tab 7: Profile & Security */}
-            {activePortalTab === 'profile' && (
-              <div className="portal-tab-content">
-                <div className="portal-profile-grid">
-                  <div className="portal-section-card">
-                    <h3 className="portal-section-title">Account Profile</h3>
-                    <form onSubmit={handleUpdateClientProfile} noValidate className="portal-modal-form">
-                      <Input
-                        label="Full Name *"
-                        value={profileForm.fullName}
-                        onChange={(e) => {
-                          setProfileForm((p) => ({ ...p, fullName: e.target.value }));
-                          if (portalFormErrors.profName) setPortalFormErrors((p) => ({ ...p, profName: '' }));
-                        }}
-                        error={portalFormErrors.profName}
-                        required
-                      />
-                      <Input
-                        label="Email Address"
-                        type="email"
-                        value={clientProfile?.email || ''}
-                        disabled
-                      />
-                      <Input
-                        label="Phone Number"
-                        type="tel"
-                        isPhone={true}
-                        placeholder="Enter phone number"
-                        value={profileForm.phone}
-                        onChange={(e) => {
-                          setProfileForm((p) => ({ ...p, phone: e.target.value }));
-                          if (portalFormErrors.profPhone) setPortalFormErrors((p) => ({ ...p, profPhone: '' }));
-                        }}
-                        error={portalFormErrors.profPhone}
-                      />
-                      <Button type="submit" variant="primary" size="md" disabled={profileSaving}>
-                        {profileSaving ? 'Saving...' : 'Save Profile'}
-                      </Button>
-                    </form>
-                  </div>
-
-                  <div className="portal-section-card">
-                    <h3 className="portal-section-title">Change Password</h3>
-                    <form onSubmit={handleChangeClientPassword} noValidate className="portal-modal-form">
-                      <Input
-                        label="Current Password *"
-                        type={showPw.current ? 'text' : 'password'}
-                        value={pwForm.currentPassword}
-                        onChange={(e) => {
-                          setPwForm((p) => ({ ...p, currentPassword: e.target.value }));
-                          if (portalFormErrors.curPw) setPortalFormErrors((p) => ({ ...p, curPw: '' }));
-                        }}
-                        error={portalFormErrors.curPw}
-                        required
-                        rightElement={
-                          <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('current')} aria-label="Toggle password">
-                            {showPw.current ? <EyeOff size={16} /> : <Eye size={16} />}
-                          </button>
-                        }
-                      />
-                      <Input
-                        label="New Password *"
-                        type={showPw.next ? 'text' : 'password'}
-                        placeholder="Enter new password"
-                        value={pwForm.newPassword}
-                        onChange={(e) => {
-                          setPwForm((p) => ({ ...p, newPassword: e.target.value }));
-                          if (portalFormErrors.newPw) setPortalFormErrors((p) => ({ ...p, newPw: '' }));
-                        }}
-                        error={portalFormErrors.newPw}
-                        required
-                        rightElement={
-                          <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('next')} aria-label="Toggle password">
-                            {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
-                          </button>
-                        }
-                      />
-                      <Input
-                        label="Confirm New Password *"
-                        type={showPw.confirm ? 'text' : 'password'}
-                        value={pwForm.confirmPassword}
-                        onChange={(e) => {
-                          setPwForm((p) => ({ ...p, confirmPassword: e.target.value }));
-                          if (portalFormErrors.confPw) setPortalFormErrors((p) => ({ ...p, confPw: '' }));
-                        }}
-                        error={portalFormErrors.confPw}
-                        required
-                        rightElement={
-                          <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('confirm')} aria-label="Toggle password">
-                            {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
-                          </button>
-                        }
-                      />
-                      <Button type="submit" variant="secondary" size="md" disabled={profileSaving}>
-                        Update Password
-                      </Button>
-                    </form>
-
-                    <div className="portal-danger-zone">
-                      <h4 className="portal-danger-title">Deactivate Client Account</h4>
-                      <p className="portal-subheading" style={{ marginBottom: '10px' }}>
-                        Deactivating revokes all active studio portal links. Type <strong>DELETE</strong> to confirm.
-                      </p>
-                      <div className="portal-inline-input-row">
-                        <input
-                          type="text"
-                          className="portal-inline-input"
-                          placeholder="Type DELETE"
-                          value={deleteConfirmText}
-                          onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        <Input
+                          label="New Password *"
+                          type={showPw.next ? 'text' : 'password'}
+                          placeholder="Enter new password"
+                          value={pwForm.newPassword}
+                          onChange={(e) => {
+                            setPwForm((p) => ({ ...p, newPassword: e.target.value }));
+                            if (portalFormErrors.newPw) setPortalFormErrors((p) => ({ ...p, newPw: '' }));
+                          }}
+                          error={portalFormErrors.newPw}
+                          required
+                          rightElement={
+                            <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('next')} aria-label="Toggle password">
+                              {showPw.next ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                          }
                         />
-                        <Button
-                          variant="danger"
-                          size="md"
-                          disabled={profileSaving || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
-                          onClick={handleDeactivateClientAccount}
-                        >
-                          Deactivate
+                        <Input
+                          label="Confirm New Password *"
+                          type={showPw.confirm ? 'text' : 'password'}
+                          placeholder="Confirm new password"
+                          value={pwForm.confirmPassword}
+                          onChange={(e) => {
+                            setPwForm((p) => ({ ...p, confirmPassword: e.target.value }));
+                            if (portalFormErrors.confPw) setPortalFormErrors((p) => ({ ...p, confPw: '' }));
+                          }}
+                          error={portalFormErrors.confPw}
+                          required
+                          rightElement={
+                            <button type="button" className="portal-pw-toggle-btn" onClick={() => togglePw('confirm')} aria-label="Toggle password">
+                              {showPw.confirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                          }
+                        />
+                        <Button type="submit" variant="secondary" size="md" disabled={profileSaving}>
+                          Update Password
                         </Button>
+                      </form>
+
+                      <div className="portal-danger-zone">
+                        <h4 className="portal-danger-title">Deactivate Client Account</h4>
+                        <p className="portal-subheading" style={{ marginBottom: '10px' }}>
+                          Deactivating revokes all active studio portal links. Type <strong>DELETE</strong> to confirm.
+                        </p>
+                        <div className="portal-inline-input-row">
+                          <input
+                            type="text"
+                            className="portal-inline-input"
+                            placeholder="Type DELETE"
+                            value={deleteConfirmText}
+                            onChange={(e) => setDeleteConfirmText(e.target.value)}
+                          />
+                          <Button
+                            variant="danger"
+                            size="md"
+                            disabled={profileSaving || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                            onClick={handleDeactivateClientAccount}
+                          >
+                            Deactivate
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </section>
           </div>
         )}
       </main>
@@ -2126,6 +2472,40 @@ export function ClientPortalPage() {
         variant="danger"
         isLoading={actionLoading}
       />
+
+      {previewFile && (
+        <div
+          className="cp-preview-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewFile.name || previewFile.title}`}
+          onClick={() => setPreviewFile(null)}
+        >
+          <div className="cp-preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="cp-preview-head">
+              <div>
+                <h3 className="cp-preview-title">{previewFile.name || previewFile.title}</h3>
+                <p className="cp-preview-sub">
+                  {selectedProject?.title || selectedProject?.name || 'Project'} · Sample preview sheet
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => setPreviewFile(null)}>
+                Close
+              </Button>
+            </div>
+            <div className="cp-preview-canvas">
+              <FileText size={38} />
+              <strong>{previewFile.name || previewFile.title}</strong>
+              <span>
+                {previewFile.mimeType || 'PDF Drawing'} · {previewFile.sizeBytes ? `${(previewFile.sizeBytes / 1024).toFixed(0)} KB` : '—'}
+              </span>
+              <p>
+                This is a sample preview entry. When your studio shares a real PDF or CAD sheet for this project, it will open and download directly from here.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

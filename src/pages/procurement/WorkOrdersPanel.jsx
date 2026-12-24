@@ -15,6 +15,7 @@ import { rfqService } from '../../services/rfqService';
 import { directoryService } from '../../services/directoryService';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Select } from '../../components/common/Select/Select';
 import { Modal } from '../../components/common/Modal/Modal';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -269,17 +270,21 @@ export function WorkOrdersPanel({ projectId = null, projectsList = [], showToast
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             {partners.length > 0 && (
-              <select
-                className="rfq-select"
-                style={{ width: 'auto', minWidth: '170px' }}
-                value={partnerFilter}
-                onChange={(e) => setPartnerFilter(e.target.value)}
-              >
-                <option value="">All Vendors</option>
-                {partners.map((pt) => (
-                  <option key={getId(pt)} value={getId(pt)}>{pt.companyName || pt.name}</option>
-                ))}
-              </select>
+              <div style={{ width: '190px' }}>
+                <Select
+                  size="sm"
+                  value={partnerFilter}
+                  onChange={(e) => setPartnerFilter(e.target.value)}
+                  placeholder="All Vendors"
+                  options={[
+                    { value: '', label: 'All Vendors' },
+                    ...partners.map((pt) => ({
+                      value: getId(pt),
+                      label: pt.companyName || pt.name
+                    }))
+                  ]}
+                />
+              </div>
             )}
             <Button size="sm" variant="secondary" icon={RefreshCw} onClick={loadData}>Refresh</Button>
             <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateOpen(true)}>

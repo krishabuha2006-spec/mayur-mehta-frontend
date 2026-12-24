@@ -444,11 +444,13 @@ export const directoryService = {
    * Step 2: Claim 10-char Connect Code and bind active ClientLink
    * POST /directory/clients/{id}/portal/claim
    */
-  claimClientConnectCode: async (clientId, code, expiresAt) => {
-    const res = await apiClient.post(`/directory/clients/${clientId}/portal/claim`, {
+  claimClientConnectCode: async (clientId, code, confirmToken, expiresAt) => {
+    const body = {
       code: String(code || '').trim().toUpperCase(),
+      ...(confirmToken ? { confirmToken } : {}),
       ...(expiresAt ? { expiresAt } : {})
-    });
+    };
+    const res = await apiClient.post(`/directory/clients/${clientId}/portal/claim`, body);
     const payload = res?.data || res;
     return payload?.data || payload;
   },

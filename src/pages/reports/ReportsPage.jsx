@@ -525,10 +525,6 @@ export function ReportsPage() {
 
       <div className="reports-header-row">
         <div>
-          <div className="reports-eyebrow">
-            <BarChart3 size={14} />
-            <span>Studio Analytics &amp; Insights</span>
-          </div>
           <h1 className="reports-heading">Reports &amp; Practice Analytics</h1>
           <p className="reports-subheading">
             Live task velocity, time logs, cloud storage usage, and consolidated team performance
@@ -816,7 +812,22 @@ export function ReportsPage() {
 
               <div className="typology-breakdown-list">
                 {hoursRows.length === 0 ? (
-                  <p style={{ fontSize: '12.5px', color: '#7B6F62', padding: '16px 0', margin: 0 }}>No worked hours logged for the selected range.</p>
+                  <p
+                    style={{
+                      fontSize: '13px',
+                      color: '#7B6F62',
+                      padding: '28px 16px',
+                      margin: 0,
+                      textAlign: 'center',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: '140px',
+                      width: '100%'
+                    }}
+                  >
+                    No worked hours logged for the selected range.
+                  </p>
                 ) : (
                   hoursRows.map((hr, idx) => (
                     <div key={hr.id || hr._id || idx} className="typology-row">

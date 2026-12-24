@@ -171,9 +171,9 @@
 
 .directory-tab-btn.active {
   background-color: #FFFFFF;
-  color: var(--color-text, #1E1A17);
+  color: #5C4D3E;
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+  box-shadow: 0 1px 4px rgba(107, 91, 75, 0.12);
 }
 
 .directory-tab-count {
@@ -183,15 +183,15 @@
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 11px;
   font-weight: 600;
-  background-color: rgba(123, 111, 98, 0.14);
-  color: #5A4E42;
+  background-color: rgba(107, 91, 75, 0.14);
+  color: #6B5B4B;
 }
 
 .directory-tab-btn.active .directory-tab-count {
-  background-color: #3B332C;
+  background-color: #6B5B4B;
   color: #FFFFFF;
 }
 

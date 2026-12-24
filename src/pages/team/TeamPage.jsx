@@ -382,22 +382,28 @@ export function TeamPage() {
     {
       key: 'name',
       title: 'TEAM MEMBER',
+      width: '38%',
       render: (_, row) => {
         const displayName = row.name || `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email?.split('@')[0];
+        const showDesignation =
+          row.designation &&
+          row.designation.trim().toLowerCase() !== String(row.role || '').trim().toLowerCase();
         return (
           <div className="team-member-cell">
             <Avatar letter={displayName?.[0] || 'U'} size="sm" src={row.avatarUrl} />
-            <div>
-              <p className="team-member-name">
+            <div className="team-member-info">
+              <div className="team-member-name-row">
                 {(row.code || row.employeeCode) && (
-                  <span className="card-code-pill" style={{ marginRight: '6px' }}>
+                  <span className="card-code-pill">
                     {row.code || row.employeeCode}
                   </span>
                 )}
-                {displayName}
-              </p>
+                <span className="team-member-name">{displayName}</span>
+                {showDesignation && (
+                  <span className="team-member-designation">{row.designation}</span>
+                )}
+              </div>
               <p className="team-member-email">{row.email}</p>
-              {row.designation && <span className="team-member-designation">{row.designation}</span>}
             </div>
           </div>
         );
@@ -406,6 +412,7 @@ export function TeamPage() {
     {
       key: 'role',
       title: 'ROLE',
+      width: '15%',
       render: (role) => (
         <Badge variant={role === 'OWNER' || role === ROLES.OWNER ? 'primary' : role === 'ADMIN' ? 'neutral' : 'outline'}>
           {role}
@@ -415,6 +422,7 @@ export function TeamPage() {
     {
       key: 'status',
       title: 'STATUS',
+      width: '15%',
       render: (status) => (
         <Badge variant={status === 'ACTIVE' || status === 'active' ? 'success' : status === 'INVITED' ? 'warning' : 'danger'}>
           {status}
@@ -424,11 +432,13 @@ export function TeamPage() {
     {
       key: 'joinedAt',
       title: 'JOINED / INVITED',
+      width: '18%',
       render: (_, row) => formatDate(row.createdAt || row.invitedAt || row.joinedAt)
     },
     {
       key: 'actions',
-      title: '',
+      title: 'ACTIONS',
+      width: '14%',
       align: 'right',
       render: (_, row) => {
         const isOwner = row.role === 'OWNER' || row.role === ROLES.OWNER;

@@ -2052,43 +2052,55 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      {/* Expandable Advanced Filter Drawer */}
+      {/* Expandable Advanced Filter Toolbar */}
       {showFilters && (
-        <div className="filter-expanded-drawer">
-          <div className="filter-drawer-group">
-            <span className="filter-label">Priority:</span>
-            {['all', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'].map((pr) => (
-              <button
-                key={pr}
-                type="button"
-                className={`filter-chip ${priorityFilter === pr ? 'active' : ''}`}
-                onClick={() => setPriorityFilter(pr)}
-              >
-                {pr === 'all' ? 'All Priorities' : pr}
-              </button>
-            ))}
+        <div className="filter-expanded-drawer is-modern">
+          <div className="filter-modern-fields">
+            <div className="filter-modern-field">
+              <span className="filter-modern-label">Priority</span>
+              <Select
+                size="sm"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Priorities' },
+                  { value: 'URGENT', label: 'Urgent' },
+                  { value: 'HIGH', label: 'High' },
+                  { value: 'MEDIUM', label: 'Medium' },
+                  { value: 'LOW', label: 'Low' }
+                ]}
+              />
+            </div>
+
+            <div className="filter-modern-field">
+              <span className="filter-modern-label">Category</span>
+              <Select
+                size="sm"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'All Categories' },
+                  ...categoryOptions.map((cat) => ({
+                    value: cat.value,
+                    label: cat.label
+                  }))
+                ]}
+              />
+            </div>
           </div>
 
-          <div className="filter-drawer-group">
-            <span className="filter-label">Category:</span>
-            <button
-              type="button"
-              className={`filter-chip ${categoryFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setCategoryFilter('all')}
-            >
-              All Categories
-            </button>
-            {categoryOptions.map((cat) => (
-              <button
-                key={cat.value}
-                type="button"
-                className={`filter-chip ${categoryFilter === cat.value ? 'active' : ''}`}
-                onClick={() => setCategoryFilter(cat.value)}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="filter-modern-reset"
+            disabled={priorityFilter === 'all' && categoryFilter === 'all'}
+            onClick={() => {
+              setPriorityFilter('all');
+              setCategoryFilter('all');
+            }}
+          >
+            <RotateCcw size={13} />
+            <span>Reset Filters</span>
+          </button>
         </div>
       )}
 

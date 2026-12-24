@@ -156,10 +156,6 @@ export function SupportTicketsPage() {
       {/* Header */}
       <header className="support-header">
         <div>
-          <div className="support-eyebrow">
-            <Ticket size={15} />
-            <span>Studio Helpdesk &amp; Requests</span>
-          </div>
           <h1 className="support-title">Support Ticket</h1>
           <p className="support-subtitle">
             Raise studio support issues, access requests, or feature requests.

@@ -32,6 +32,7 @@ import { WorkOrdersPanel } from './WorkOrdersPanel';
 import { ClientQuotationsPanel } from './ClientQuotationsPanel';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { Select } from '../../components/common/Select/Select';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Toast } from '../../components/common/Toast/Toast';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -832,7 +833,7 @@ export function ProcurementWorkbench({
       {/* Toolbar */}
       <div className="rfq-toolbar">
         <div className="rfq-toolbar-top">
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
+          <div className="rfq-toolbar-left">
             <div className="rfq-search-box">
               <Search size={14} color="#7B6F62" />
               <input
@@ -843,21 +844,19 @@ export function ProcurementWorkbench({
               />
             </div>
 
-            <select
-              className="rfq-select"
+            <Select
+              size="sm"
+              className="rfq-status-select"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter RFQs by status"
-            >
-              {RFQ_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st === 'ALL' ? 'All Statuses' : (RFQ_BADGE_MAP[st]?.label || st)}
-                </option>
-              ))}
-            </select>
+              options={RFQ_STATUSES.map((st) => ({
+                value: st,
+                label: st === 'ALL' ? 'All Statuses' : (RFQ_BADGE_MAP[st]?.label || st)
+              }))}
+            />
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="rfq-toolbar-actions">
             <Button
               size="sm"
               variant="secondary"
@@ -973,18 +972,17 @@ export function ProcurementWorkbench({
           <div className="rfq-form-grid">
             {!projectId && (
               <div className="rfq-input-group rfq-form-full">
-                <label>Project *</label>
-                <select
-                  className="rfq-select"
+                <Select
+                  label="Project *"
                   value={createForm.projectId}
+                  placeholder="Select a project..."
                   onChange={(e) => setCreateForm((p) => ({ ...p, projectId: e.target.value, drawingIds: [] }))}
+                  options={projectsList.map((p) => ({
+                    value: getId(p),
+                    label: p.name || p.code
+                  }))}
                   required
-                >
-                  <option value="">Select a project...</option>
-                  {projectsList.map((p) => (
-                    <option key={getId(p)} value={getId(p)}>{p.name || p.code}</option>
-                  ))}
-                </select>
+                />
               </div>
             )}
 
@@ -1000,14 +998,12 @@ export function ProcurementWorkbench({
             </div>
 
             <div className="rfq-input-group">
-              <label>Trade / Category</label>
-              <select
-                className="rfq-select"
+              <Select
+                label="Trade / Category"
                 value={createForm.category}
                 onChange={(e) => setCreateForm((p) => ({ ...p, category: e.target.value }))}
-              >
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+                options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+              />
             </div>
 
             <div className="rfq-input-group">

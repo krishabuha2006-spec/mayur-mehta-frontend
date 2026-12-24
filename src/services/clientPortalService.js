@@ -15,6 +15,40 @@ function unwrapPayload(res) {
   return payload?.data !== undefined ? payload.data : payload;
 }
 
+function normalizeGroupedList(payload, nestedKeys = []) {
+  let raw = [];
+  if (Array.isArray(payload)) {
+    raw = payload;
+  } else if (payload && typeof payload === 'object') {
+    for (const k of nestedKeys) {
+      if (Array.isArray(payload[k])) {
+        raw = payload[k];
+        break;
+      }
+    }
+  }
+
+  const out = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const matchedNestedKey = nestedKeys.find((k) => Array.isArray(entry[k]));
+    if (matchedNestedKey) {
+      for (const child of entry[matchedNestedKey]) {
+        if (child && typeof child === 'object' && (child._id || child.id)) {
+          out.push({
+            ...child,
+            linkId: child.linkId || entry.linkId,
+            firmName: child.firmName || entry.firmName
+          });
+        }
+      }
+    } else if (entry._id || entry.id) {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
 export const clientPortalService = {
   // =========================================================================
   // 1. Client Authentication (/api/v1/client/auth)
@@ -236,7 +270,7 @@ export const clientPortalService = {
     try {
       const res = await apiClient.get(`/client/links/${linkId}/projects`);
       const payload = unwrapPayload(res);
-      return Array.isArray(payload) ? payload : (payload?.projects || []);
+      return normalizeGroupedList(payload, ['projects', 'items']);
     } catch {
       return [];
     }
@@ -303,7 +337,7 @@ export const clientPortalService = {
     try {
       const res = await apiClient.get('/client/projects');
       const payload = unwrapPayload(res);
-      return Array.isArray(payload) ? payload : (payload?.projects || []);
+      return normalizeGroupedList(payload, ['projects', 'items']);
     } catch {
       return [];
     }
@@ -332,7 +366,7 @@ export const clientPortalService = {
     try {
       const res = await apiClient.get('/client/approvals', { params });
       const payload = unwrapPayload(res);
-      return Array.isArray(payload) ? payload : (payload?.approvals || payload?.requests || payload?.items || []);
+      return normalizeGroupedList(payload, ['approvals', 'requests', 'items']);
     } catch {
       return [];
     }
@@ -345,7 +379,7 @@ export const clientPortalService = {
     try {
       const res = await apiClient.get(`/client/links/${linkId}/approvals`, { params });
       const payload = unwrapPayload(res);
-      return Array.isArray(payload) ? payload : (payload?.approvals || payload?.requests || payload?.items || []);
+      return normalizeGroupedList(payload, ['approvals', 'requests', 'items']);
     } catch {
       return [];
     }
@@ -467,6 +501,50 @@ export const clientPortalService = {
    */
   deleteProjectChatMessage: async (linkId, projectId, messageId) => {
     const res = await apiClient.delete(`/client/links/${linkId}/projects/${projectId}/chat/messages/${messageId}`);
+    return unwrapPayload(res);
+  },
+
+  /**
+   * GET /client/projects/{projectId}/site-photos - Client-safe shared site photos
+   */
+  getProjectSitePhotos: async (projectId, params = {}) => {
+    try {
+      const res = await apiClient.get(`/client/projects/${projectId}/site-photos`, { params });
+      return normalizeGroupedList(unwrapPayload(res), ['photos', 'items']);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/projects/{projectId}/site-updates - Client-safe published site visit summaries
+   */
+  getProjectSiteUpdates: async (projectId, params = {}) => {
+    try {
+      const res = await apiClient.get(`/client/projects/${projectId}/site-updates`, { params });
+      return normalizeGroupedList(unwrapPayload(res), ['updates', 'visits', 'items']);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/projects/{projectId}/meetings - List published client-safe meeting summaries
+   */
+  getProjectMeetings: async (projectId, params = {}) => {
+    try {
+      const res = await apiClient.get(`/client/projects/${projectId}/meetings`, { params });
+      return normalizeGroupedList(unwrapPayload(res), ['meetings', 'items']);
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * GET /client/projects/{projectId}/meetings/{id} - Get client-safe meeting summary copy
+   */
+  getProjectMeetingDetail: async (projectId, meetingId) => {
+    const res = await apiClient.get(`/client/projects/${projectId}/meetings/${meetingId}`);
     return unwrapPayload(res);
   },
 

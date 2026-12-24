@@ -628,12 +628,17 @@ export function ProjectWorkspacePage() {
         .catch(() => setLibraryBoards([]));
     } else if (activeTab === 'chat') {
       if (chatMode === 'client') {
-        chatService.getProjectClientMessages(projectId, { limit: 50 })
-          .then((msgs) => {
-            setChatMessages(Array.isArray(msgs) ? msgs : []);
-            chatService.markProjectClientChatRead(projectId).catch(() => {});
-          })
-          .catch(() => setChatMessages([]));
+        const loadClientMsgs = () => {
+          chatService.getProjectClientMessages(projectId, { limit: 50 })
+            .then((msgs) => {
+              setChatMessages(Array.isArray(msgs) ? msgs : []);
+              chatService.markProjectClientChatRead(projectId).catch(() => {});
+            })
+            .catch(() => setChatMessages([]));
+        };
+        loadClientMsgs();
+        const intervalId = window.setInterval(loadClientMsgs, 6000);
+        return () => window.clearInterval(intervalId);
       } else {
         chatService.getMessages('PROJECT', projectId, { limit: 50 })
           .then((res) => {
@@ -1358,21 +1363,21 @@ export function ProjectWorkspacePage() {
                 <h3 className="pw-panel-title">Deliverables &amp; Review Matrix</h3>
                 <span className="pw-widget-badge">Live Project Breakdown</span>
               </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="pw-matrix-table">
+              <div className="pw-matrix-wrap">
+                <table className="pw-matrix-table is-review-matrix">
                   <thead>
                     <tr>
-                      <th rowSpan={2} style={{ color: '#991B1B' }}>Pending</th>
-                      <th colSpan={2} className="pw-matrix-group">Office Review</th>
-                      <th colSpan={2} className="pw-matrix-group">Client Review</th>
-                      <th className="pw-matrix-group">Final Review</th>
+                      <th rowSpan={2} className="pw-matrix-pending-th">Deliverable</th>
+                      <th colSpan={2} className="pw-matrix-group pw-matrix-group-start">Office Review</th>
+                      <th colSpan={2} className="pw-matrix-group pw-matrix-group-start">Client Review</th>
+                      <th className="pw-matrix-group pw-matrix-group-start">Final Review</th>
                     </tr>
                     <tr>
-                      <th className="pw-matrix-sub" style={{ color: '#2F6B45' }}>Approval</th>
-                      <th className="pw-matrix-sub" style={{ color: '#C62828' }}>Revision</th>
-                      <th className="pw-matrix-sub" style={{ color: '#2F6B45' }}>Approval</th>
-                      <th className="pw-matrix-sub" style={{ color: '#C62828' }}>Revision</th>
-                      <th className="pw-matrix-sub" style={{ color: '#2F6B45' }}>Approval</th>
+                      <th className="pw-matrix-sub is-approval pw-matrix-group-start">Approval</th>
+                      <th className="pw-matrix-sub is-revision">Revision</th>
+                      <th className="pw-matrix-sub is-approval pw-matrix-group-start">Approval</th>
+                      <th className="pw-matrix-sub is-revision">Revision</th>
+                      <th className="pw-matrix-sub is-approval pw-matrix-group-start">Approval</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1385,14 +1390,35 @@ export function ProjectWorkspacePage() {
                         materials: 'materials'
                       };
                       const targetTabId = tabMap[row.key] || 'process_dwg';
+                      const renderCount = (val, kind) => (
+                        <span
+                          className={`pw-matrix-count ${
+                            val > 0 ? (kind === 'revision' ? 'is-revision' : 'is-approval') : 'is-zero'
+                          }`}
+                        >
+                          {val}
+                        </span>
+                      );
                       return (
                         <tr key={row.key} style={{ cursor: 'pointer' }}>
-                          <td onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>{row.label}</td>
-                          <td onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>{row.officeApproval}</td>
-                          <td onClick={() => setPendingModal({ type: 'Revision', category: row.label, tabId: targetTabId })}>{row.officeRevision}</td>
-                          <td onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>{row.clientApproval}</td>
-                          <td onClick={() => setPendingModal({ type: 'Revision', category: row.label, tabId: targetTabId })}>{row.clientRevision}</td>
-                          <td onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>{row.finalApproval}</td>
+                          <td onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>
+                            {row.label}
+                          </td>
+                          <td className="pw-matrix-group-start" onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>
+                            {renderCount(row.officeApproval, 'approval')}
+                          </td>
+                          <td onClick={() => setPendingModal({ type: 'Revision', category: row.label, tabId: targetTabId })}>
+                            {renderCount(row.officeRevision, 'revision')}
+                          </td>
+                          <td className="pw-matrix-group-start" onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>
+                            {renderCount(row.clientApproval, 'approval')}
+                          </td>
+                          <td onClick={() => setPendingModal({ type: 'Revision', category: row.label, tabId: targetTabId })}>
+                            {renderCount(row.clientRevision, 'revision')}
+                          </td>
+                          <td className="pw-matrix-group-start" onClick={() => setPendingModal({ type: 'Approval', category: row.label, tabId: targetTabId })}>
+                            {renderCount(row.finalApproval, 'approval')}
+                          </td>
                         </tr>
                       );
                     })}
@@ -1498,61 +1524,96 @@ export function ProjectWorkspacePage() {
       )}
 
       {/* TAB 2: PROJECT TASKS */}
-      {activeTab === 'task' && (
-        <div className="pw-panel-card">
-          <div className="pw-panel-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <h3 className="pw-panel-title">Project Tasks ({filteredTasks.length})</h3>
-              {['ALL', 'TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  className={`pw-status-chip ${taskStatusChip === st ? 'is-active' : ''}`}
-                  onClick={() => setTaskStatusChip(st)}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              ))}
-            </div>
-            <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateTaskOpen(true)}>
-              Add Task
-            </Button>
-          </div>
+      {activeTab === 'task' && (() => {
+        const formatLabel = (val) => {
+          const clean = String(val || '').replace(/_/g, ' ').toLowerCase();
+          return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : '—';
+        };
+        const statusTabs = [
+          { key: 'ALL', label: 'All' },
+          { key: 'TODO', label: 'To do' },
+          { key: 'IN_PROGRESS', label: 'In progress' },
+          { key: 'IN_REVIEW', label: 'In review' },
+          { key: 'DONE', label: 'Done' }
+        ];
+        return (
+          <div className="pw-panel-card pw-tasks-card">
+            <div className="pw-tasks-header">
+              <div className="pw-tasks-title-group">
+                <h3 className="pw-panel-title">Project Tasks</h3>
+                <span className="pw-tasks-count">{filteredTasks.length}</span>
+              </div>
 
-          {filteredTasks.length === 0 ? (
-            <div className="pw-widget-empty" style={{ padding: '2.5rem' }}>
-              No tasks match this filter for {project?.name || 'this project'}.
-            </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="pw-matrix-table">
-                <thead>
-                  <tr>
-                    <th>TASK</th>
-                    <th>PRIORITY</th>
-                    <th>STATUS</th>
-                    <th>DUE DATE</th>
-                    <th>ASSIGNEE</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTasks.map((t) => (
-                    <tr key={t._id || t.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`${ROUTES.TASKS}?projectId=${projectId}`)}>
-                      <td>{t.title}</td>
-                      <td><Badge variant="neutral">{t.priority || 'MEDIUM'}</Badge></td>
-                      <td onClick={(e) => handleCycleTaskStatus(e, t)} title="Click to advance status">
-                        <Badge variant={t.status === 'DONE' ? 'success' : 'neutral'}>{t.status}</Badge>
-                      </td>
-                      <td>{t.dueDate ? new Date(t.dueDate).toLocaleDateString('en-IN') : '—'}</td>
-                      <td>{formatTaskAssignees(t, members)}</td>
-                    </tr>
+              <div className="pw-tasks-controls">
+                <div className="pw-tasks-seg" role="tablist" aria-label="Filter tasks by status">
+                  {statusTabs.map(({ key, label }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`pw-tasks-seg-btn ${taskStatusChip === key ? 'is-active' : ''}`}
+                      onClick={() => setTaskStatusChip(key)}
+                    >
+                      {label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                <Button size="sm" variant="primary" icon={Plus} onClick={() => setCreateTaskOpen(true)}>
+                  Add Task
+                </Button>
+              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            {filteredTasks.length === 0 ? (
+              <div className="pw-widget-empty" style={{ padding: '2.5rem' }}>
+                No tasks match this filter for {project?.name || 'this project'}.
+              </div>
+            ) : (
+              <div className="pw-tasks-table-wrap">
+                <table className="pw-tasks-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '42%' }}>Task</th>
+                      <th style={{ width: '14%' }}>Priority</th>
+                      <th style={{ width: '16%' }}>Status</th>
+                      <th style={{ width: '14%' }}>Due date</th>
+                      <th style={{ width: '14%', textAlign: 'right' }}>Assignee</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTasks.map((t) => {
+                      const assigneeText = formatTaskAssignees(t, members) || 'Unassigned';
+                      const prUpper = String(t.priority || 'MEDIUM').toUpperCase();
+                      const stUpper = String(t.status || 'TODO').toUpperCase();
+                      return (
+                        <tr
+                          key={t._id || t.id}
+                          onClick={() => navigate(`${ROUTES.TASKS}?projectId=${projectId}`)}
+                        >
+                          <td className="pw-task-title-cell">{t.title}</td>
+                          <td>
+                            <Badge variant={prUpper === 'HIGH' || prUpper === 'URGENT' ? 'warning' : 'neutral'}>
+                              {formatLabel(prUpper)}
+                            </Badge>
+                          </td>
+                          <td onClick={(e) => handleCycleTaskStatus(e, t)} title="Click to advance status">
+                            <Badge variant={stUpper === 'DONE' ? 'success' : stUpper === 'IN_PROGRESS' ? 'warning' : 'neutral'}>
+                              {formatLabel(stUpper)}
+                            </Badge>
+                          </td>
+                          <td className="pw-task-date-cell">
+                            {t.dueDate ? new Date(t.dueDate).toLocaleDateString('en-IN') : '—'}
+                          </td>
+                          <td className="pw-task-assignee-cell">{assigneeText}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TABS 3-5, 7, 10: REGISTER + DRIVE BELOW (Process Dwg., GFC Dwg., AOM/MOM, Quotations, 3D) */}
       {activeTabMeta?.folderHint && activeTab !== 'site' && (() => {
@@ -1667,18 +1728,34 @@ export function ProjectWorkspacePage() {
             {/* TOP: REGISTER TABLE */}
             <div className="pw-panel-card">
               <div className="pw-reg-toolbar">
-                <div className="pw-reg-search">
-                  <Search size={14} color="#7B6F62" />
-                  <input
-                    type="text"
-                    placeholder={activeTab === 'aom_mom' ? 'Search Code / Place / Remarks...' : 'Search Area / Dwg. Title / Description...'}
-                    value={regSearch}
-                    onChange={(e) => setRegSearch(e.target.value)}
-                  />
+                <div className="pw-reg-toolbar-left">
+                  <div className="pw-reg-search">
+                    <Search size={14} color="#7B6F62" />
+                    <input
+                      type="text"
+                      placeholder={activeTab === 'aom_mom' ? 'Search Code / Place / Remarks...' : 'Search Area / Dwg. Title / Description...'}
+                      value={regSearch}
+                      onChange={(e) => setRegSearch(e.target.value)}
+                    />
+                  </div>
+                  {activeTab === 'aom_mom' && (
+                    <div className="pw-reg-seg-group" role="tablist" aria-label="Filter record type">
+                      {['ALL', 'AOM', 'MOM'].map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`pw-reg-seg-btn ${regFilter === k ? 'is-active' : ''}`}
+                          onClick={() => setRegFilter(k)}
+                        >
+                          {k === 'ALL' ? 'All' : k}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '12px', color: '#7B6F62' }}>
-                    Total Record: <strong>{tabRecords.length}</strong> | Showing: <strong>{filteredRecords.length}</strong>
+                <div className="pw-reg-toolbar-right">
+                  <span className="pw-reg-count-pill">
+                    Total <strong>{tabRecords.length}</strong> · Showing <strong>{filteredRecords.length}</strong>
                   </span>
                   <Button size="sm" variant="primary" icon={Plus} onClick={openAddRegisterModal}>
                     {activeTabMeta.label}
@@ -1730,16 +1807,6 @@ export function ProjectWorkspacePage() {
                       </button>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {activeTab === 'aom_mom' && (
-                <div className="pw-reg-filter-row">
-                  {['ALL', 'AOM', 'MOM'].map((k) => (
-                    <button key={k} type="button" className={`pw-status-chip ${regFilter === k ? 'is-active' : ''}`} onClick={() => setRegFilter(k)}>
-                      {k === 'ALL' ? 'All' : k}
-                    </button>
-                  ))}
                 </div>
               )}
 
@@ -2303,7 +2370,9 @@ export function ProjectWorkspacePage() {
                 return (
                   <div key={mId || idx} className="pw-chat-bubble">
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: '#7B6F62', marginBottom: '4px' }}>
-                      <strong style={{ color: '#1E1A17' }}>{msg.sender?.name || msg.senderName || 'Team Member'}</strong>
+                      <strong style={{ color: '#1E1A17' }}>
+                        {msg.sender?.name || msg.senderName || msg.authorName || (String(msg.senderType || '').toUpperCase() === 'CLIENT' ? 'Client' : 'Team Member')}
+                      </strong>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span>{msg.createdAt ? new Date(msg.createdAt).toLocaleString('en-IN') : 'Just now'}</span>
                         {chatMode === 'client' && mId && (

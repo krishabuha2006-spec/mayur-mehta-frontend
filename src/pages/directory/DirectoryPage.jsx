@@ -1342,10 +1342,19 @@ export function DirectoryPage() {
   const handleClaimConnectCode = async () => {
     const cId = portalModalClient?._id || portalModalClient?.id;
     const code = (connectCodePreview?.code || connectCodeInput || '').trim().toUpperCase();
+    const confirmToken =
+      connectCodePreview?.confirmToken ||
+      connectCodePreview?.data?.confirmToken ||
+      connectCodePreview?.token ||
+      '';
     if (!cId || !code) return;
+    if (!confirmToken) {
+      showNotice('Please verify the connect code first.', 'error');
+      return;
+    }
     setPortalActionLoading(true);
     try {
-      await directoryService.claimClientConnectCode(cId, code);
+      await directoryService.claimClientConnectCode(cId, code, confirmToken);
       showNotice('Client portal link activated.', 'success');
       setConnectCodeInput('');
       setConnectCodePreview(null);
@@ -2846,7 +2855,9 @@ export function DirectoryPage() {
                   <div className="card-meta-list" style={{ marginTop: '12px' }}>
                     <div className="meta-item" style={{ paddingBottom: '4px', borderBottom: '1px solid #EAE5DE' }}>
                       <span style={{ fontSize: '15px', fontWeight: 600, color: '#1E1A17' }}>{projectDetails.client.name}</span>
-                      <span className="linked-client-tag">Linked Client</span>
+                      <span className="linked-client-tag">
+                        {projectDetails?.clientRef ? 'Linked Client' : 'Snapshot Only'}
+                      </span>
                     </div>
                     {projectDetails.client.phone && (
                       <div className="meta-item">
@@ -2874,6 +2885,25 @@ export function DirectoryPage() {
                       </div>
                     )}
                   </div>
+                  {!projectDetails?.clientRef && (
+                    <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #EAE5DE', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <label htmlFor="linkClientSelectOverride" style={{ fontSize: '12px', fontWeight: 600, color: '#665B4F' }}>
+                        Link Directory Client (required for Client Portal)
+                      </label>
+                      <Select
+                        id="linkClientSelectOverride"
+                        placeholder="Choose Client to Link..."
+                        options={clients.map((cl) => ({
+                          value: cl._id || cl.id,
+                          label: cl.name,
+                          sublabel: cl.code || null
+                        }))}
+                        onChange={(e) => {
+                          if (e.target.value) handleLinkClientToProject(e.target.value, true);
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="linked-client-empty">

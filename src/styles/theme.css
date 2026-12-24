@@ -190,7 +190,12 @@
 }
 
 /* Headings typography: Inter with slight negative letter-spacing */
-h1, h2, h3, h4, h5, h6,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
 .page-title,
 .analytics-main-heading,
 .admin-page-title,
@@ -312,3 +317,531 @@ input[type="radio"] {
   cursor: pointer;
 }
 
+/* ==========================================================================
+   GLOBAL WARM FROSTED GLASS UI — Studio Light Theme Across All Pages
+   Same exact translucent glass formula approved on Architectural Projects
+   ========================================================================== */
+html:not([data-theme="dark"]) body {
+  --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(235, 226, 212, 0.22) 100%);
+  --glass-bg-soft: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, rgba(238, 230, 218, 0.26) 100%);
+  --glass-bg-hover: rgba(255, 255, 255, 0.58);
+  --glass-border: rgba(107, 91, 75, 0.16);
+  --glass-rim-top: rgba(255, 255, 255, 0.94);
+  --glass-rim-left: rgba(255, 255, 255, 0.82);
+  --glass-shadow:
+    0 12px 32px rgba(62, 50, 38, 0.07),
+    0 2px 6px rgba(62, 50, 38, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-shadow-sm:
+    0 6px 18px rgba(62, 50, 38, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+/* Primary cards, table wrappers, panels & workbenches across ALL pages */
+html:not([data-theme="dark"]) :is(
+
+  /* Projects & Workspace */
+  .projects-table-wrapper,
+  .subview-table-wrapper,
+  .project-card,
+  .pw-panel,
+  .pw-panel-card,
+  .pw-drive-box,
+  .pw-tasks-card,
+  .pw-widget-card,
+  /* Dashboard */
+  .dash-panel,
+  .dash-kpi-card,
+  .dash-overview-panel,
+  .dash-quick-actions-panel,
+  .dash-cat-card,
+  .dash-status-card,
+  /* Shortcuts & Sticky Notes */
+  .sc-card,
+  .sc-dock-tile,
+  .sc-table-panel,
+  .sn-card,
+  /* Tasks & Master Tasks */
+  .tasks-table-wrapper,
+  .tasks-table-card,
+  .tasks-card,
+  .task-card,
+  .task-kanban-card,
+  .task-template-card,
+  .template-card,
+  .board-card,
+  /* Pending Request / Approvals */
+  .approval-card,
+  .approvals-card,
+  .approvals-table-card,
+  .approvals-empty-wrap,
+  .empty-state-card,
+  /* Directory & ACVC */
+  .directory-table-card,
+  .directory-table-wrap,
+  .directory-entry-card,
+  .directory-metric-card,
+  .directory-empty-card,
+  .directory-project-selector-bar,
+  .acvc-table-wrap,
+  .project-linked-client-card,
+  .associate-partner-card,
+  /* Library */
+  .library-card,
+  .library-table-card,
+  .library-toolbar-card,
+  .library-trash-card,
+  .library-empty-box,
+  .folder-card,
+  .material-card,
+  /* Reports & Analytics */
+  .reports-card,
+  .reports-table-card,
+  .report-panel,
+  .report-chart-card,
+  .analytics-chart-panel,
+  .tenant-chart-panel,
+  .chart-panel,
+  .donut-card,
+  .donut-legend-card,
+  .kpi-card,
+  .vital-card,
+  .summary-card,
+  .health-card,
+  /* Support Tickets */
+  .support-card,
+  .support-kpi-card,
+  .support-empty-box,
+  /* Team, Billing, Settings, Storage, Chat, Logs */
+  .team-card,
+  .team-table-card,
+  .billing-card,
+  .billing-kpi-card,
+  .invoices-table-card,
+  .plan-card,
+  .plan-tier-card,
+  .seat-meter-card,
+  .offline-payment-guide-card,
+  .settings-card,
+  .settings-table-wrapper,
+  .settings-tab-panel,
+  .storage-card,
+  .storage-table-card,
+  .storage-donut-panel,
+  .chat-main-panel,
+  .chat-sidebar-panel,
+  .log-entry-card,
+  .log-metric-card,
+  .audit-log-card,
+  /* Drawings & Procurement */
+  .dwg-card,
+  .dwg-kpi-card,
+  .dwg-table-card,
+  .dwg-toolbar-card,
+  .dwg-version-card,
+  .proc-card,
+  .rfq-kpi-card,
+  .rfq-table-card,
+  .rfq-box,
+  /* Client & Vendor Portals */
+  .portal-table-card,
+  .portal-section-card,
+  .portal-project-card,
+  .portal-approval-card,
+  .portal-approval-detail-panel,
+  .portal-empty-card,
+  .cp-project-hero-card,
+  .cp-side-card,
+  .cp-connect-card,
+  .cp-portfolio-card,
+  .cp-kpi-card,
+  .vp-card,
+  .vp-item-card,
+  .vp-kpi-card,
+  .vp-table-wrap,
+  /* Generic */
+  .card,
+  .filter-expanded-drawer) {
+  background: var(--glass-bg) !important;
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid var(--glass-border) !important;
+  border-top: 1px solid var(--glass-rim-top) !important;
+  border-left: 1px solid var(--glass-rim-left) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+
+/* Keep nested tables crisp & truly translucent */
+html:not([data-theme="dark"]) :is(.projects-table-wrapper,
+  .subview-table-wrapper,
+  .tasks-table-wrapper,
+  .tasks-table-card,
+  .directory-table-card,
+  .directory-table-wrap,
+  .acvc-table-wrap,
+  .library-table-card,
+  .reports-table-card,
+  .approvals-table-card,
+  .portal-table-card,
+  .team-table-card,
+  .invoices-table-card,
+  .settings-table-wrapper,
+  .storage-table-card,
+  .dwg-table-card,
+  .rfq-table-card,
+  .sc-table-panel,
+  .vp-table-wrap) :is(table, tbody, tbody tr, tbody td) {
+  background-color: transparent !important;
+}
+
+html:not([data-theme="dark"]) :is(.projects-table-wrapper,
+  .subview-table-wrapper,
+  .tasks-table-wrapper,
+  .tasks-table-card,
+  .directory-table-card,
+  .directory-table-wrap,
+  .acvc-table-wrap,
+  .library-table-card,
+  .reports-table-card,
+  .approvals-table-card,
+  .portal-table-card,
+  .team-table-card,
+  .invoices-table-card,
+  .settings-table-wrapper,
+  .storage-table-card,
+  .dwg-table-card,
+  .rfq-table-card,
+  .sc-table-panel,
+  .pw-tasks-table-wrap,
+  .vp-table-wrap) thead th {
+  background: rgba(107, 91, 75, 0.03) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(107, 91, 75, 0.12) !important;
+}
+
+html:not([data-theme="dark"]) :is(.projects-table-wrapper,
+  .subview-table-wrapper,
+  .tasks-table-wrapper,
+  .tasks-table-card,
+  .directory-table-card,
+  .directory-table-wrap,
+  .acvc-table-wrap,
+  .library-table-card,
+  .reports-table-card,
+  .approvals-table-card,
+  .portal-table-card,
+  .team-table-card,
+  .invoices-table-card,
+  .settings-table-wrapper,
+  .storage-table-card,
+  .dwg-table-card,
+  .rfq-table-card,
+  .sc-table-panel,
+  .pw-tasks-table-wrap,
+  .vp-table-wrap) tbody tr:hover td {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+}
+
+/* Toolbars, search pills, filter buttons, status tabs & secondary pills */
+html:not([data-theme="dark"]) :is(.filter-funnel-btn,
+  .projects-search-pill,
+  .status-quick-pills,
+  .btn-secondary-pill,
+  .header-search-wrap,
+  .tasks-search-pill,
+  .directory-search-pill,
+  .library-search-pill,
+  .dash-refresh-btn,
+  .dash-date-pill,
+  .dash-quick-action-btn,
+  .pw-tasks-seg,
+  .directory-tabs-nav,
+  .portal-tabs-nav) {
+  background: var(--glass-bg-soft) !important;
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--glass-border) !important;
+  border-top: 1px solid var(--glass-rim-top) !important;
+  box-shadow: var(--glass-shadow-sm) !important;
+}
+
+/* Sidebar & top header subtle frosted surface */
+html:not([data-theme="dark"]) :is(.sidebar, .cp-sidebar) {
+  background: linear-gradient(180deg, rgba(246, 242, 236, 0.72) 0%, rgba(242, 236, 227, 0.56) 100%) !important;
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border-right: 1px solid rgba(107, 91, 75, 0.12) !important;
+}
+
+html:not([data-theme="dark"]) .header,
+html:not([data-theme="dark"]) .app-header,
+html:not([data-theme="dark"]) .client-portal-wrapper .portal-header {
+  background: transparent !important;
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  border-bottom: 1px solid transparent !important;
+}
+
+html:not([data-theme="dark"]) .app-header.is-scrolled {
+  background: rgba(255, 254, 252, 0.28) !important;
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  border-bottom: 1px solid rgba(107, 91, 75, 0.1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-theme="dark"]) body * {
+    scroll-behavior: auto;
+  }
+}
+
+/* ==========================================================================
+   GLOBAL SMOOTH PROFESSIONAL ANIMATIONS — All Sidebar Pages
+   (Approvals, Master Task, Sticky Notes, Shortcuts, Directory, Library,
+    Reports, Support Ticket, Team, Billing, Settings, Portals)
+   ========================================================================== */
+@keyframes mmHeaderSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mmGlassRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mmRowSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Page headers smoothly glide down across every page */
+html:not([data-theme="dark"]) :is(
+  .page-header,
+  .approvals-header,
+  .tasks-header,
+  .sc-header,
+  .sn-header,
+  .directory-header,
+  .library-header,
+  .reports-header,
+  .support-header,
+  .team-header,
+  .billing-header,
+  .settings-header,
+  .storage-header,
+  .logs-header
+) {
+  animation: mmHeaderSlide 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Primary frosted glass cards, panels & empty states rise smoothly */
+html:not([data-theme="dark"]) :is(
+  .sc-card,
+  .sc-dock-tile,
+  .sc-table-panel,
+  .sn-card,
+  .approval-card,
+  .approvals-card,
+  .approvals-table-card,
+  .approvals-empty-wrap,
+  .tasks-table-wrapper,
+  .tasks-table-card,
+  .task-card,
+  .task-kanban-card,
+  .directory-table-card,
+  .directory-table-wrap,
+  .directory-entry-card,
+  .directory-metric-card,
+  .directory-empty-card,
+  .library-card,
+  .library-table-card,
+  .library-empty-box,
+  .folder-card,
+  .material-card,
+  .reports-card,
+  .reports-table-card,
+  .report-chart-card,
+  .report-panel,
+  .kpi-card,
+  .support-card,
+  .support-kpi-card,
+  .support-empty-box,
+  .team-card,
+  .team-table-card,
+  .billing-card,
+  .billing-kpi-card,
+  .invoices-table-card,
+  .plan-card,
+  .plan-tier-card,
+  .settings-card,
+  .settings-table-wrapper,
+  .storage-card,
+  .storage-table-card,
+  .chat-main-panel,
+  .chat-sidebar-panel,
+  .log-entry-card,
+  .dwg-kpi-card,
+  .dwg-table-card,
+  .rfq-kpi-card,
+  .rfq-table-card
+) {
+  animation: mmGlassRise 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+/* Subtle stagger across sibling cards */
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(1) { animation-delay: 0.04s; }
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(2) { animation-delay: 0.09s; }
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(3) { animation-delay: 0.14s; }
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(4) { animation-delay: 0.19s; }
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(5) { animation-delay: 0.24s; }
+html:not([data-theme="dark"]) :is(.sc-dock-tile, .sn-card, .approval-card, .directory-entry-card, .directory-metric-card, .folder-card, .material-card, .kpi-card, .support-kpi-card, .billing-kpi-card, .dwg-kpi-card, .rfq-kpi-card, .plan-card, .plan-tier-card, .team-card):nth-child(6) { animation-delay: 0.29s; }
+
+/* Gentle hover lift on interactive tiles & cards */
+html:not([data-theme="dark"]) :is(
+  .sc-dock-tile,
+  .sn-card,
+  .approval-card,
+  .directory-entry-card,
+  .directory-metric-card,
+  .folder-card,
+  .material-card,
+  .support-kpi-card,
+  .billing-kpi-card,
+  .dwg-kpi-card,
+  .rfq-kpi-card,
+  .plan-card,
+  .plan-tier-card,
+  .team-card
+):hover {
+  transform: translateY(-2.5px);
+  border-color: rgba(107, 91, 75, 0.26) !important;
+  box-shadow:
+    0 14px 32px rgba(62, 50, 38, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+/* Staggered table rows across all tables */
+html:not([data-theme="dark"]) .app-content tbody tr {
+  animation: mmRowSlide 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: background-color 0.16s ease;
+}
+
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(1) { animation-delay: 0.1s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(2) { animation-delay: 0.14s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(3) { animation-delay: 0.18s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(4) { animation-delay: 0.22s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(5) { animation-delay: 0.26s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(6) { animation-delay: 0.3s; }
+html:not([data-theme="dark"]) .app-content tbody tr:nth-child(n+7) { animation-delay: 0.34s; }
+
+/* Smooth primary button press feel across pages */
+html:not([data-theme="dark"]) .app-content .btn {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+html:not([data-theme="dark"]) .app-content .btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html:not([data-theme="dark"]) .app-content .btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-theme="dark"]) :is(
+    .page-header,
+    .approvals-header,
+    .tasks-header,
+    .sc-header,
+    .sn-header,
+    .directory-header,
+    .library-header,
+    .reports-header,
+    .support-header,
+    .team-header,
+    .billing-header,
+    .settings-header,
+    .storage-header,
+    .logs-header,
+    .sc-card,
+    .sc-dock-tile,
+    .sc-table-panel,
+    .sn-card,
+    .approval-card,
+    .approvals-card,
+    .approvals-table-card,
+    .approvals-empty-wrap,
+    .tasks-table-wrapper,
+    .tasks-table-card,
+    .task-card,
+    .task-kanban-card,
+    .directory-table-card,
+    .directory-table-wrap,
+    .directory-entry-card,
+    .directory-metric-card,
+    .directory-empty-card,
+    .library-card,
+    .library-table-card,
+    .library-empty-box,
+    .folder-card,
+    .material-card,
+    .reports-card,
+    .reports-table-card,
+    .report-chart-card,
+    .report-panel,
+    .kpi-card,
+    .support-card,
+    .support-kpi-card,
+    .support-empty-box,
+    .team-card,
+    .team-table-card,
+    .billing-card,
+    .billing-kpi-card,
+    .invoices-table-card,
+    .plan-card,
+    .plan-tier-card,
+    .settings-card,
+    .settings-table-wrapper,
+    .storage-card,
+    .storage-table-card,
+    .chat-main-panel,
+    .chat-sidebar-panel,
+    .log-entry-card,
+    .dwg-kpi-card,
+    .dwg-table-card,
+    .rfq-kpi-card,
+    .rfq-table-card
+  ),
+  html:not([data-theme="dark"]) .app-content tbody tr {
+    animation: none !important;
+    transition: none !important;
+  }
+}

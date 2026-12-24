@@ -2055,19 +2055,17 @@ export function DrawingsWorkbench({
                           {isDeleted ? (
                             <Badge variant="danger">Deleted</Badge>
                           ) : (
-                            <select
-                              className="dwg-select"
-                              style={{ width: 'auto', minWidth: '132px', padding: '4px 8px', fontSize: '12px', fontWeight: 600 }}
+                            <Select
+                              size="sm"
+                              className="dwg-status-select"
+                              style={{ width: 'auto', minWidth: '148px' }}
                               value={d.status || 'WIP'}
                               onChange={(e) => handleStatusChange(id, e.target.value)}
-                              title="Change drawing workflow status"
-                            >
-                              {DRAWING_STATUSES.map((st) => (
-                                <option key={st} value={st}>
-                                  {STATUS_BADGE_MAP[st]?.label || st}
-                                </option>
-                              ))}
-                            </select>
+                              options={DRAWING_STATUSES.map((st) => ({
+                                value: st,
+                                label: STATUS_BADGE_MAP[st]?.label || st
+                              }))}
+                            />
                           )}
                         </td>
                         <td>

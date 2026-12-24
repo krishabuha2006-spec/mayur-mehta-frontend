@@ -999,3 +999,94 @@
   background-color: #FFFFFF;
   box-shadow: 0 1px 3px rgba(30, 26, 23, 0.04);
 }
+
+/* Clean Upload Photos Dropzone */
+.lib-upload-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 20px;
+  border: 1.5px dashed #CBBFAD;
+  border-radius: 12px;
+  background-color: #FAF8F5;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lib-upload-dropzone:hover {
+  border-color: #7B6F62;
+  background-color: #F4EFE7;
+}
+
+.lib-upload-dropzone.has-files {
+  border-style: solid;
+  border-color: #B8A996;
+  background-color: #FBF9F5;
+}
+
+.lib-upload-dropzone.is-disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lib-upload-dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lib-upload-dropzone-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background-color: #EFEAE2;
+  color: #6B5B4B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lib-upload-dropzone.has-files .lib-upload-dropzone-icon {
+  background-color: #E7F3EC;
+  color: #2D6A4F;
+}
+
+.lib-upload-dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.lib-upload-dropzone-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1E1A17;
+}
+
+.lib-upload-dropzone-link {
+  color: #6B5B4B;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lib-upload-dropzone-hint {
+  font-size: 12px;
+  color: #8C7F70;
+}
+
+.lib-upload-actions .btn {
+  border-radius: 10px !important;
+  height: 38px !important;
+  padding: 0 18px !important;
+  font-size: 13px !important;
+}

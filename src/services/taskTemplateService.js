@@ -20,6 +20,37 @@ function unwrap(res) {
   return body?.data !== undefined ? body.data : body;
 }
 
+function buildTemplateItems(rawItems) {
+  const usedKeys = new Set();
+  return rawItems
+    .filter((it) => (it?.title || it?.name || '').trim())
+    .map((it, idx) => {
+      const title = String(it.title || it.name).trim();
+      const baseKey = String(it.key || title)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40) || `task_${idx + 1}`;
+      let key = baseKey;
+      let counter = 2;
+      while (usedKeys.has(key)) {
+        key = `${baseKey}_${counter++}`;
+      }
+      usedKeys.add(key);
+
+      return {
+        key,
+        title,
+        ...(it.description?.trim() ? { description: it.description.trim() } : {}),
+        priority: it.priority || 'MEDIUM',
+        estimatedMinutes: Number(it.estimatedMinutes) || 120,
+        ...(Array.isArray(it.checklist) && it.checklist.length > 0
+          ? { checklist: it.checklist.map((c) => (typeof c === 'string' ? c.trim() : c?.title?.trim())).filter(Boolean) }
+          : {})
+      };
+    });
+}
+
 export const taskTemplateService = {
   /**
    * 1. GET /task-templates - List all task templates with filtering
@@ -65,22 +96,10 @@ export const taskTemplateService = {
     const rawItems = Array.isArray(payload.items)
       ? payload.items
       : (Array.isArray(payload.tasks) ? payload.tasks : []);
-    const items = rawItems
-      .filter((it) => (it?.title || it?.name || '').trim())
-      .map((it) => ({
-        title: String(it.title || it.name).trim(),
-        ...(it.description?.trim() ? { description: it.description.trim() } : {}),
-        priority: it.priority || 'MEDIUM',
-        estimatedMinutes: Number(it.estimatedMinutes) || 120,
-        ...(Array.isArray(it.checklist) && it.checklist.length > 0
-          ? { checklist: it.checklist.map((c) => (typeof c === 'string' ? c.trim() : c?.title?.trim())).filter(Boolean) }
-          : {})
-      }));
+    const items = buildTemplateItems(rawItems);
 
     const body = {
       name: payload.name?.trim(),
-      titlePattern: (payload.titlePattern || payload.name || '').trim(),
-      defaultPriority: payload.defaultPriority || 'MEDIUM',
       ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
       items
     };
@@ -98,24 +117,9 @@ export const taskTemplateService = {
       ? payload.items
       : (Array.isArray(payload.tasks) ? payload.tasks : null);
     const body = {
-      ...(payload.name?.trim() ? { name: payload.name.trim(), titlePattern: (payload.titlePattern || payload.name).trim() } : {}),
-      ...(payload.defaultPriority ? { defaultPriority: payload.defaultPriority } : {}),
+      ...(payload.name?.trim() ? { name: payload.name.trim() } : {}),
       ...(payload.description !== undefined ? { description: payload.description?.trim() || '' } : {}),
-      ...(rawItems
-        ? {
-            items: rawItems
-              .filter((it) => (it?.title || it?.name || '').trim())
-              .map((it) => ({
-                title: String(it.title || it.name).trim(),
-                ...(it.description?.trim() ? { description: it.description.trim() } : {}),
-                priority: it.priority || 'MEDIUM',
-                estimatedMinutes: Number(it.estimatedMinutes) || 120,
-                ...(Array.isArray(it.checklist) && it.checklist.length > 0
-                  ? { checklist: it.checklist.map((c) => (typeof c === 'string' ? c.trim() : c?.title?.trim())).filter(Boolean) }
-                  : {})
-              }))
-          }
-        : {})
+      ...(rawItems ? { items: buildTemplateItems(rawItems) } : {})
     };
     const res = await apiClient.patch(`/task-templates/${id}`, body);
     return unwrap(res);

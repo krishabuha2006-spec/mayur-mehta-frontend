@@ -2378,30 +2378,49 @@ export function LibraryPage() {
         size="md"
       >
         <form onSubmit={handleUploadPhotos} className="lib-modal-form">
-          <p className="modal-help-text">
-            Upload high-resolution photographs (JPEG, PNG, WebP). The server processes WebP thumbnails (320px) and previews (1280px) using Sharp with 50MP decode protection. Selections over 10 photos are uploaded automatically in batches of 10.
+          <p className="modal-help-text" style={{ marginBottom: '2px' }}>
+            Upload JPEG, PNG, or WebP photos. Large selections upload automatically in batches of 10.
           </p>
 
-          <input
-            key={uploadModalItem?._id || uploadModalItem?.id || 'upload-closed'}
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setUploadFiles(Array.from(e.target.files || []))}
-            className="file-upload-input"
-            disabled={actionLoading}
-            required
-          />
-
-          {uploadFiles.length > 0 && (
-            <div style={{ fontSize: '12.5px', color: '#6E6256', marginTop: '4px' }}>
-              {uploadProgress
-                ? `Uploading batch ${uploadProgress.batchIndex} of ${uploadProgress.totalBatches} (${uploadFiles.length} total photo${uploadFiles.length > 1 ? 's' : ''})...`
-                : `${uploadFiles.length} photo${uploadFiles.length > 1 ? 's' : ''} selected${uploadFiles.length > 10 ? ` (will upload in ${Math.ceil(uploadFiles.length / 10)} batches)` : ''}.`}
+          <label className={`lib-upload-dropzone ${uploadFiles.length > 0 ? 'has-files' : ''} ${actionLoading ? 'is-disabled' : ''}`}>
+            <input
+              key={uploadModalItem?._id || uploadModalItem?.id || 'upload-closed'}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setUploadFiles(Array.from(e.target.files || []))}
+              disabled={actionLoading}
+              required
+            />
+            <div className="lib-upload-dropzone-icon">
+              {uploadFiles.length > 0 ? <CheckCircle size={22} /> : <ImageIcon size={22} />}
             </div>
-          )}
+            {uploadFiles.length > 0 ? (
+              <div className="lib-upload-dropzone-copy">
+                <span className="lib-upload-dropzone-title">
+                  {uploadProgress
+                    ? `Uploading batch ${uploadProgress.batchIndex} of ${uploadProgress.totalBatches}...`
+                    : `${uploadFiles.length} photo${uploadFiles.length > 1 ? 's' : ''} selected`}
+                </span>
+                <span className="lib-upload-dropzone-hint">
+                  {uploadFiles.length > 10
+                    ? `Will upload in ${Math.ceil(uploadFiles.length / 10)} batches • Click to change`
+                    : 'Click to change selection'}
+                </span>
+              </div>
+            ) : (
+              <div className="lib-upload-dropzone-copy">
+                <span className="lib-upload-dropzone-title">
+                  Drag &amp; drop photos here, or <span className="lib-upload-dropzone-link">Choose Files</span>
+                </span>
+                <span className="lib-upload-dropzone-hint">
+                  Supports JPEG, PNG, and WebP
+                </span>
+              </div>
+            )}
+          </label>
 
-          <div className="modal-actions-bar">
+          <div className="modal-actions-bar lib-upload-actions">
             <Button
               variant="secondary"
               onClick={() => {

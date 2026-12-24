@@ -5,7 +5,7 @@
   gap: 18px;
   width: 100%;
   max-width: 100%;
-  overflow-x: clip;
+  overflow: visible;
   isolation: isolate;
   animation: dashPageFadeIn 0.25s ease-out;
 }
@@ -1552,4 +1552,258 @@
   font-weight: 450;
   color: #7B6F62;
   letter-spacing: -0.005em;
+}
+
+/* ==========================================================================
+   Transparent Frosted Glass UI + Smooth Animations (Existing Studio Theme)
+   ========================================================================== */
+@keyframes dashCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dashHeaderSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dashPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dashWaveDraw {
+  from {
+    stroke-dashoffset: 600;
+    opacity: 0.4;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes dashRingPop {
+  from {
+    opacity: 0;
+    transform: scale(0.84) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.dashboard-page .dashboard-header-banner {
+  animation: dashHeaderSlide 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Transparent frosted glass KPI cards, panels & controls */
+.dashboard-page .dash-kpi-card,
+.dashboard-page .dash-panel {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(238, 230, 218, 0.22) 100%
+  ) !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid rgba(107, 91, 75, 0.16) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.92) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.82) !important;
+  border-radius: 10px !important;
+  box-shadow:
+    0 4px 14px rgba(62, 50, 38, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease,
+    border-color 0.24s ease,
+    background 0.24s ease !important;
+}
+
+.dashboard-page .dash-kpi-card {
+  animation: dashCardRise 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard-page .dash-panel {
+  animation: dashPanelReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Subtle glass shimmer sweep across KPI cards on hover */
+.dashboard-page .dash-kpi-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.dashboard-page .dash-kpi-card:hover::after {
+  transform: translateX(120%);
+}
+
+/* Animated KPI wave sparkline draw-in */
+.dashboard-page .dash-kpi-card svg path {
+  stroke-dasharray: 600;
+  stroke-dashoffset: 0;
+  animation: dashWaveDraw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+/* Animated category / approval mini-rings */
+.dashboard-page .dash-cat-card,
+.dashboard-page .dash-status-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background-color 0.22s ease;
+}
+
+.dashboard-page .dash-cat-card:hover,
+.dashboard-page .dash-status-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(107, 91, 75, 0.28);
+  background-color: rgba(255, 255, 255, 0.52);
+  box-shadow: 0 6px 16px rgba(62, 50, 38, 0.06);
+}
+
+.dashboard-page .dash-cat-card svg,
+.dashboard-page .dash-status-card svg {
+  animation: dashRingPop 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+/* Staggered KPI entrance */
+.dashboard-page .dash-kpi-ribbon .dash-kpi-card:nth-child(1) { animation-delay: 0.05s; }
+.dashboard-page .dash-kpi-ribbon .dash-kpi-card:nth-child(2) { animation-delay: 0.12s; }
+.dashboard-page .dash-kpi-ribbon .dash-kpi-card:nth-child(3) { animation-delay: 0.19s; }
+.dashboard-page .dash-kpi-ribbon .dash-kpi-card:nth-child(4) { animation-delay: 0.26s; }
+.dashboard-page .dash-kpi-ribbon .dash-kpi-card:nth-child(5) { animation-delay: 0.33s; }
+
+/* Staggered panel entrance */
+.dashboard-page .dash-asymmetric-row .dash-panel:nth-child(1) { animation-delay: 0.22s; }
+.dashboard-page .dash-asymmetric-row .dash-panel:nth-child(2) { animation-delay: 0.32s; }
+.dashboard-page .dash-equal-row .dash-panel:nth-child(1) { animation-delay: 0.38s; }
+.dashboard-page .dash-equal-row .dash-panel:nth-child(2) { animation-delay: 0.46s; }
+
+/* View all link smooth arrow slide */
+.dashboard-page .dash-panel-link,
+.dashboard-page .dash-view-all-btn {
+  transition: color 0.18s ease, gap 0.18s ease;
+}
+
+.dashboard-page .dash-panel-link svg,
+.dashboard-page .dash-view-all-btn svg {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dashboard-page .dash-panel-link:hover svg,
+.dashboard-page .dash-view-all-btn:hover svg {
+  transform: translateX(4px);
+}
+
+.dashboard-page .dash-kpi-card:hover {
+  transform: translateY(-4px) !important;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(242, 235, 224, 0.34) 100%
+  ) !important;
+  border-color: rgba(107, 91, 75, 0.28) !important;
+  box-shadow:
+    0 12px 26px rgba(62, 50, 38, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+.dashboard-page .dash-kpi-card .dash-kpi-icon {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dashboard-page .dash-kpi-card:hover .dash-kpi-icon {
+  transform: scale(1.09) rotate(-2deg);
+}
+
+.dashboard-page .dash-panel:hover {
+  border-color: rgba(107, 91, 75, 0.25) !important;
+  box-shadow:
+    0 10px 24px rgba(62, 50, 38, 0.065),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.dashboard-page .dash-quick-action-btn,
+.dashboard-page .dash-refresh-btn,
+.dashboard-page .dash-date-pill {
+  background: rgba(255, 254, 252, 0.42) !important;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(107, 91, 75, 0.16) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    0 4px 14px rgba(62, 50, 38, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease !important;
+}
+
+.dashboard-page .dash-quick-action-btn:hover,
+.dashboard-page .dash-refresh-btn:hover {
+  background: rgba(255, 255, 255, 0.64) !important;
+  border-color: rgba(107, 91, 75, 0.28) !important;
+  transform: translateY(-2px);
+}
+
+.dashboard-page .dash-chart-tooltip {
+  background: rgba(255, 254, 252, 0.72) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-page,
+  .dashboard-page .dashboard-header-banner,
+  .dashboard-page .dash-kpi-card,
+  .dashboard-page .dash-kpi-card::after,
+  .dashboard-page .dash-kpi-card svg path,
+  .dashboard-page .dash-panel,
+  .dashboard-page .dash-cat-card svg,
+  .dashboard-page .dash-status-card svg {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .dashboard-page .dash-kpi-card:hover,
+  .dashboard-page .dash-kpi-card:hover .dash-kpi-icon,
+  .dashboard-page .dash-cat-card:hover,
+  .dashboard-page .dash-status-card:hover,
+  .dashboard-page .dash-quick-action-btn:hover,
+  .dashboard-page .dash-refresh-btn:hover,
+  .dashboard-page .dash-panel-link:hover svg,
+  .dashboard-page .dash-view-all-btn:hover svg {
+    transform: none !important;
+  }
 }
