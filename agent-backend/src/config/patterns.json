@@ -1,0 +1,82 @@
+{
+  "stopWords": [
+    "cancel",
+    "stop",
+    "rehva do",
+    "rehvado",
+    "band karo",
+    "nahi",
+    "રહેવા દો",
+    "બંધ કરો",
+    "રદ"
+  ],
+  "deleteWords": [
+    "delete",
+    "remove",
+    "kadhi nakho",
+    "hatavo",
+    "nikali do",
+    "delete karo",
+    "કાઢી નાખો",
+    "હટાવો",
+    "ડિલીટ"
+  ],
+  "createWords": [
+    "create",
+    "add",
+    "new",
+    "assign",
+    "make",
+    "banavo",
+    "umero",
+    "aapo",
+    "navu",
+    "બનાવો",
+    "ઉમેરો",
+    "નવું",
+    "નવો",
+    "આપો"
+  ],
+  "updateWords": [
+    "update",
+    "change",
+    "mark",
+    "set",
+    "badlo",
+    "complete karo",
+    "completed karo",
+    "karo",
+    "બદલો",
+    "કરો",
+    "પૂરું કરો"
+  ],
+  "readWords": [
+    "show",
+    "list",
+    "find",
+    "get",
+    "what",
+    "how many",
+    "status",
+    "batavo",
+    "joie",
+    "ketla",
+    "ketli",
+    "shu che",
+    "dekhao",
+    "aapo",
+    "બતાવો",
+    "કેટલા",
+    "કેટલી",
+    "શું છે",
+    "જોઈએ"
+  ],
+  "objects": {
+    "task": ["task", "tasks", "deliverable", "deliverables", "kaam", "ટાસ્ક", "કામ"],
+    "project": ["project", "projects", "site", "sites", "પ્રોજેક્ટ"],
+    "contact": ["contact", "contacts", "client", "clients", "vendor", "vendors", "partner", "partners", "number", "phone", "email", "સંપર્ક", "નંબર", "ક્લાયન્ટ"],
+    "user": ["user", "users", "team", "member", "members", "staff", "ટીમ", "સભ્ય"],
+    "seat": ["seat", "seats", "capacity", "limit", "plan", "સીટ"],
+    "file": ["file", "files", "drawing", "drawings", "pdf", "ફાઇલ", "ડ્રોઇંગ"]
+  }
+}

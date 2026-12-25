@@ -1,0 +1,30 @@
+{
+  "project": "mayur-mehta-design",
+  "version": "2.0.0",
+  "timezone": "Asia/Kolkata",
+  "languages": ["en-IN", "gu-IN", "hi-IN", "hinglish"],
+  "features": {
+    "voice": true,
+    "write": true,
+    "calculator": true,
+    "summary": true,
+    "navigation": true,
+    "bulkWrite": false
+  },
+  "limits": {
+    "perUserPerMinute": 45,
+    "maxTextLength": 1000,
+    "pendingConfirmTtlMs": 300000,
+    "chatRetentionDays": 90,
+    "auditRetentionDays": 365
+  },
+  "aiPolicy": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "fallbackModel": "gemini-3.8-flash",
+    "sttModel": "saaras:v4",
+    "ttsModel": "bulbul:v3",
+    "maskPII": true,
+    "storeAudio": false
+  }
+}

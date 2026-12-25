@@ -3,6 +3,7 @@ import { Outlet, Link } from 'react-router-dom';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from '../Header/Header';
 import { UpgradeModal } from '../../common/UpgradeModal/UpgradeModal';
+import { VoiceAssistantWidget } from '../../assistant/VoiceAssistantWidget';
 import { useAuth } from '../../../hooks/useAuth';
 import { COMPANY_STATUS } from '../../../constants/enums';
 import { MESSAGES } from '../../../constants/messages';
@@ -154,6 +155,8 @@ export function AppLayout() {
         onClose={() => setUpgradeModalOpen(false)}
         message={upgradeModalMessage}
       />
+
+      <VoiceAssistantWidget />
     </div>
   );
 }

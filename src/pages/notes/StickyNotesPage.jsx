@@ -46,12 +46,17 @@ export function StickyNotesPage() {
 
   useEffect(() => {
     loadedKeyRef.current = storageKey;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setNotes(saved ? JSON.parse(saved) : []);
-    } catch {
-      setNotes([]);
-    }
+    const reload = () => {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        setNotes(saved ? JSON.parse(saved) : []);
+      } catch {
+        setNotes([]);
+      }
+    };
+    reload();
+    window.addEventListener('mm_sticky_notes_updated', reload);
+    return () => window.removeEventListener('mm_sticky_notes_updated', reload);
   }, [storageKey]);
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState('ALL');
