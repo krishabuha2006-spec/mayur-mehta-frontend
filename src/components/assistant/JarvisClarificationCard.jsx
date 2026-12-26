@@ -1,40 +1,47 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, X } from 'lucide-react';
 
 /**
- * Smart Clarification & Cross-Entity Suggestion Card
- * per JARVIS_FRONTEND_COMPLETE_GUIDE.md Section 5.2.
+ * Smart Clarification & Cross-Entity Disambiguation Card
+ * per JARVIS_Guided_Conversation_Frontend.md Section 3.4 & SF-F21.
+ * Never pre-selects an option; includes explicit "None of these".
  */
-export function JarvisClarificationCard({ candidates = [], onSelectCandidate }) {
+export function JarvisClarificationCard({
+  candidates = [],
+  onSelectCandidate,
+  onNoneSelected
+}) {
   if (!Array.isArray(candidates) || !candidates.length) return null;
   return (
-    <div className="j-preview-card">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className="j-preview-card j-guided-card">
+      <div className="jg-choice-list">
         {candidates.map((c, idx) => (
           <button
             key={`${c.entity || 'item'}-${c.id || idx}`}
             type="button"
-            className="j-chip-link"
-            style={{
-              justifyContent: 'space-between',
-              padding: '10px 12px',
-              borderRadius: 10,
-              width: '100%'
-            }}
+            className="jg-choice-row"
             onClick={() => onSelectCandidate?.(c)}
           >
-            <div style={{ textAlign: 'left' }}>
-              <strong style={{ display: 'block', fontSize: 12.5 }}>
-                {c.label || c.title || String(c)}
-              </strong>
-              {c.meta && (
-                <small style={{ color: 'var(--text-muted, #7B6F62)' }}>{c.meta}</small>
+            <div className="jg-choice-text">
+              <strong>{c.label || c.title || c.name || String(c)}</strong>
+              {(c.meta || c.detail) && (
+                <small>{c.meta || c.detail}</small>
               )}
             </div>
             <ArrowUpRight size={14} />
           </button>
         ))}
       </div>
+      {onNoneSelected && (
+        <button
+          type="button"
+          className="jg-none-btn"
+          onClick={() => onNoneSelected()}
+        >
+          <X size={13} />
+          <span>None of these</span>
+        </button>
+      )}
     </div>
   );
 }

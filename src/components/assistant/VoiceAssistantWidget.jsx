@@ -50,6 +50,7 @@ import { taskService } from '../../services/taskService';
 import { jarvisService } from '../../services/jarvisService';
 import { JarvisMessageRenderer } from './JarvisMessageRenderer';
 import { JarvisCrudPreviewCard } from './JarvisCrudPreviewCard';
+import { JarvisGuidedCard } from './JarvisGuidedCard';
 import { JarvisRolePolicyPanel } from './JarvisRolePolicyPanel';
 import { StudioAgentMascot } from './StudioAgentMascot';
 import { ROUTES } from '../../constants/routes';
@@ -317,6 +318,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [pinnedIds, setPinnedIds] = useState([]);
   const [renamedMap, setRenamedMap] = useState({});
   const [deletedIds, setDeletedIds] = useState([]);
+  const [activeDraftId, setActiveDraftId] = useState('');
+  const [parkedDrafts, setParkedDrafts] = useState([]);
+  const [activeGuidedPayload, setActiveGuidedPayload] = useState(null);
   const [menuThreadId, setMenuThreadId] = useState('');
   const [renamingId, setRenamingId] = useState('');
   const [renameDraft, setRenameDraft] = useState('');
@@ -579,6 +583,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         } catch { }
       }
     }).catch(() => { });
+    jarvisService.getDrafts().then((drafts) => {
+      if (Array.isArray(drafts)) setParkedDrafts(drafts);
+    }).catch(() => { });
     jarvisService.verifyAudit().then(setAuditVerify).catch(() => { });
     jarvisService.getAudit({ page: 1, limit: 25, moduleKey: moduleKeyFilter }).then((a) => setJarvisAudit(a.events || [])).catch(() => { });
     if (isOwnerOrAdmin) {
@@ -590,9 +597,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   }, [auditFilterModule, isOwnerOrAdmin]);
 
   // 100% Backend-Driven Dispatcher (Golden Rule: NO client-side keyword/fuzzy pre-routing!)
-  const executeCommand = useCallback(async (rawText) => {
+  const executeCommand = useCallback(async (rawText, opts = {}) => {
     const clean = String(rawText || '').trim();
-    if (!clean) return;
+    if (!clean && !opts.selectedOption) return;
     if (clean.length > MAX_CHARS) {
       reply(`Message exceeds the ${MAX_CHARS.toLocaleString('en-IN')} character limit. Please shorten it before sending.`, { tone: 'warning' });
       return;
@@ -638,7 +645,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         mode: 'agent',
         language: lang,
         history,
-        sessionId: threadId
+        sessionId: threadId,
+        draftId: opts.draftId || activeDraftId || undefined,
+        selectedOption: opts.selectedOption || undefined,
+        guided: true
       });
       setJarvisStatus('online');
       const replyMeta = {
@@ -653,6 +663,14 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       );
 
       switch (String(res?.type || 'ANSWER').toUpperCase()) {
+        case 'QUESTION':
+        case 'OPTIONAL_OFFER':
+        case 'REVIEW':
+          if (res.draftId) setActiveDraftId(String(res.draftId));
+          setActiveGuidedPayload(res);
+          reply(res.question || res.text || res.reply || 'Please provide the requested details below.', replyMeta);
+          break;
+
         case 'UPLOAD_FORM':
           reply(res.reply || 'Select a project and attach your drawing file below.', {
             ...replyMeta,
@@ -662,11 +680,17 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
           break;
 
         case 'CLARIFICATION':
-          reply(res.reply || 'Please choose an option below:', {
-            ...replyMeta,
-            kind: 'clarification',
-            candidates: Array.isArray(res.candidates) ? res.candidates : []
-          });
+          if (res.draftId || res.choices) {
+            if (res.draftId) setActiveDraftId(String(res.draftId));
+            setActiveGuidedPayload(res);
+            reply(res.question || res.text || res.reply || 'Please choose an option below:', replyMeta);
+          } else {
+            reply(res.reply || 'Please choose an option below:', {
+              ...replyMeta,
+              kind: 'clarification',
+              candidates: Array.isArray(res.candidates) ? res.candidates : []
+            });
+          }
           break;
 
         case 'CONFIRM_REQUIRED':
@@ -798,11 +822,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     }
   }, [executeCommand]);
 
-  const handleConfirmOperation = useCallback(async (operation, formValues) => {
+  const handleConfirmOperation = useCallback(async (operation, formValues, typedConfirm) => {
     if (!operation) return;
     if (operation.expiresAt && new Date(operation.expiresAt).getTime() < Date.now()) {
-      setPendingOp(null);
-      reply('That preview expired. Please run the command again.', { tone: 'warning' });
+      reply('That preview expired. Press Refresh review to get a fresh expiry timer.', { tone: 'warning' });
       return;
     }
     setBusy(true);
@@ -811,6 +834,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         id: operation.id || operation.operationId,
         decision: 'CONFIRM',
         params: formValues,
+        ...(typedConfirm ? { typedConfirm } : {}),
         idempotencyKey: operation.idempotencyKey
       });
       logActivity(operation.toolName || 'jarvis.confirm', 'COMPLETE', operation.title || operation.entity || 'Confirmed');
@@ -1529,6 +1553,51 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                 </div>
               )}
 
+              {parkedDrafts.length > 0 && !activeGuidedPayload && (
+                <div className="jg-parked-banner" role="status">
+                  <span className="jg-parked-text">
+                    <strong>Unfinished:</strong> {parkedDrafts[0].actionLabel || parkedDrafts[0].title || parkedDrafts[0].action || 'Draft'}
+                  </span>
+                  <div className="jg-parked-actions">
+                    <button
+                      type="button"
+                      className="j-btn-primary"
+                      disabled={busy}
+                      onClick={async () => {
+                        const dId = parkedDrafts[0].id || parkedDrafts[0]._id;
+                        if (!dId) return;
+                        setBusy(true);
+                        try {
+                          const res = await jarvisService.resumeDraft(dId);
+                          setActiveDraftId(String(dId));
+                          if (res?.type) setActiveGuidedPayload(res);
+                          setParkedDrafts((prev) => prev.filter((d) => (d.id || d._id) !== dId));
+                        } catch (err) {
+                          reply(extractErrorMessage(err, 'Could not resume draft.'), { tone: 'error' });
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Continue
+                    </button>
+                    <button
+                      type="button"
+                      className="j-btn-ghost"
+                      disabled={busy}
+                      onClick={async () => {
+                        const dId = parkedDrafts[0].id || parkedDrafts[0]._id;
+                        if (!dId) return;
+                        try { await jarvisService.cancelDraft(dId); } catch { }
+                        setParkedDrafts((prev) => prev.filter((d) => (d.id || d._id) !== dId));
+                      }}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {activeView === 'policies' ? (
                 <div className="va-body">
                   <JarvisRolePolicyPanel
@@ -1960,6 +2029,114 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       busy={busy}
                       onConfirm={handleConfirmOperation}
                       onCancel={handleCancelOperation}
+                      onRefreshReview={async (op) => {
+                        const targetDraftId = op?.draftId || activeDraftId;
+                        if (!targetDraftId) {
+                          if (lastUserCommand) executeCommand(lastUserCommand);
+                          return;
+                        }
+                        setBusy(true);
+                        try {
+                          const refreshed = await jarvisService.reviewDraft(targetDraftId);
+                          setActiveGuidedPayload(refreshed);
+                          setPendingOp(null);
+                        } catch (err) {
+                          reply(extractErrorMessage(err, 'Could not refresh review.'), { tone: 'error' });
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  )}
+
+                  {activeGuidedPayload && (
+                    <JarvisGuidedCard
+                      payload={activeGuidedPayload}
+                      busy={busy}
+                      onSelectChoice={({ draftId, fieldKey, id, name }) => {
+                        executeCommand(name, {
+                          draftId,
+                          selectedOption: { key: fieldKey, value: id }
+                        });
+                      }}
+                      onSubmitAnswer={({ draftId, value }) => {
+                        executeCommand(String(value), { draftId });
+                      }}
+                      onSkip={(draftId) => executeCommand('skip', { draftId })}
+                      onEditField={async (draftId, item) => {
+                        const key = item?.key || item?.fieldKey;
+                        if (!draftId || !key) return;
+                        setBusy(true);
+                        try {
+                          const res = await jarvisService.patchDraftField(draftId, key, null);
+                          if (res && res.type) setActiveGuidedPayload(res);
+                          else executeCommand(`change ${item.label || key}`, { draftId });
+                        } catch {
+                          executeCommand(`change ${item.label || key}`, { draftId });
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      onEditAsForm={(payload) => {
+                        setPendingOp({
+                          id: payload.operationId || payload.draftId,
+                          draftId: payload.draftId,
+                          actionType: payload.actionType || 'CREATE',
+                          entity: payload.entity || '',
+                          title: payload.actionTitle || 'Edit as form',
+                          expiresAt: payload.expiresAt,
+                          buttonLabel: payload.buttonLabel || payload.actionLabel,
+                          editableFields: (payload.fields || []).map((f) => ({
+                            key: f.key || f.label,
+                            label: f.label || f.key,
+                            type: f.inputType === 'date' ? 'date' : f.inputType === 'long text' ? 'textarea' : 'text',
+                            value: f.source === 'default' ? '' : (f.value ?? ''),
+                            required: Boolean(f.required)
+                          }))
+                        });
+                        setActiveGuidedPayload(null);
+                      }}
+                      onRefreshReview={async (draftId) => {
+                        if (!draftId) return;
+                        setBusy(true);
+                        try {
+                          const refreshed = await jarvisService.reviewDraft(draftId);
+                          setActiveGuidedPayload(refreshed);
+                        } catch (err) {
+                          reply(extractErrorMessage(err, 'Could not refresh review.'), { tone: 'error' });
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      onConfirmReview={async (payload, typedConfirm) => {
+                        setBusy(true);
+                        try {
+                          const out = await jarvisService.confirmOperation({
+                            id: payload.operationId || payload.draftId,
+                            decision: 'CONFIRM',
+                            typedConfirm,
+                            idempotencyKey: `guided_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+                          });
+                          setActiveGuidedPayload(null);
+                          setActiveDraftId('');
+                          setParkedDrafts((prev) => prev.filter((d) => (d.id || d._id) !== payload.draftId));
+                          reply(out?.reply || out?.message || 'Done!', { tone: 'success' });
+                        } catch (err) {
+                          reply(extractErrorMessage(err, 'Could not confirm action.'), { tone: 'error' });
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      onCancelDraft={async (draftId) => {
+                        if (draftId) {
+                          try { await jarvisService.cancelDraft(draftId); } catch { }
+                        }
+                        setActiveGuidedPayload(null);
+                        setActiveDraftId('');
+                        setParkedDrafts((prev) => prev.filter((d) => (d.id || d._id) !== draftId));
+                        reply('Cancelled.');
+                      }}
+                      onNoneSelected={(draftId) => executeCommand('none of these', { draftId })}
                     />
                   )}
 

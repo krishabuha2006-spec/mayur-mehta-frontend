@@ -14,24 +14,44 @@ export const jarvisService = {
    * 1. POST /jarvis/chat — Main 2-Pass Gemini 2.5 Flash Brain endpoint.
    * Returns 1 of 8 types: ANSWER | PLAN | RESULT | ANALYTICS | DIAGRAM | UPLOAD_FORM | CLARIFICATION | CONFIRM_REQUIRED
    */
-  chat: async ({ message, mode = 'agent', language = 'en-IN', history = [], context } = {}) => {
+  chat: async ({
+    message,
+    mode = 'agent',
+    language = 'en-IN',
+    history = [],
+    context,
+    sessionId,
+    draftId,
+    conversationId,
+    selectedOption,
+    guided = true
+  } = {}) => {
     const body = {
       message: String(message || '').trim(),
       mode,
       language,
-      history: Array.isArray(history) ? history.slice(-6) : []
+      history: Array.isArray(history) ? history.slice(-6) : [],
+      guided
     };
     if (context && typeof context === 'object') body.context = context;
+    if (sessionId) body.sessionId = sessionId;
+    if (draftId) body.draftId = draftId;
+    if (conversationId) body.conversationId = conversationId;
+    if (selectedOption && typeof selectedOption === 'object') body.selectedOption = selectedOption;
     const res = await apiClient.post('/jarvis/chat', body, { timeout: 25000 });
     return unwrap(res);
   },
 
   /**
-   * 2. POST /jarvis/operations/:id/confirm — Confirm (with edited params) or reject pending write.
+   * 2. POST /jarvis/operations/:id/confirm — Confirm (with edited params / typedConfirm) or reject pending write.
    */
-  confirmOperation: async ({ id, decision = 'CONFIRM', params, idempotencyKey }) => {
+  confirmOperation: async ({ id, decision = 'CONFIRM', params, typedConfirm, idempotencyKey }) => {
     const headers = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {};
-    const body = { decision, ...(params !== undefined ? { params } : {}) };
+    const body = {
+      decision,
+      ...(params !== undefined ? { params } : {}),
+      ...(typedConfirm ? { typedConfirm } : {})
+    };
     const res = await apiClient.post(
       `/jarvis/operations/${encodeURIComponent(id)}/confirm`,
       body,
@@ -39,6 +59,36 @@ export const jarvisService = {
     );
     return unwrap(res);
   },
+
+  /**
+   * Guided Conversation APIs (JARVIS_GUIDED_CONVERSATION_GUIDE.md Section 2)
+   */
+  getSchemas: async (language = 'en-IN') =>
+    unwrap(await apiClient.get('/jarvis/schemas', { params: { language }, silent: true })),
+
+  getDrafts: async () => {
+    const res = await apiClient.get('/jarvis/drafts', { silent: true });
+    const data = unwrap(res);
+    return Array.isArray(data) ? data : (data?.drafts || data?.items || []);
+  },
+
+  getDraft: async (id) =>
+    unwrap(await apiClient.get(`/jarvis/drafts/${encodeURIComponent(id)}`, { silent: true })),
+
+  patchDraftField: async (id, key, value) =>
+    unwrap(await apiClient.patch(`/jarvis/drafts/${encodeURIComponent(id)}/fields/${encodeURIComponent(key)}`, { value })),
+
+  reviewDraft: async (id) =>
+    unwrap(await apiClient.post(`/jarvis/drafts/${encodeURIComponent(id)}/review`, {})),
+
+  parkDraft: async (id) =>
+    unwrap(await apiClient.post(`/jarvis/drafts/${encodeURIComponent(id)}/park`, {})),
+
+  resumeDraft: async (id) =>
+    unwrap(await apiClient.post(`/jarvis/drafts/${encodeURIComponent(id)}/resume`, {})),
+
+  cancelDraft: async (id) =>
+    unwrap(await apiClient.post(`/jarvis/drafts/${encodeURIComponent(id)}/cancel`, {})),
 
   /**
    * 3. GET /jarvis/operations/:id — Get one operation's status.
