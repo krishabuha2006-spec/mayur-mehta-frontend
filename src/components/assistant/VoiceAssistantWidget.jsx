@@ -39,7 +39,9 @@ import {
   Pin,
   Search,
   MessageSquare,
-  Download
+  Download,
+  MoreVertical,
+  Pencil
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useVoiceRecognition, speakText } from '../../hooks/useVoiceRecognition';
@@ -313,6 +315,12 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [historyThreads, setHistoryThreads] = useState([]);
   const [pinnedIds, setPinnedIds] = useState([]);
+  const [renamedMap, setRenamedMap] = useState({});
+  const [deletedIds, setDeletedIds] = useState([]);
+  const [menuThreadId, setMenuThreadId] = useState('');
+  const [renamingId, setRenamingId] = useState('');
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [activeThreadId, setActiveThreadId] = useState('');
   const activeThreadIdRef = useRef('');
@@ -554,6 +562,20 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         try {
           const parsed = typeof pinPref.value === 'string' ? JSON.parse(pinPref.value) : pinPref.value;
           if (Array.isArray(parsed)) setPinnedIds(parsed.map(String));
+        } catch { }
+      }
+      const renamePref = list.find((m) => (m.key || m.name) === 'renamedChats');
+      if (renamePref?.value) {
+        try {
+          const parsed = typeof renamePref.value === 'string' ? JSON.parse(renamePref.value) : renamePref.value;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) setRenamedMap(parsed);
+        } catch { }
+      }
+      const deletePref = list.find((m) => (m.key || m.name) === 'deletedChats');
+      if (deletePref?.value) {
+        try {
+          const parsed = typeof deletePref.value === 'string' ? JSON.parse(deletePref.value) : deletePref.value;
+          if (Array.isArray(parsed)) setDeletedIds(parsed.map(String));
         } catch { }
       }
     }).catch(() => { });
@@ -866,6 +888,13 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     }
   }, [lastUndo, logActivity, reply]);
 
+  const executeCommandRef = useRef(null);
+  executeCommandRef.current = executeCommand;
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const rateLimitSecRef = useRef(0);
+  rateLimitSecRef.current = rateLimitSec;
+
   const {
     isSupported,
     isListening,
@@ -881,17 +910,25 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     useSarvam: false,
     user,
     onFinalTranscript: async (transcript) => {
-      let finalText = transcript;
+      let finalText = String(transcript || '').trim();
+      if (!finalText) return;
       try {
-        const res = await jarvisService.transcribeSpeech({ text: transcript, language: lang });
+        const res = await jarvisService.transcribeSpeech({ text: finalText, language: lang });
         if (res?.text || res?.transcript) {
           finalText = String(res.text || res.transcript).trim();
         }
       } catch {
         // non-fatal fallback to browser transcript
       }
-      setInputText(finalText);
-      inputRef.current?.focus();
+      if (!finalText) return;
+      // Avoid duplicate sends if a request is already in flight or rate-limited
+      if (busyRef.current || rateLimitSecRef.current > 0) {
+        setInputText(finalText);
+        inputRef.current?.focus();
+        return;
+      }
+      // Auto-send spoken query straight to the AI agent (no manual Enter needed)
+      await executeCommandRef.current?.(finalText);
     }
   });
 
@@ -1055,7 +1092,97 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       jarvisService.savePreference('pinnedChats', JSON.stringify(next)).catch(() => { });
       return next;
     });
+    setMenuThreadId('');
   }, []);
+
+  const handleStartRename = useCallback((thread, e) => {
+    if (e) e.stopPropagation();
+    setMenuThreadId('');
+    setConfirmDeleteId('');
+    setRenamingId(thread.id);
+    setRenameDraft(String(renamedMap[thread.id] || thread.title || ''));
+  }, [renamedMap]);
+
+  const handleSaveRename = useCallback((threadId) => {
+    const trimmed = renameDraft.trim();
+    if (trimmed) {
+      setRenamedMap((prev) => {
+        const next = { ...prev, [threadId]: trimmed.slice(0, 60) };
+        jarvisService.savePreference('renamedChats', JSON.stringify(next)).catch(() => { });
+        return next;
+      });
+    }
+    setRenamingId('');
+    setRenameDraft('');
+  }, [renameDraft]);
+
+  const handleExportThread = useCallback((thread, e) => {
+    if (e) e.stopPropagation();
+    setMenuThreadId('');
+    const displayTitle = String(renamedMap[thread.id] || thread.title || 'Conversation');
+    const lines = [
+      `# ${displayTitle}`,
+      `Exported: ${new Date().toLocaleString()}`,
+      ''
+    ];
+    for (const msg of thread.messages || []) {
+      const role = msg.from === 'user' ? 'You' : 'Mayur Mehta AI Voice Assistant';
+      lines.push(`## ${role}`);
+      lines.push(String(msg.text || msg.reply || '').trim() || '(no text)');
+      if (msg.diagram?.mermaidCode) {
+        lines.push('', '```mermaid', msg.diagram.mermaidCode, '```');
+      }
+      lines.push('');
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chat';
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.download = `${slug}-${stamp}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [renamedMap]);
+
+  const handleDeleteThread = useCallback((threadId, e) => {
+    if (e) e.stopPropagation();
+    setDeletedIds((prev) => {
+      const next = prev.includes(threadId) ? prev : [...prev, threadId];
+      jarvisService.savePreference('deletedChats', JSON.stringify(next)).catch(() => { });
+      return next;
+    });
+    setPinnedIds((prev) => {
+      if (!prev.includes(threadId)) return prev;
+      const next = prev.filter((id) => id !== threadId);
+      jarvisService.savePreference('pinnedChats', JSON.stringify(next)).catch(() => { });
+      return next;
+    });
+    if (activeThreadId === threadId) {
+      setActiveThreadId('');
+      setMessages([]);
+      setPendingOp(null);
+    }
+    setConfirmDeleteId('');
+    setMenuThreadId('');
+  }, [activeThreadId]);
+
+  useEffect(() => {
+    if (!menuThreadId) return undefined;
+    const closeMenu = () => {
+      setMenuThreadId('');
+      setConfirmDeleteId('');
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') closeMenu();
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuThreadId]);
 
   const handleOpenThread = useCallback((thread) => {
     const msgs = Array.isArray(thread.messages) && thread.messages.length > 0
@@ -2106,12 +2233,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                 <div className="sa-ed-scroll">
                   {(() => {
                     const q = historySearch.trim().toLowerCase();
+                    const visibleThreads = historyThreads
+                      .filter((t) => !deletedIds.includes(t.id))
+                      .map((t) => ({
+                        ...t,
+                        title: renamedMap[t.id] || t.title
+                      }));
                     const filtered = q
-                      ? historyThreads.filter((t) =>
+                      ? visibleThreads.filter((t) =>
                         t.title.toLowerCase().includes(q) ||
                         (t.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q))
                       )
-                      : historyThreads;
+                      : visibleThreads;
                     const pinned = filtered.filter((t) => pinnedIds.includes(t.id));
                     const unpinned = filtered.filter((t) => !pinnedIds.includes(t.id));
 
@@ -2133,6 +2266,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                     const renderRow = (thread) => {
                       const isPinned = pinnedIds.includes(thread.id);
                       const isActive = activeThreadId === thread.id && messages.length > 0;
+                      const isMenuOpen = menuThreadId === thread.id;
+                      const isRenaming = renamingId === thread.id;
+                      const isConfirmDel = confirmDeleteId === thread.id;
                       const msgCount = (thread.messages || []).length;
                       const timeStr = thread.updatedAt
                         ? new Date(thread.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
@@ -2140,11 +2276,14 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       return (
                         <div
                           key={thread.id}
-                          className={`sa-ed-row ${isActive ? 'is-active' : ''}`}
-                          onClick={() => handleOpenThread(thread)}
+                          className={`sa-ed-row ${isActive ? 'is-active' : ''} ${isMenuOpen ? 'is-menu-open' : ''}`}
+                          onClick={() => {
+                            if (!isRenaming) handleOpenThread(thread);
+                          }}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
+                            if (isRenaming) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               handleOpenThread(thread);
@@ -2152,21 +2291,109 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                           }}
                         >
                           <div className="sa-ed-row-main">
-                            <span className="sa-ed-row-title">{thread.title}</span>
+                            {isRenaming ? (
+                              <input
+                                type="text"
+                                className="sa-ed-rename-input"
+                                value={renameDraft}
+                                autoFocus
+                                maxLength={60}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => setRenameDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === 'Enter') handleSaveRename(thread.id);
+                                  if (e.key === 'Escape') {
+                                    setRenamingId('');
+                                    setRenameDraft('');
+                                  }
+                                }}
+                                onBlur={() => handleSaveRename(thread.id)}
+                                aria-label="Rename conversation"
+                              />
+                            ) : (
+                              <span className="sa-ed-row-title">
+                                {isPinned && <Pin size={10} className="sa-ed-title-pin" />}
+                                {thread.title}
+                              </span>
+                            )}
                             <span className="sa-ed-row-meta">
                               {msgCount} {msgCount === 1 ? 'msg' : 'msgs'}
                               {timeStr ? ` · ${timeStr}` : ''}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            className={`sa-ed-pin ${isPinned ? 'is-pinned' : ''}`}
-                            title={isPinned ? 'Unpin' : 'Pin'}
-                            aria-label={isPinned ? 'Unpin chat' : 'Pin chat'}
-                            onClick={(e) => handleTogglePin(thread.id, e)}
-                          >
-                            <Pin size={12} />
-                          </button>
+                          <div className="sa-ed-menu-wrap" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className={`sa-ed-more-btn ${isMenuOpen ? 'is-active' : ''}`}
+                              title="More options"
+                              aria-label="Conversation options"
+                              aria-expanded={isMenuOpen}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId('');
+                                setMenuThreadId((prev) => (prev === thread.id ? '' : thread.id));
+                              }}
+                            >
+                              <MoreVertical size={14} />
+                            </button>
+                            {isMenuOpen && (
+                              <div className="sa-ed-menu" role="menu">
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="sa-ed-menu-item"
+                                  onClick={(e) => handleTogglePin(thread.id, e)}
+                                >
+                                  <Pin size={13} />
+                                  <span>{isPinned ? 'Unpin' : 'Pin'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="sa-ed-menu-item"
+                                  onClick={(e) => handleStartRename(thread, e)}
+                                >
+                                  <Pencil size={13} />
+                                  <span>Rename</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="sa-ed-menu-item"
+                                  onClick={(e) => handleExportThread(thread, e)}
+                                >
+                                  <Download size={13} />
+                                  <span>Export (.md)</span>
+                                </button>
+                                <div className="sa-ed-menu-sep" />
+                                {isConfirmDel ? (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="sa-ed-menu-item is-danger is-confirm"
+                                    onClick={(e) => handleDeleteThread(thread.id, e)}
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Confirm Delete</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="sa-ed-menu-item is-danger"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setConfirmDeleteId(thread.id);
+                                    }}
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Delete</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       );
                     };
