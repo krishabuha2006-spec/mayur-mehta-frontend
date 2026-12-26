@@ -119,6 +119,14 @@ export const APP_NAVIGATION = [
     permission: null
   },
   {
+    id: 'nav-agent',
+    label: 'AI Voice Assistant',
+    iconKey: 'Bot',
+    route: ROUTES.AGENT,
+    order: 11.5,
+    permission: null
+  },
+  {
     id: 'nav-9',
     label: 'Team',
     iconKey: 'Users',

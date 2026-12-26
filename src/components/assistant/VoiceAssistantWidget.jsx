@@ -4,18 +4,12 @@ import {
   Mic,
   MicOff,
   X,
-  Send,
   Volume2,
   VolumeX,
   Check,
   AlertCircle,
   RotateCcw,
-  Trash2,
-  ExternalLink,
   ShieldCheck,
-  Loader2,
-  Maximize2,
-  Minimize2,
   CheckSquare,
   FolderKanban,
   StickyNote,
@@ -23,104 +17,196 @@ import {
   Compass,
   Play,
   ArrowUp,
-  ArrowUpRight,
   LayoutGrid,
   BookOpen,
   Activity,
-  Sparkles
+  BarChart3,
+  GitBranch,
+  Upload,
+  Shield,
+  ArrowDown,
+  Trash2,
+  Plus,
+  Sparkles,
+  Brain,
+  Sliders,
+  Maximize2,
+  Clock,
+  FileText,
+  Layers,
+  CheckCircle2,
+  Send,
+  Pin,
+  Search,
+  MessageSquare,
+  Download
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useVoiceRecognition, speakText } from '../../hooks/useVoiceRecognition';
-import { parseVoiceCommand, getTodayKolkataYmd } from '../../utils/voiceCommandParser';
-import { taskService } from '../../services/taskService';
 import { projectService } from '../../services/projectService';
-import { directoryService } from '../../services/directoryService';
-import { teamService } from '../../services/teamService';
-import { agentBackendService } from '../../services/agentService';
+import { taskService } from '../../services/taskService';
+import { jarvisService } from '../../services/jarvisService';
+import { JarvisMessageRenderer } from './JarvisMessageRenderer';
+import { JarvisCrudPreviewCard } from './JarvisCrudPreviewCard';
+import { JarvisRolePolicyPanel } from './JarvisRolePolicyPanel';
+import { StudioAgentMascot } from './StudioAgentMascot';
 import { ROUTES } from '../../constants/routes';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import './VoiceAssistantWidget.css';
 
-const CAPABILITY_GROUPS = [
-  {
-    id: 'tasks',
-    icon: CheckSquare,
-    title: 'Tasks & Deadlines',
-    desc: 'Read, create, update, or soft-delete tasks with preview confirm.',
-    commands: ['Show my tasks today', 'Create task site visit for tomorrow']
-  },
-  {
-    id: 'projects',
-    icon: FolderKanban,
-    title: 'Projects & Status',
-    desc: 'Filter active, pending, or completed studio projects live.',
-    commands: ['Show pending projects', 'Open projects']
-  },
-  {
-    id: 'notes',
-    icon: StickyNote,
-    title: 'Notes & Navigation',
-    desc: 'Add sticky notes or jump straight to any Studio page.',
-    commands: ['Create sticky note call client', 'Open dashboard']
-  },
-  {
-    id: 'team',
-    icon: Users,
-    title: 'Directory & Team',
-    desc: 'Check seat usage, contacts, vendors, and team members.',
-    commands: ['How many seats left', 'Show contacts']
-  }
+const MAX_CHARS = 3000;
+const LANG_CACHE_KEY = 'mm_jarvis_lang';
+
+const LANG_OPTIONS = [
+  { code: 'en-IN', label: 'EN', voiceCode: 'en-IN', placeholder: 'Ask Mayur Mehta AI anything...' },
+  { code: 'gu-IN', label: 'GU', voiceCode: 'gu-IN', placeholder: 'ગુજરાતી અથવા English માં લખો...' },
+  { code: 'hi-IN', label: 'HI', voiceCode: 'hi-IN', placeholder: 'हिंदी या English में लिखें...' },
+  { code: 'hinglish', label: 'Hinglish', voiceCode: 'en-IN', placeholder: 'Hinglish / Gujlish mein likhein...' }
 ];
+
+function sanitizeAssistantBranding(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/\bNexAlliance\s+JARVIS\b/gi, 'Mayur Mehta AI Voice Assistant')
+    .replace(/\bNexAlliance\b/gi, 'Mayur Mehta')
+    .replace(/\bJARVIS\b/gi, 'Mayur Mehta AI');
+}
 
 const COMMAND_GUIDE = [
   {
-    category: 'Navigation (Instant)',
+    category: 'Analytics & Diagrams',
     items: [
-      { label: 'Open Dashboard', cmd: 'Open dashboard', note: 'EN / GU: dashboard kholo' },
-      { label: 'Open Projects', cmd: 'Open projects', note: 'EN / GU: projects kholo' },
-      { label: 'Open Master Task', cmd: 'Open tasks', note: 'EN / GU: tasks kholo' },
-      { label: 'Open Team & Seats', cmd: 'Open teams', note: 'Plural & singular supported' },
-      { label: 'Open Sticky Notes', cmd: 'Open sticky notes', note: 'Jump to personal/project notes' },
-      { label: 'Open Directory', cmd: 'Open directory', note: 'Clients, vendors & partners' },
-      { label: 'Open Drawings / RFQ', cmd: 'Open drawings', note: 'Also: open procurement, open settings' }
+      { label: 'Project Summary Charts', cmd: 'give me summary of all project', note: 'KPIs + Animated Charts + Excel' },
+      { label: 'Project Workflow', cmd: 'give me project flow', note: 'Interactive Mermaid SVG + Zoom' },
+      { label: 'Core ER Diagram', cmd: 'show ER diagram', note: 'Full Studio schema diagram' },
+      { label: 'Approval Workflow', cmd: 'show approval workflow', note: 'State lifecycle diagram' }
     ]
   },
   {
-    category: 'Tasks (Read & Mutate)',
+    category: 'Full CRUD & Uploads (2-Pass Gemini)',
     items: [
-      { label: 'Today’s Tasks', cmd: 'Show my tasks today', note: 'Asia/Kolkata date aware' },
-      { label: 'Create Task', cmd: 'Create task site visit for tomorrow', note: 'Editable preview before save' },
-      { label: 'Update Status', cmd: 'Mark site visit completed', note: 'Old vs New diff + Undo' }
+      { label: 'Upload Drawing', cmd: 'upload a drawing', note: 'Opens project dropdown + file uploader' },
+      { label: 'Create Project', cmd: 'create a project', note: 'Editable preview → Confirm' },
+      { label: 'Create Task', cmd: 'create a task', note: 'Live project dropdown + Confirm' },
+      { label: 'Invite Team User', cmd: 'create a user', note: 'OWNER / ADMIN only' },
+      { label: 'Smart Update Match', cmd: 'task "testing demo" change priority high', note: 'Cross-entity suggestion if needed' }
     ]
   },
   {
-    category: 'Sticky Notes (Live Sync)',
+    category: 'Reads, Math & Navigation',
     items: [
-      { label: 'Quick Note', cmd: 'Add one sticky notes', note: 'Opens editable note preview' },
-      { label: 'Titled Note', cmd: 'Create sticky note review marble quote', note: 'Saves straight to Sticky Notes' }
-    ]
-  },
-  {
-    category: 'Studio Data & Team',
-    items: [
-      { label: 'Pending Projects', cmd: 'Show pending projects', note: 'Searches live project list' },
-      { label: 'Seat Capacity', cmd: 'How many seats left', note: 'Shows Used / Limit / Available' },
-      { label: 'Contacts Lookup', cmd: 'Show contacts', note: 'Searches clients & partners' },
-      { label: 'Team List', cmd: 'List team members', note: 'Owner / Admin only' }
+      { label: 'List All Projects', cmd: 'give me a projects', note: 'Live MongoDB projects' },
+      { label: 'My Tasks Today', cmd: 'show my tasks today', note: 'Live task list' },
+      { label: 'Pending Approvals', cmd: 'show pending approvals', note: 'Client approval queue' },
+      { label: 'Open Dashboard', cmd: 'open dashboard', note: 'Typo-tolerant auto-minimize' },
+      { label: 'GST Calculator', cmd: '18% GST on 50000', note: '₹50,000 + ₹9,000 = ₹59,000' },
+      { label: 'Seat Status', cmd: 'how many seats left', note: 'Used / Limit / Available' }
     ]
   }
 ];
 
-const MODE_HINTS = {
-  chat: 'Chat mode: read-only data lookup & Q&A. Changes are paused.',
-  plan: 'Plan mode: generates a step-by-step plan without saving changes.',
-  agent: 'Agent mode: runs live reads and opens Confirm previews for writes.'
-};
-
+const AGENT_HINT = 'Agent mode: 2-Pass Gemini Brain with Preview + Confirm, Uploads, Charts & Diagrams.';
+const AGENT_PERSONAS = [
+  {
+    id: 'studio',
+    name: 'Studio Agent',
+    subtitle: 'Architectural workflow, CRUD previews, charts, and workspace actions across your studio.',
+    icon: Sparkles,
+    starter: 'give me summary of all project'
+  },
+  {
+    id: 'task',
+    name: 'Task Agent',
+    subtitle: 'Create, filter, and update deliverables, priorities, and deadlines with preview approval.',
+    icon: CheckSquare,
+    starter: 'show my tasks today'
+  },
+  {
+    id: 'project',
+    name: 'Project Agent',
+    subtitle: 'Portfolio overview, project flows, timelines, and status transitions across commissions.',
+    icon: FolderKanban,
+    starter: 'give me a projects'
+  },
+  {
+    id: 'analytics',
+    name: 'Analytics Agent',
+    subtitle: 'KPIs, animated charts, ER/workflow diagrams, and Excel exports from live studio records.',
+    icon: BarChart3,
+    starter: 'give me project flow'
+  },
+  {
+    id: 'drawings',
+    name: 'Drawings Agent',
+    subtitle: 'Slot-filling PDF, DWG, and render uploads linked directly to active studio projects.',
+    icon: Upload,
+    starter: 'upload a drawing'
+  }
+];
+const QUICK_TRIGGERS = [
+  { title: "Today's pending tasks", schedule: 'Live · Master Task', cmd: 'show my tasks today', icon: CheckSquare },
+  { title: 'Project summary charts', schedule: 'Live · Analytics & Excel', cmd: 'give me summary of all project', icon: BarChart3 },
+  { title: 'Pending approvals queue', schedule: 'Live · Client Portal', cmd: 'show pending approvals', icon: ShieldCheck }
+];
 const getItemId = (item) => item?._id || item?.id || '';
 
-function formatStatus(val) {
-  return String(val || 'TODO').replace(/_/g, ' ');
+function mapToolToPageLink(tool = '') {
+  const t = String(tool).toLowerCase();
+  if (t.includes('project')) return { label: 'Open Projects', to: ROUTES.PROJECTS };
+  if (t.includes('task')) return { label: 'Open Master Tasks', to: ROUTES.TASKS };
+  if (t.includes('drawing')) return { label: 'Open Drawings', to: ROUTES.DRAWINGS };
+  if (t.includes('approval')) return { label: 'Open Approvals', to: ROUTES.APPROVALS };
+  if (t.includes('client') || t.includes('directory') || t.includes('partner')) return { label: 'Open Directory', to: ROUTES.DIRECTORY };
+  if (t.includes('team') || t.includes('seat')) return { label: 'Open Team', to: ROUTES.TEAM };
+  if (t.includes('lead')) return { label: 'Open Dashboard', to: ROUTES.DASHBOARD };
+  return undefined;
+}
+
+function mapToolItemsToRows(tool = '', items = []) {
+  const t = String(tool).toLowerCase();
+  const basePath = mapToolToPageLink(tool)?.to || ROUTES.DASHBOARD;
+  // F-09: No 12-row slice limit — JarvisMessageRenderer paginates 100+ rows at 25/page!
+  return items.map((row, idx) => {
+    const id = getItemId(row) || `${idx}`;
+    const isProj = t.includes('project');
+    return {
+      id,
+      title: row.title || row.name || row.label || row.projectCode || row.taskNo || row.code || `Item ${idx + 1}`,
+      meta: [
+        row.projectCode || row.taskNo || row.code,
+        row.email,
+        row.role,
+        row.priority,
+        row.dueDate ? String(row.dueDate).slice(0, 10) : ''
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      badge: row.status ? String(row.status).replace(/_/g, ' ') : '',
+      badgeTone: /done|complete|active|approved/i.test(String(row.status || '')) ? 'success' : 'neutral',
+      to: isProj && getItemId(row) ? `/projects/${getItemId(row)}` : basePath
+    };
+  });
+}
+
+function HairlineMark({ size = 18 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+      <path d="M12 12l8-4.5" />
+      <path d="M12 12v9" />
+      <path d="M12 12L4 7.5" />
+    </svg>
+  );
 }
 
 /**
@@ -139,13 +225,7 @@ function renderInline(text, keyPrefix = 'i') {
   });
 }
 
-/**
- * Safe structured Markdown block renderer for professional agent replies.
- * Handles headings, numbered lists (even when compacted inline like "1. ... 2. ..."),
- * bullet lists, bold, inline code, and clean paragraph spacing.
- */
 function RichAgentMessage({ text }) {
-  // Normalize inline numbered lists ("text 1. **A** ... 2. **B** ...") onto separate lines
   const normalized = String(text || '')
     .replace(/\r\n/g, '\n')
     .replace(/([.:!?])\s+(\d+\.\s+(?=\*\*|[A-Z]))/g, '$1\n$2')
@@ -158,11 +238,7 @@ function RichAgentMessage({ text }) {
 
   const flushList = () => {
     if (!listItems.length) return;
-    if (listType === 'ol') {
-      blocks.push({ type: 'ol', items: listItems });
-    } else {
-      blocks.push({ type: 'ul', items: listItems });
-    }
+    blocks.push({ type: listType === 'ol' ? 'ol' : 'ul', items: listItems });
     listType = null;
     listItems = [];
   };
@@ -176,7 +252,6 @@ function RichAgentMessage({ text }) {
     const olMatch = line.match(/^\d+\.\s+(.*)$/);
     const ulMatch = line.match(/^[-*•]\s+(.*)$/);
     const hMatch = line.match(/^#{1,4}\s+(.*)$/);
-
     if (olMatch) {
       if (listType !== 'ol') flushList();
       listType = 'ol';
@@ -225,17 +300,73 @@ function RichAgentMessage({ text }) {
   );
 }
 
-export function VoiceAssistantWidget() {
+export function VoiceAssistantWidget({ mode = 'floating' }) {
+  const isPageMode = mode === 'page';
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [agentMode, setAgentMode] = useState('agent'); // 'chat' | 'plan' | 'agent'
-  const [activeView, setActiveView] = useState('chat'); // 'chat' | 'guide' | 'activity'
+  const [isOpen, setIsOpen] = useState(isPageMode);
+  const [activeView, setActiveView] = useState('chat'); // 'chat' | 'guide' | 'activity' | 'policies'
+  const [rightPanelTab, setRightPanelTab] = useState('agent'); // 'agent' | 'settings'
+  const [activePersonaId, setActivePersonaId] = useState('studio');
+  const [customInstructions, setCustomInstructions] = useState('');
+  const [savingInstructions, setSavingInstructions] = useState(false);
+  const [historyThreads, setHistoryThreads] = useState([]);
+  const [pinnedIds, setPinnedIds] = useState([]);
+  const [historySearch, setHistorySearch] = useState('');
+  const [activeThreadId, setActiveThreadId] = useState('');
+  const activeThreadIdRef = useRef('');
   const [activityLog, setActivityLog] = useState([]);
-  const [lang, setLang] = useState('en-IN'); // 'en-IN' | 'gu-IN'
-  const [ttsEnabled, setTtsEnabled] = useState(false); // OFF by default per spec
+
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
+
+  const upsertThreadMessage = useCallback((threadId, msg, fallbackTitle = '') => {
+    if (!threadId || !msg) return;
+    const nowIso = new Date().toISOString();
+    setHistoryThreads((prev) => {
+      const idx = prev.findIndex((t) => t.id === threadId);
+      if (idx >= 0) {
+        const existing = prev[idx];
+        const nextMsgs = [...(existing.messages || []), msg];
+        const updated = {
+          ...existing,
+          updatedAt: nowIso,
+          title: existing.title || fallbackTitle || 'New chat',
+          messages: nextMsgs
+        };
+        const rest = prev.filter((_, i) => i !== idx);
+        return [updated, ...rest];
+      }
+      const titleBase = fallbackTitle || (msg.from === 'user' ? String(msg.text || '') : 'New chat');
+      const created = {
+        id: threadId,
+        sessionKey: threadId,
+        title: titleBase.length > 42 ? `${titleBase.slice(0, 42)}…` : titleBase,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        messages: [msg]
+      };
+      return [created, ...prev];
+    });
+  }, []);
+  const [lang, setLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LANG_CACHE_KEY);
+      if (LANG_OPTIONS.some((o) => o.code === saved)) return saved;
+    } catch { }
+    return 'en-IN';
+  });
+  const [voiceConsent, setVoiceConsent] = useState(true);
+  const [rateLimitSec, setRateLimitSec] = useState(0);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
+  const [lastUserCommand, setLastUserCommand] = useState('');
+  const policiesDirtyRef = useRef(false);
+  const scrollContainerRef = useRef(null);
+  const historyLoadedForRef = useRef('');
+  const [ttsEnabled, setTtsEnabled] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(() => {
     try {
       return localStorage.getItem('mm_voice_privacy_ok') === '1';
@@ -244,43 +375,105 @@ export function VoiceAssistantWidget() {
     }
   });
 
+  const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState([]);
-  const [pendingAction, setPendingAction] = useState(null);
+  const [pendingOp, setPendingOp] = useState(null);
   const [lastUndo, setLastUndo] = useState(null);
-  const [projectsCache, setProjectsCache] = useState([]);
-  const [backendStatus, setBackendStatus] = useState('checking'); // 'online' | 'offline' | 'checking'
+
+  // Live backend state (PRD S-13 & S-15 — all 21 Swagger endpoints wired)
+  const [jarvisStatus, setJarvisStatus] = useState('checking'); // 'online' | 'offline' | 'checking'
+  const [jarvisConfig, setJarvisConfig] = useState(null);
+  const [configDraft, setConfigDraft] = useState({ provider: 'gemini', model: 'gemini-2.5-flash', voiceEnabled: true, dailyLimitPerUser: 100 });
+  const [jarvisTools, setJarvisTools] = useState([]);
+  const [jarvisRoutes, setJarvisRoutes] = useState([]);
+  const [jarvisModules, setJarvisModules] = useState([]);
+  const [jarvisApprovals, setJarvisApprovals] = useState([]);
+  const [jarvisUsage, setJarvisUsage] = useState(null);
+  const [jarvisMemory, setJarvisMemory] = useState([]);
+  const [jarvisAudit, setJarvisAudit] = useState([]);
+  const [jarvisFeedbackQueue, setJarvisFeedbackQueue] = useState([]);
+  const [auditFilterModule, setAuditFilterModule] = useState('all');
+  const [auditVerify, setAuditVerify] = useState(null); // { valid, checked, brokenEventId }
+  const [jarvisFeedbackMap, setJarvisFeedbackMap] = useState({});
   const [killSwitchActive, setKillSwitchActive] = useState(false);
-  const [auditValid, setAuditValid] = useState(null);
+  const [isBrowserOffline, setIsBrowserOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [unknownOutcomeOp, setUnknownOutcomeOp] = useState(null);
+  const [rejectingApprovalId, setRejectingApprovalId] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+
   const [navNotice, setNavNotice] = useState('');
   const navNoticeTimerRef = useRef(null);
+  const bodyEndRef = useRef(null);
+  const inputRef = useRef(null);
+  const fabRef = useRef(null);
+  const [nowClock, setNowClock] = useState(() => new Date());
+
+  const currentUserId = String(user?._id || user?.id || '');
+
+  const role = String(user?.role || 'MEMBER').toUpperCase();
+  const isOwnerOrAdmin = ['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(role);
 
   const showNavNotice = useCallback((label) => {
     setNavNotice(label);
     if (navNoticeTimerRef.current) window.clearTimeout(navNoticeTimerRef.current);
-    navNoticeTimerRef.current = window.setTimeout(() => {
-      setNavNotice('');
-    }, 4000);
+    navNoticeTimerRef.current = window.setTimeout(() => setNavNotice(''), 4000);
   }, []);
 
-  const bodyEndRef = useRef(null);
-  const inputRef = useRef(null);
-  const role = String(user?.role || 'MEMBER').toUpperCase();
-  const isOwnerOrAdmin = role === 'OWNER' || role === 'ADMIN';
+  // F-04: Clear React message state immediately on user switch / logout (zero localStorage chat text)
+  useEffect(() => {
+    setMessages([]);
+    setPendingOp(null);
+    setLastUndo(null);
+    setUnknownOutcomeOp(null);
+    historyLoadedForRef.current = '';
+  }, [currentUserId]);
 
-  const scrollToBottom = useCallback(() => {
+  // F-12: Live countdown for 429 RATE_LIMITED (no auto-retry loop)
+  useEffect(() => {
+    if (rateLimitSec <= 0) return undefined;
+    const id = window.setInterval(() => {
+      setRateLimitSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [rateLimitSec]);
+
+  const scrollToBottom = useCallback((force = false) => {
+    if (!force && !isAtBottom) {
+      setHasUnreadBelow(true);
+      return;
+    }
     window.setTimeout(() => {
       bodyEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 40);
+      setHasUnreadBelow(false);
+    }, 45);
+  }, [isAtBottom]);
+
+  const handleStageScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+    setIsAtBottom(nearBottom);
+    if (nearBottom) setHasUnreadBelow(false);
   }, []);
+
+  const switchView = useCallback((nextView) => {
+    if (activeView === 'policies' && nextView !== 'policies' && policiesDirtyRef.current) {
+      if (!window.confirm('You have unsaved Role-Tool policy changes. Leave without saving?')) {
+        return;
+      }
+    }
+    setActiveView(nextView);
+  }, [activeView]);
 
   const pushMessage = useCallback((msg) => {
     setMessages((prev) => [
       ...prev,
-      { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...msg }
+      { id: msg.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...msg }
     ]);
-    scrollToBottom();
+    scrollToBottom(msg.from === 'user');
   }, [scrollToBottom]);
 
   const logActivity = useCallback((tool, status, detail = '') => {
@@ -297,457 +490,381 @@ export function VoiceAssistantWidget() {
   }, []);
 
   const reply = useCallback((text, extra = {}) => {
-    pushMessage({ from: 'assistant', text, ...extra });
-    if (ttsEnabled && text) {
-      agentBackendService
-        .synthesizeSpeech({ text, language: lang, user })
-        .then((res) => {
-          if (res?.audio) {
-            new Audio(`data:audio/wav;base64,${res.audio}`).play().catch(() => speakText(text, lang));
-          } else {
-            speakText(text, lang);
-          }
-        })
-        .catch(() => speakText(text, lang));
+    const cleanText = sanitizeAssistantBranding(text);
+    const msg = {
+      id: extra.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      from: 'assistant',
+      text: cleanText,
+      ...extra
+    };
+    pushMessage(msg);
+    if (activeThreadIdRef.current) {
+      upsertThreadMessage(activeThreadIdRef.current, msg);
     }
-  }, [pushMessage, ttsEnabled, lang, user]);
+    if (ttsEnabled && cleanText) speakText(cleanText, lang);
+  }, [pushMessage, upsertThreadMessage, ttsEnabled, lang]);
 
-  // Execute parsed tool command via standalone agent-backend (with local fallback)
+  const handleNavigateFromWidget = useCallback((to) => {
+    if (to) navigate(to);
+    setIsOpen(false);
+  }, [navigate]);
+
+  const refreshGovernanceData = useCallback((moduleKeyFilter = auditFilterModule) => {
+    jarvisService.getConfig().then((cfg) => {
+      setJarvisStatus('online');
+      setJarvisConfig(cfg || null);
+      if (cfg && typeof cfg === 'object') {
+        setConfigDraft({
+          provider: cfg.provider || 'gemini',
+          model: cfg.model || 'gemini-2.5-flash',
+          voiceEnabled: cfg.voiceEnabled !== false,
+          dailyLimitPerUser: cfg.dailyLimitPerUser ?? 100
+        });
+        if (typeof cfg.writesEnabled === 'boolean') {
+          setKillSwitchActive(!cfg.writesEnabled);
+        }
+      }
+    }).catch(() => setJarvisStatus('offline'));
+
+    jarvisService.getTools().then(setJarvisTools).catch(() => { });
+    jarvisService.getRoutes().then((r) => {
+      const list = Array.isArray(r) ? r : Object.entries(r || {}).map(([key, val]) => (typeof val === 'string' ? { key, path: val, label: key } : { key, ...val }));
+      setJarvisRoutes(list);
+    }).catch(() => { });
+    jarvisService.getModules().then(setJarvisModules).catch(() => { });
+    jarvisService.getApprovals().then(setJarvisApprovals).catch(() => { });
+    jarvisService.getUsage().then(setJarvisUsage).catch(() => { });
+    jarvisService.getMemory().then((list) => {
+      setJarvisMemory(list);
+      const langPref = list.find((m) => (m.key || m.name) === 'language');
+      if (langPref?.value && LANG_OPTIONS.some((o) => o.code === String(langPref.value))) {
+        setLang(String(langPref.value));
+        try { localStorage.setItem(LANG_CACHE_KEY, String(langPref.value)); } catch { }
+      }
+      const consentPref = list.find((m) => (m.key || m.name) === 'voiceConsent');
+      if (consentPref !== undefined) {
+        setVoiceConsent(String(consentPref.value) !== 'false');
+      }
+      const instrPref = list.find((m) => (m.key || m.name) === 'instructions');
+      if (instrPref?.value !== undefined) {
+        setCustomInstructions(String(instrPref.value || ''));
+      }
+      const pinPref = list.find((m) => (m.key || m.name) === 'pinnedChats');
+      if (pinPref?.value) {
+        try {
+          const parsed = typeof pinPref.value === 'string' ? JSON.parse(pinPref.value) : pinPref.value;
+          if (Array.isArray(parsed)) setPinnedIds(parsed.map(String));
+        } catch { }
+      }
+    }).catch(() => { });
+    jarvisService.verifyAudit().then(setAuditVerify).catch(() => { });
+    jarvisService.getAudit({ page: 1, limit: 25, moduleKey: moduleKeyFilter }).then((a) => setJarvisAudit(a.events || [])).catch(() => { });
+    if (isOwnerOrAdmin) {
+      jarvisService.listFeedback({ status: 'open', page: 1, limit: 20 }).then((fb) => {
+        const list = Array.isArray(fb) ? fb : (fb?.items || fb?.feedback || fb?.data || []);
+        setJarvisFeedbackQueue(list);
+      }).catch(() => { });
+    }
+  }, [auditFilterModule, isOwnerOrAdmin]);
+
+  // 100% Backend-Driven Dispatcher (Golden Rule: NO client-side keyword/fuzzy pre-routing!)
   const executeCommand = useCallback(async (rawText) => {
     const clean = String(rawText || '').trim();
     if (!clean) return;
+    if (clean.length > MAX_CHARS) {
+      reply(`Message exceeds the ${MAX_CHARS.toLocaleString('en-IN')} character limit. Please shorten it before sending.`, { tone: 'warning' });
+      return;
+    }
+    if (rateLimitSec > 0) {
+      reply(`Rate limit active — please wait ${rateLimitSec}s before sending again.`, { tone: 'warning' });
+      return;
+    }
+    if (isBrowserOffline) {
+      reply('You appear to be offline. Your draft was kept — reconnect and press Send again.', { tone: 'warning' });
+      return;
+    }
+    setLastUserCommand(clean);
 
-    pushMessage({ from: 'user', text: clean });
+    const history = messages.slice(-6).map((m) => ({
+      role: m.from === 'assistant' ? 'assistant' : 'user',
+      content: String(m.text || '').slice(0, 400)
+    }));
+
+    // Ensure every new chat gets its own unique sidebar thread; existing selected thread keeps all follow-up turns
+    let threadId = activeThreadIdRef.current;
+    if (!threadId) {
+      threadId = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      activeThreadIdRef.current = threadId;
+      setActiveThreadId(threadId);
+    }
+    const userMsg = {
+      id: `${Date.now()}_u_${Math.random().toString(36).slice(2, 5)}`,
+      from: 'user',
+      text: clean
+    };
+    // Show the user's question IMMEDIATELY, clear composer, THEN show Thinking card (ChatGPT / Claude UX)
+    pushMessage(userMsg);
+    upsertThreadMessage(threadId, userMsg, clean);
     setInputText('');
-
-    let parsed = null;
-    let backendActionId = null;
-
-    // 1. Try standalone AI Agent backend (port 5055) first
-    try {
-      const backendRes = await agentBackendService.sendText({
-        text: clean,
-        mode: agentMode,
-        language: lang,
-        user
-      });
-      setBackendStatus('online');
-
-      if (backendRes.type === 'error') {
-        logActivity(backendRes.tool || 'agent-api', 'BLOCKED', backendRes.message);
-        reply(backendRes.message, { tone: 'warning' });
-        return;
-      }
-
-      if (backendRes.type === 'done') {
-        setPendingAction(null);
-        logActivity('cancel', 'DONE', backendRes.message);
-        reply(backendRes.message);
-        return;
-      }
-
-      if (backendRes.tool === 'greeting' || backendRes.tool === 'ai_reply' || backendRes.tool === 'unknown') {
-        logActivity(backendRes.tool, backendRes.tool === 'unknown' ? 'UNMATCHED' : 'OK', clean);
-        reply(backendRes.message);
-        return;
-      }
-
-      if (backendRes.kind === 'plan' && Array.isArray(backendRes.steps)) {
-        logActivity(backendRes.tool, 'PLANNED', 'From agent-backend');
-        reply(backendRes.message, { kind: 'plan', steps: backendRes.steps });
-        return;
-      }
-
-      if (backendRes.kind === 'calculation' && backendRes.params?.breakdown) {
-        logActivity('calculate', 'OK', backendRes.params.expression || clean);
-        reply(backendRes.message, {
-          kind: 'stats',
-          stats: backendRes.params.breakdown
-        });
-        return;
-      }
-
-      if (backendRes.type === 'preview') {
-        backendActionId = backendRes.actionId || null;
-      }
-
-      parsed = { tool: backendRes.tool, params: backendRes.params || {} };
-    } catch {
-      // Seamless fallback to local rule parser if agent-backend is not running
-      setBackendStatus('offline');
-      parsed = parseVoiceCommand(clean);
-    }
-
-    if (parsed.tool === 'cancel') {
-      setPendingAction(null);
-      reply('Cancelled. Nothing was changed.');
-      return;
-    }
-
-    if (parsed.tool === 'blocked') {
-      reply(parsed.reason, { tone: 'warning' });
-      return;
-    }
-
-    if (parsed.tool === 'empty' || parsed.tool === 'unknown') {
-      if (/^(hi+|hello+|hey+|hlo+|namaste|kem\s*cho|help)\b/i.test(clean)) {
-        logActivity('greeting', 'OK', clean);
-        reply('Hi! I am your Studio Agent. Ask me: "Show my tasks today", "Show pending projects", "How many seats left", or "Create task site visit for tomorrow".');
-        return;
-      }
-      logActivity('parser', 'UNMATCHED', clean);
-      reply('I did not recognize that command. Try one of the quick commands below or type a clear action like "Show my tasks today" or "How many seats left".');
-      return;
-    }
-
-    const isMutatingTool = ['create_task', 'update_task', 'delete_task'].includes(parsed.tool);
-
-    // JARVIS Chat Mode: block mutating actions
-    if (agentMode === 'chat' && isMutatingTool) {
-      logActivity(parsed.tool, 'BLOCKED', 'Chat mode is read-only');
-      reply('Mutating actions are paused in Chat mode. Switch to Agent mode above to create, update, or delete.', { tone: 'warning' });
-      return;
-    }
-
-    // JARVIS Plan Mode: show structured plan without touching DB
-    if (agentMode === 'plan' && isMutatingTool) {
-      logActivity(parsed.tool, 'PLANNED', 'Read-only plan generated');
-      const steps =
-        parsed.tool === 'create_task'
-          ? [
-            `Check permission for role: ${role}`,
-            `Match project "${parsed.params?.projectHint || 'selected project'}" in company scope`,
-            `Show editable preview for task "${parsed.params?.title || 'New task'}"`,
-            'Wait for user Confirm click before saving to database'
-          ]
-          : parsed.tool === 'update_task'
-            ? [
-              `Check update permission for role: ${role}`,
-              `Find task matching "${parsed.params?.query || 'task'}"`,
-              'Display old vs new value diff card',
-              'Apply update on Confirm and enable Undo'
-            ]
-            : [
-              `Verify Owner/Admin permission (current: ${role})`,
-              `Locate task matching "${parsed.params?.query || 'task'}"`,
-              'Require explicit red Delete button click (spoken yes blocked)'
-            ];
-      reply(`Plan for ${parsed.tool.replace('_', ' ')} (no changes made):`, {
-        kind: 'plan',
-        steps
-      });
-      return;
-    }
-
-    logActivity(parsed.tool, 'START', clean);
+    if (inputRef.current) inputRef.current.style.height = 'auto';
     setBusy(true);
+    scrollToBottom(true);
+
     try {
-      // 0. Instant Page Navigation — minimize agent so the opened page is clearly visible!
-      if (parsed.tool === 'navigate_page' && parsed.params?.path) {
-        const label = parsed.params.label || parsed.params.path;
-        navigate(parsed.params.path);
-        logActivity('navigate_page', 'DONE', label);
-        reply(`Opened ${label}.`, {
-          link: { label: `Go to ${label}`, to: parsed.params.path }
-        });
-        setIsOpen(false);
-        showNavNotice(`Opened ${label}`);
-        return;
-      }
+      const res = await jarvisService.chat({
+        message: clean,
+        mode: 'agent',
+        language: lang,
+        history,
+        sessionId: threadId
+      });
+      setJarvisStatus('online');
+      const replyMeta = {
+        id: res?.messageId,
+        tool: res?.tool,
+        moduleKey: res?.moduleKey
+      };
+      logActivity(
+        res?.tool || 'jarvis',
+        res?.source === 'gemini' ? 'AI' : res?.source === 'policy' ? 'BLOCKED' : 'OK',
+        clean
+      );
 
-      // 0b. Create Sticky Note -> Editable Preview Card
-      if (parsed.tool === 'create_note') {
-        setPendingAction({
-          type: 'create_note',
-          backendActionId,
-          createdAt: Date.now(),
-          fields: {
-            title: parsed.params?.title || 'Studio Note',
-            content: parsed.params?.content || '',
-            color: parsed.params?.color || '#FDF4E3'
+      switch (String(res?.type || 'ANSWER').toUpperCase()) {
+        case 'UPLOAD_FORM':
+          reply(res.reply || 'Select a project and attach your drawing file below.', {
+            ...replyMeta,
+            kind: 'upload_form',
+            uploadPayload: res.data || {}
+          });
+          break;
+
+        case 'CLARIFICATION':
+          reply(res.reply || 'Please choose an option below:', {
+            ...replyMeta,
+            kind: 'clarification',
+            candidates: Array.isArray(res.candidates) ? res.candidates : []
+          });
+          break;
+
+        case 'CONFIRM_REQUIRED':
+          if (res.operation) {
+            setPendingOp(res.operation);
           }
-        });
-        reply('Please review the sticky note preview below and press Confirm to save.');
-        return;
-      }
+          reply(res.reply || 'Please review the preview below and confirm.', replyMeta);
+          break;
 
-      // 0c. Live Morning Briefing / Studio Summary (templates, zero data sent to AI!)
-      if (parsed.tool === 'get_summary') {
-        const [projRes, taskRes, seatsRes] = await Promise.all([
-          projectService.getProjects({ limit: 50 }).catch(() => []),
-          taskService.getTasks({ limit: 50 }).catch(() => []),
-          teamService.getSeats().catch(() => null)
-        ]);
-        const projects = Array.isArray(projRes) ? projRes : (projRes?.projects || projRes?.data || projRes?.items || []);
-        const tasks = Array.isArray(taskRes) ? taskRes : (taskRes?.tasks || taskRes?.data || taskRes?.items || []);
-        const today = getTodayKolkataYmd();
-        const activeProjects = projects.filter((p) => String(p.status || '').toUpperCase().includes('PROGRESS')).length;
-        const pendingTasks = tasks.filter((t) => !['DONE', 'COMPLETED'].includes(String(t.status || '').toUpperCase())).length;
-        const dueToday = tasks.filter((t) => t.dueDate && String(t.dueDate).slice(0, 10) === today).length;
-        const seatsUsed = seatsRes?.used ?? seatsRes?.seatsUsed ?? seatsRes?.activeCount ?? 0;
-        const seatsLimit = seatsRes?.limit ?? seatsRes?.seatLimit ?? 10;
-
-        logActivity('get_summary', 'OK', `${projects.length} projects · ${pendingTasks} pending tasks`);
-        reply(`Studio briefing ready: ${projects.length} total projects (${activeProjects} in progress), ${pendingTasks} pending tasks (${dueToday} due today), and ${Math.max(0, seatsLimit - seatsUsed)} seats available.`, {
-          kind: 'stats',
-          stats: [
-            { label: 'Projects', value: projects.length },
-            { label: 'Pending Tasks', value: pendingTasks },
-            { label: 'Seats Free', value: Math.max(0, seatsLimit - seatsUsed) }
-          ],
-          link: { label: 'Open Dashboard', to: ROUTES.DASHBOARD }
-        });
-        return;
-      }
-
-      // 1. Seats / Plan Status
-      if (parsed.tool === 'seat_status') {
-        const seats = await teamService.getSeats();
-        const used = seats?.used ?? seats?.seatsUsed ?? seats?.activeCount ?? 0;
-        const limit = seats?.limit ?? seats?.seatLimit ?? 10;
-        const remaining = Math.max(0, limit - used);
-        reply(`${used} of ${limit} seats used. ${remaining} seat${remaining === 1 ? '' : 's'} remaining.`, {
-          kind: 'stats',
-          stats: [
-            { label: 'Used', value: used },
-            { label: 'Limit', value: limit },
-            { label: 'Available', value: remaining }
-          ],
-          link: { label: 'Open Team & Seats', to: ROUTES.TEAM }
-        });
-        return;
-      }
-
-      // 2. Team / Users List (Owner/Admin only)
-      if (parsed.tool === 'list_users') {
-        if (!isOwnerOrAdmin) {
-          reply('Only Owners and Admins can list all team users.', { tone: 'warning' });
-          return;
+        case 'ANALYTICS': {
+          const a = res.data || {};
+          reply(res.reply || a.summaryText || 'Analysis ready.', {
+            ...replyMeta,
+            kind: 'analytics',
+            title: a.title || 'Studio Analysis',
+            summaryText: a.summaryText || '',
+            highlights: Array.isArray(a.highlights) ? a.highlights : [],
+            kpis: Array.isArray(a.kpis) ? a.kpis : [],
+            charts: Array.isArray(a.charts) ? a.charts : undefined,
+            link: a.link,
+            exportFilename: a.exportFilename || 'JARVIS_Analysis'
+          });
+          break;
         }
-        const res = await teamService.getUsers({ limit: 20 });
-        const list = res?.users || [];
-        reply(`Found ${list.length} team member${list.length === 1 ? '' : 's'} in your studio.`, {
-          kind: 'list',
-          heading: 'Team Members',
-          countLabel: `${list.length} total`,
-          items: list.slice(0, 12).map((u) => ({
-            id: getItemId(u),
-            title: u.name || u.email,
-            meta: u.email && u.name ? u.email : 'Workspace member',
-            badge: String(u.role || 'MEMBER').toUpperCase(),
-            badgeTone: String(u.role || '').toUpperCase() === 'OWNER' ? 'active' : 'neutral',
-            to: ROUTES.TEAM
-          })),
-          link: { label: 'Open Team', to: ROUTES.TEAM }
-        });
-        return;
-      }
 
-      // 3. Projects Search / Status
-      if (parsed.tool === 'find_projects') {
-        const res = await projectService.getProjects({ limit: 30 });
-        const all = Array.isArray(res) ? res : (res?.projects || res?.data || res?.items || []);
-        setProjectsCache(all);
+        case 'DIAGRAM': {
+          const d = res.data || {};
+          reply(res.reply || d.description || 'Diagram generated.', {
+            ...replyMeta,
+            kind: 'diagram',
+            title: d.title || 'Workflow Diagram',
+            diagramKind: d.diagramKind || 'flowchart',
+            description: d.description || '',
+            mermaidCode: d.mermaidCode || d.mermaid || '',
+            relatedLinks: Array.isArray(d.relatedLinks) ? d.relatedLinks : []
+          });
+          break;
+        }
 
-        const q = (parsed.params?.query || '').toLowerCase();
-        const filtered = all.filter((p) => {
-          const name = String(p.name || p.title || '').toLowerCase();
-          const code = String(p.code || '').toLowerCase();
-          const status = String(p.status || '').toUpperCase();
-          const matchText = !q || name.includes(q) || code.includes(q);
-          const matchStatus = !parsed.params?.status ||
-            (parsed.params.status === 'TODO' ? status === 'NOT_STARTED' : status.includes(parsed.params.status));
-          return matchText && matchStatus;
-        });
+        case 'PLAN':
+          reply(res.reply || 'Here is the proposed plan:', {
+            ...replyMeta,
+            kind: 'plan',
+            steps: Array.isArray(res.steps) ? res.steps : []
+          });
+          break;
 
-        const statusTone = (st) => {
-          const s = String(st || '').toUpperCase();
-          if (s.includes('COMPLETE') || s === 'DONE') return 'success';
-          if (s.includes('PROGRESS') || s.includes('ACTIVE')) return 'active';
-          if (s.includes('HOLD') || s.includes('REVIEW')) return 'warning';
-          return 'neutral';
-        };
-
-        reply(`You have ${filtered.length} matching project${filtered.length === 1 ? '' : 's'} in your studio.`, {
-          kind: 'list',
-          heading: 'Projects',
-          countLabel: `${filtered.length} total`,
-          items: filtered.slice(0, 10).map((p) => ({
-            id: getItemId(p),
-            title: p.name || p.title,
-            meta: p.code || 'PRJ',
-            badge: formatStatus(p.status),
-            badgeTone: statusTone(p.status),
-            to: `${ROUTES.PROJECTS}/${getItemId(p)}`
-          })),
-          link: { label: 'Open Projects', to: ROUTES.PROJECTS }
-        });
-        return;
-      }
-
-      // 4. Contacts Lookup
-      if (parsed.tool === 'find_contact') {
-        const [clientsRes, partnersRes] = await Promise.all([
-          directoryService.getClients({ limit: 30 }).catch(() => ({ clients: [] })),
-          directoryService.getPartners({ limit: 30 }).catch(() => ({ partners: [] }))
-        ]);
-        const clients = Array.isArray(clientsRes) ? clientsRes : (clientsRes?.clients || clientsRes?.data || clientsRes?.items || []);
-        const partners = Array.isArray(partnersRes) ? partnersRes : (partnersRes?.partners || partnersRes?.data || partnersRes?.items || []);
-        const merged = [
-          ...clients.map((c) => ({ ...c, _kind: 'Client' })),
-          ...partners.map((p) => ({ ...p, _kind: p.category || 'Partner' }))
-        ];
-        const q = (parsed.params?.query || '').toLowerCase();
-        const filtered = merged.filter((item) => {
-          if (!q) return true;
-          const hay = `${item.name || ''} ${item.companyName || ''} ${item.phone || ''} ${item.email || ''}`.toLowerCase();
-          return hay.includes(q);
-        });
-
-        reply(`You have ${filtered.length} contact${filtered.length === 1 ? '' : 's'} in your directory.`, {
-          kind: 'list',
-          heading: 'Contacts',
-          countLabel: `${filtered.length} total`,
-          items: filtered.slice(0, 10).map((c) => ({
-            id: getItemId(c),
-            title: c.name || c.companyName || 'Contact',
-            meta: c.phone || c.mobile || c.email || 'No contact info added',
-            badge: c._kind,
-            badgeTone: c._kind === 'Client' ? 'active' : 'neutral',
-            to: ROUTES.DIRECTORY
-          })),
-          link: { label: 'Open Directory', to: ROUTES.DIRECTORY }
-        });
-        return;
-      }
-
-      // 5. Read Tasks
-      if (parsed.tool === 'find_tasks') {
-        const res = parsed.params?.onlyMine
-          ? await taskService.getMyTasks({ limit: 30 })
-          : await taskService.getTasks({ limit: 30 });
-        const all = Array.isArray(res) ? res : (res?.tasks || res?.data || res?.items || []);
-        const today = getTodayKolkataYmd();
-
-        const filtered = all.filter((t) => {
-          const st = String(t.status || '').toUpperCase();
-          const pr = String(t.priority || '').toUpperCase();
-          const dueStr = t.dueDate ? String(t.dueDate).slice(0, 10) : '';
-          if (parsed.params?.status === 'TODO' && (st === 'DONE' || st === 'COMPLETED')) return false;
-          if (parsed.params?.status === 'DONE' && st !== 'DONE' && st !== 'COMPLETED') return false;
-          if (parsed.params?.status === 'IN_PROGRESS' && st !== 'IN_PROGRESS') return false;
-          if (parsed.params?.priority && pr !== parsed.params.priority) return false;
-          if (parsed.params?.dueYmd && dueStr !== parsed.params.dueYmd) return false;
-          return true;
-        });
-
-        const dueToday = filtered.filter((t) => t.dueDate && String(t.dueDate).slice(0, 10) === today).length;
-        const summary = `${filtered.length} task${filtered.length === 1 ? '' : 's'} found${dueToday > 0 ? ` (${dueToday} due today)` : ''}.`;
-        reply(summary, {
-          kind: 'list',
-          heading: 'Tasks',
-          countLabel: `${filtered.length} total`,
-          items: filtered.slice(0, 10).map((t) => ({
-            id: getItemId(t),
-            title: t.title || t.name || 'Untitled task',
-            meta: `${t.priority || 'MEDIUM'}${t.dueDate ? ` · Due ${String(t.dueDate).slice(0, 10)}` : ''}`,
-            badge: formatStatus(t.status),
-            badgeTone: String(t.status || '').toUpperCase().includes('DONE') || String(t.status || '').toUpperCase().includes('COMPLETE')
-              ? 'success'
-              : String(t.status || '').toUpperCase().includes('PROGRESS')
-                ? 'active'
-                : 'neutral',
-            to: ROUTES.TASKS
-          })),
-          link: { label: 'Open Master Tasks', to: ROUTES.TASKS }
-        });
-        return;
-      }
-
-      // 6. Create Task -> Preview Card (NEVER auto-saves!)
-      if (parsed.tool === 'create_task') {
-        const res = await projectService.getProjects({ limit: 50 }).catch(() => []);
-        const projs = Array.isArray(res) ? res : (res?.projects || res?.data || res?.items || []);
-        setProjectsCache(projs);
-
-        const hint = (parsed.params?.projectHint || '').toLowerCase();
-        const matchedProj = hint
-          ? projs.find((p) => String(p.name || p.title || '').toLowerCase().includes(hint))
-          : projs[0];
-
-        setPendingAction({
-          type: 'create_task',
-          backendActionId,
-          createdAt: Date.now(),
-          fields: {
-            title: parsed.params?.title || '',
-            projectId: getItemId(matchedProj) || '',
-            priority: parsed.params?.priority || 'MEDIUM',
-            dueDate: parsed.params?.dueDate || ''
+        case 'RESULT':
+          if (res.data?.action === 'NAVIGATE' && res.data?.path) {
+            const label = res.data.label || res.data.path;
+            reply(res.reply || `Opened ${label}.`, {
+              ...replyMeta,
+              link: { label: `Go to ${label}`, to: res.data.path }
+            });
+            navigate(res.data.path);
+            showNavNotice(`Opened ${label}`);
+            setIsOpen(false);
+          } else if (res.data?.action === 'STATS') {
+            reply(res.reply || res.data.summary || res.data.heading || 'Stats ready.', {
+              ...replyMeta,
+              kind: 'stats',
+              stats: Array.isArray(res.data.stats) ? res.data.stats : [],
+              link: res.data.link
+            });
+          } else if (Array.isArray(res.data?.items)) {
+            reply(res.reply || `Found ${res.data.count ?? res.data.items.length} records.`, {
+              ...replyMeta,
+              kind: 'list',
+              heading: res.data.heading || 'Results',
+              countLabel: `${res.data.count ?? res.data.items.length} total`,
+              items: mapToolItemsToRows(res.tool, res.data.items),
+              link: mapToolToPageLink(res.tool)
+            });
+          } else {
+            reply(res.reply || 'Done.', replyMeta);
           }
-        });
-        reply('Please review the preview card below and press Confirm to create this task.');
-        return;
-      }
+          break;
 
-      // 7. Update Task -> Preview old vs new
-      if (parsed.tool === 'update_task') {
-        const res = await taskService.getTasks({ limit: 50 });
-        const all = Array.isArray(res) ? res : (res?.tasks || res?.data || res?.items || []);
-        const q = (parsed.params?.query || '').toLowerCase();
-        const match = all.find((t) => String(t.title || t.name || '').toLowerCase().includes(q));
-        if (!match) {
-          reply(`No task matched "${parsed.params?.query}". Please try a more specific task name.`);
-          return;
-        }
-        setPendingAction({
-          type: 'update_task',
-          backendActionId,
-          createdAt: Date.now(),
-          task: match,
-          changes: {
-            ...(parsed.params?.status ? { status: parsed.params.status } : {}),
-            ...(parsed.params?.priority ? { priority: parsed.params.priority } : {})
-          },
-          previous: {
-            status: match.status,
-            priority: match.priority
-          }
-        });
-        reply(`Ready to update "${match.title || match.name}". Please confirm the change.`);
-        return;
-      }
-
-      // 8. Delete Task -> Button-only confirmation (no spoken "yes")
-      if (parsed.tool === 'delete_task') {
-        if (!isOwnerOrAdmin) {
-          reply('Only Owners and Admins can delete tasks via Voice Assistant.', { tone: 'warning' });
-          return;
-        }
-        const res = await taskService.getTasks({ limit: 50 });
-        const all = Array.isArray(res) ? res : (res?.tasks || res?.data || res?.items || []);
-        const q = (parsed.params?.query || '').toLowerCase();
-        const match = all.find((t) => String(t.title || t.name || '').toLowerCase().includes(q));
-        if (!match) {
-          reply(`No task matched "${parsed.params?.query}".`);
-          return;
-        }
-        setPendingAction({
-          type: 'delete_task',
-          backendActionId,
-          createdAt: Date.now(),
-          task: match
-        });
-        reply('Delete requires pressing the red Delete button below. Spoken confirmation is disabled for safety.', {
-          tone: 'warning'
-        });
+        default:
+          reply(res?.reply || res?.message || 'Done.', replyMeta);
       }
     } catch (err) {
-      reply(extractErrorMessage(err, 'Something went wrong while running that command.'), { tone: 'error' });
+      setInputText((prev) => prev || clean);
+      const status = err?.response?.status;
+      const errCode = err?.response?.data?.error?.code || err?.response?.data?.code || '';
+      if (status === 429 || errCode === 'RATE_LIMITED') {
+        const retryAfterRaw = err?.response?.headers?.['retry-after'] || err?.response?.data?.retryAfter;
+        const waitSec = Math.max(5, Math.min(120, Number(retryAfterRaw) || 30));
+        setRateLimitSec(waitSec);
+        reply(`Too many requests (429). Please retry in **${waitSec}s**. No automatic retry will run.`, { tone: 'warning' });
+      } else if (errCode === 'JARVIS_MODULE_DISABLED') {
+        reply('This module pack is currently disabled for your company. Ask an admin to enable it in Activity → Module Packs.', { tone: 'info' });
+      } else if (errCode === 'JARVIS_KILL_SWITCH_ACTIVE') {
+        setKillSwitchActive(true);
+        reply('Writes are paused by the Kill Switch. Reads, charts, and diagrams still work.', { tone: 'warning' });
+      } else if (errCode === 'PERMISSION_DENIED' || status === 403) {
+        reply('Not permitted for your role. Contact your studio owner if you need access.', { tone: 'warning' });
+      } else if (status === 401) {
+        reply('Session expired — please log in again. Your typed draft was kept.', { tone: 'warning' });
+      } else if (!err?.response) {
+        setJarvisStatus('offline');
+        reply('Assistant unavailable or offline. Your typed draft was kept — try again shortly.', { tone: 'error' });
+      } else {
+        setJarvisStatus('online');
+        reply(extractErrorMessage(err, 'Could not complete request. Your draft was kept.'), { tone: 'error' });
+      }
+      logActivity('jarvis.chat', 'ERROR', `${errCode || status || 'ERR'}: ${extractErrorMessage(err, 'Request failed')}`);
     } finally {
       setBusy(false);
     }
-  }, [agentMode, isOwnerOrAdmin, lang, logActivity, navigate, pushMessage, reply, role, showNavNotice, user]);
+  }, [isBrowserOffline, lang, logActivity, messages, navigate, pushMessage, rateLimitSec, reply, scrollToBottom, showNavNotice]);
+
+  // Smart cross-entity / ambiguous candidate click handler
+  const handleSelectCandidate = useCallback((c) => {
+    if (!c) return;
+    if (c.command) {
+      executeCommand(c.command);
+      return;
+    }
+    const entity = String(c.entity || 'record').toLowerCase();
+    const label = c.label || c.title || c.id;
+    const p = c.params || {};
+    if (p.priority) {
+      executeCommand(`Update ${entity} "${label}" priority to ${p.priority}`);
+    } else if (p.status) {
+      executeCommand(`Update ${entity} "${label}" status to ${p.status}`);
+    } else {
+      executeCommand(`Update ${entity} "${label}"`);
+    }
+  }, [executeCommand]);
+
+  const handleConfirmOperation = useCallback(async (operation, formValues) => {
+    if (!operation) return;
+    if (operation.expiresAt && new Date(operation.expiresAt).getTime() < Date.now()) {
+      setPendingOp(null);
+      reply('That preview expired. Please run the command again.', { tone: 'warning' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const out = await jarvisService.confirmOperation({
+        id: operation.id || operation.operationId,
+        decision: 'CONFIRM',
+        params: formValues,
+        idempotencyKey: operation.idempotencyKey
+      });
+      logActivity(operation.toolName || 'jarvis.confirm', 'COMPLETE', operation.title || operation.entity || 'Confirmed');
+      setPendingOp(null);
+      if (out?.undoSnapshot) setLastUndo(out.undoSnapshot);
+      reply(out?.reply || out?.message || 'Done!', out?.link ? { link: out.link } : {});
+      refreshGovernanceData();
+    } catch (err) {
+      const status = err?.response?.status;
+      const errCode = err?.response?.data?.error?.code || err?.response?.data?.code || '';
+      const isTimeout = err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message || ''));
+      if (isTimeout) {
+        setUnknownOutcomeOp(operation);
+        setPendingOp(null);
+        logActivity(operation.toolName || 'jarvis.confirm', 'UNKNOWN', 'Timed out — check status');
+        reply('Outcome unknown after request timeout. Do NOT retry blindly — click **Check Status** below to verify.', { tone: 'warning' });
+      } else if (errCode === 'JARVIS_CONFIRM_EXPIRED' || status === 410) {
+        setPendingOp(null);
+        reply('That preview expired after 5 minutes. Click **Preview again** below to generate a fresh preview.', {
+          tone: 'warning',
+          kind: lastUserCommand ? 'options' : undefined,
+          options: lastUserCommand ? [{ label: 'Preview again', command: lastUserCommand }] : []
+        });
+      } else if (errCode === 'VERSION_CONFLICT' || errCode === 'INVALID_STATE_TRANSITION' || status === 409) {
+        setPendingOp(null);
+        reply('This record changed or was already processed in another tab. Run your command again for a fresh preview.', {
+          tone: 'warning',
+          kind: lastUserCommand ? 'options' : undefined,
+          options: lastUserCommand ? [{ label: 'Refresh preview', command: lastUserCommand }] : []
+        });
+      } else if (errCode === 'JARVIS_KILL_SWITCH_ACTIVE') {
+        setKillSwitchActive(true);
+        reply('Writes are paused by Kill Switch. Nothing was executed.', { tone: 'warning' });
+      } else if (errCode === 'PERMISSION_DENIED' || status === 403) {
+        reply('Not permitted for your role. Nothing was changed.', { tone: 'warning' });
+      } else {
+        reply(extractErrorMessage(err, 'Could not complete operation.'), { tone: 'error' });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [logActivity, refreshGovernanceData, reply]);
+
+  const handleCancelOperation = useCallback(async (operation) => {
+    if (!operation) return;
+    const id = operation.id || operation.operationId;
+    if (id) {
+      jarvisService.confirmOperation({ id, decision: 'REJECT', idempotencyKey: operation.idempotencyKey }).catch(() => { });
+    }
+    logActivity(operation.toolName || 'jarvis.cancel', 'CANCELLED', operation.title || '');
+    setPendingOp(null);
+    reply('Cancelled. Nothing was changed.');
+  }, [logActivity, reply]);
+
+  const handleUndo = useCallback(async () => {
+    if (!lastUndo) return;
+    setBusy(true);
+    try {
+      const entity = String(lastUndo.entity || '').toLowerCase();
+      if (entity === 'project') {
+        if (lastUndo.previous?.status) await projectService.updateProjectStatus(lastUndo.recordId, { status: lastUndo.previous.status });
+        if (lastUndo.previous?.priority) await projectService.updateProject(lastUndo.recordId, { priority: lastUndo.previous.priority });
+      } else if (lastUndo.recordId || lastUndo.taskId) {
+        const tid = lastUndo.recordId || lastUndo.taskId;
+        if (lastUndo.previous?.status) await taskService.updateTaskStatus(tid, lastUndo.previous.status);
+        if (lastUndo.previous?.priority) await taskService.updateTask(tid, { priority: lastUndo.previous.priority });
+      }
+      logActivity('undo', 'COMPLETE', lastUndo.title || '');
+      reply(`Undid changes to "${lastUndo.title || 'record'}".`);
+      setLastUndo(null);
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not undo last change.'), { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }, [lastUndo, logActivity, reply]);
 
   const {
     isSupported,
@@ -760,300 +877,472 @@ export function VoiceAssistantWidget() {
     startListening,
     stopListening
   } = useVoiceRecognition({
-    lang,
-    useSarvam: backendStatus === 'online',
+    lang: (LANG_OPTIONS.find((o) => o.code === lang)?.voiceCode) || 'en-IN',
+    useSarvam: false,
     user,
-    onFinalTranscript: (transcript) => {
-      setInputText(transcript);
+    onFinalTranscript: async (transcript) => {
+      let finalText = transcript;
+      try {
+        const res = await jarvisService.transcribeSpeech({ text: transcript, language: lang });
+        if (res?.text || res?.transcript) {
+          finalText = String(res.text || res.transcript).trim();
+        }
+      } catch {
+        // non-fatal fallback to browser transcript
+      }
+      setInputText(finalText);
       inputRef.current?.focus();
     }
   });
 
-  // Confirm Pending Action (Create / Update / Delete button-only)
-  const handleConfirmPending = async () => {
-    if (!pendingAction) return;
-    // Enforce 5-minute expiry rule (Section 9.6)
-    if (Date.now() - pendingAction.createdAt > 5 * 60 * 1000) {
-      setPendingAction(null);
-      reply('That preview expired after 5 minutes. Please run the command again.', { tone: 'warning' });
-      return;
-    }
+  // F-11: Immediately stop recording if tab/window loses visibility
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && isListening) stopListening();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isListening, stopListening]);
 
-    setBusy(true);
+  // F-04: On-demand loader for 90-day private server-side chat history (keeps initial screen clean with mascot hero)
+  const handleLoadHistory = useCallback(async () => {
     try {
-      // Verify single-use PendingAction & role permission on agent-backend if created there
-      if (pendingAction.backendActionId) {
-        await agentBackendService.confirmAction({
-          actionId: pendingAction.backendActionId,
-          params: pendingAction.type === 'create_task' ? pendingAction.fields : pendingAction.changes,
-          user
+      const { items } = await jarvisService.getHistory({ page: 1, limit: 50 });
+      if (!Array.isArray(items) || !items.length) {
+        reply('No previous chat history found.');
+        return;
+      }
+      const seen = new Set();
+      const hydrated = [];
+      for (const row of items) {
+        const id = String(row?._id || row?.id || '');
+        if (id && seen.has(id)) continue;
+        if (id) seen.add(id);
+        hydrated.push({
+          id: id || `hist_${hydrated.length}`,
+          from: row.role === 'user' ? 'user' : 'assistant',
+          text: row.role === 'user'
+            ? String(row.content || row.text || row.message || '')
+            : sanitizeAssistantBranding(String(row.content || row.text || row.message || '')),
+          tool: row.tool,
+          moduleKey: row.moduleKey
         });
       }
+      setMessages(hydrated);
+      switchView('chat');
+      scrollToBottom(true);
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not load chat history.'), { tone: 'error' });
+    }
+  }, [reply, scrollToBottom, switchView]);
 
-      if (pendingAction.type === 'create_note') {
-        const { title, content, color } = pendingAction.fields;
-        if (!title.trim() && !content.trim()) {
-          reply('Please enter a note title or content.', { tone: 'warning' });
-          setBusy(false);
-          return;
-        }
-        const storageKey = `mm_sticky_notes_${user?.id || user?._id || 'studio'}`;
-        let existing = [];
+  // Group server history into clean Conversations (by sessionId, 5-min idle gap, or fresh greeting)
+  const refreshHistoryThreads = useCallback(() => {
+    const fetchHistory = async () => {
+      const first = await jarvisService.getHistory({ page: 1, limit: 200 });
+      let items = Array.isArray(first?.items) ? [...first.items] : [];
+      if (items.length >= 200) {
         try {
-          existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
-          if (!Array.isArray(existing)) existing = [];
+          const second = await jarvisService.getHistory({ page: 2, limit: 200 });
+          if (Array.isArray(second?.items) && second.items.length > 0) {
+            items = items.concat(second.items);
+          }
         } catch {
-          existing = [];
+          // keep page 1 results
         }
-        const newNote = {
-          id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          title: (title || 'Studio Note').trim(),
-          content: (content || '').trim(),
-          scope: 'personal',
-          projectId: '',
-          color: color || '#FDF4E3',
-          pinned: false,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        localStorage.setItem(storageKey, JSON.stringify([newNote, ...existing]));
-        window.dispatchEvent(new Event('mm_sticky_notes_updated'));
-        logActivity('create_note', 'COMPLETE', newNote.title);
-        setPendingAction(null);
-        reply(`Sticky note "${newNote.title}" added successfully.`, {
-          link: { label: 'Open Sticky Notes', to: ROUTES.STICKY_NOTES }
-        });
-      } else if (pendingAction.type === 'create_task') {
-        const { title, projectId, priority, dueDate } = pendingAction.fields;
-        if (!title.trim() || !projectId) {
-          reply('Task title and project are both required.', { tone: 'warning' });
-          setBusy(false);
-          return;
-        }
-        const created = await taskService.createTask({
-          title: title.trim(),
-          projectId,
-          priority,
-          dueDate: dueDate || undefined
-        });
-        setPendingAction(null);
-        reply(`Task "${created?.title || title}" created successfully.`, {
-          link: { label: 'View in Master Tasks', to: ROUTES.TASKS }
-        });
-      } else if (pendingAction.type === 'update_task') {
-        const tid = getItemId(pendingAction.task);
-        if (pendingAction.changes.status) {
-          await taskService.updateTaskStatus(tid, pendingAction.changes.status);
-        }
-        if (pendingAction.changes.priority) {
-          await taskService.updateTask(tid, { priority: pendingAction.changes.priority });
-        }
-        setLastUndo({
-          backendActionId: pendingAction.backendActionId || null,
-          taskId: tid,
-          title: pendingAction.task.title || pendingAction.task.name,
-          previous: pendingAction.previous
-        });
-        setPendingAction(null);
-        reply(`Updated "${pendingAction.task.title || pendingAction.task.name}". You can undo below.`, {
-          link: { label: 'Open Master Tasks', to: ROUTES.TASKS }
-        });
-      } else if (pendingAction.type === 'delete_task') {
-        const tid = getItemId(pendingAction.task);
-        await taskService.deleteTask(tid);
-        logActivity('delete_task', 'COMPLETE', pendingAction.task.title || pendingAction.task.name);
-        setPendingAction(null);
-        reply(`Task "${pendingAction.task.title || pendingAction.task.name}" deleted.`);
       }
-    } catch (err) {
-      reply(extractErrorMessage(err, 'Could not complete action.'), { tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  };
+      return items;
+    };
 
-  const handleUndo = async () => {
-    if (!lastUndo) return;
-    setBusy(true);
-    try {
-      if (lastUndo.backendActionId) {
-        await agentBackendService.undoAction({
-          actionId: lastUndo.backendActionId,
-          user
-        }).catch(() => { });
+    fetchHistory().then((items) => {
+      if (!Array.isArray(items) || !items.length) {
+        setHistoryThreads([]);
+        return;
       }
-      if (lastUndo.previous?.status) {
-        await taskService.updateTaskStatus(lastUndo.taskId, lastUndo.previous.status);
+      // Deduplicate by _id/id if pages overlapped
+      const seenIds = new Set();
+      const unique = [];
+      for (const row of items) {
+        const key = String(row?._id || row?.id || '');
+        if (key && seenIds.has(key)) continue;
+        if (key) seenIds.add(key);
+        unique.push(row);
       }
-      if (lastUndo.previous?.priority) {
-        await taskService.updateTask(lastUndo.taskId, { priority: lastUndo.previous.priority });
-      }
-      reply(`Undid changes to "${lastUndo.title}".`);
-      setLastUndo(null);
-    } catch (err) {
-      reply(extractErrorMessage(err, 'Could not undo last change.'), { tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  };
 
-  const handleClearChat = useCallback(() => {
-    setMessages([]);
-    setPendingAction(null);
-    setLastUndo(null);
-    setMicError('');
-    agentBackendService.clearChatHistory({ user }).catch(() => { });
-  }, [setMicError, user]);
-
-  const handleAcceptPrivacy = () => {
-    setPrivacyAccepted(true);
-    try {
-      localStorage.setItem('mm_voice_privacy_ok', '1');
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!inputText.trim() || busy) return;
-    executeCommand(inputText);
-  };
-
-  useEffect(() => {
-    if (isOpen) {
-      scrollToBottom();
-      agentBackendService
-        .health()
-        .then(() => {
-          setBackendStatus('online');
-          return agentBackendService.getGovernance({ user }).catch(() => null);
-        })
-        .then((gov) => {
-          if (gov?.governance) {
-            setKillSwitchActive(Boolean(gov.governance.killSwitchActive));
-          }
-          if (typeof gov?.auditIntegrity?.valid === 'boolean') {
-            setAuditValid(gov.auditIntegrity.valid);
-          }
-        })
-        .catch(() => setBackendStatus('offline'));
-    }
-  }, [isOpen, scrollToBottom, user]);
-
-  const handleToggleKillSwitch = async () => {
-    try {
-      const next = !killSwitchActive;
-      const res = await agentBackendService.setKillSwitch({
-        active: next,
-        reason: next ? 'Paused from Studio Agent Control Centre' : 'Resumed from Control Centre',
-        user
+      // Sort chronologically oldest -> newest so multi-turn grouping is accurate
+      const sorted = unique.sort((a, b) => {
+        const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return ta - tb;
       });
-      setKillSwitchActive(Boolean(res?.governance?.killSwitchActive));
-      logActivity('killswitch', next ? 'BLOCKED' : 'COMPLETE', next ? 'Writes paused' : 'Writes resumed');
-      reply(next ? 'Write Kill Switch enabled. Create, update, and delete actions are paused.' : 'Write Kill Switch disabled. Actions resumed.');
-    } catch (err) {
-      reply(extractErrorMessage(err, 'Only OWNER or ADMIN can toggle the Kill Switch.'), { tone: 'warning' });
-    }
-  };
 
-  const agentState = isListening ? 'LISTENING' : busy ? 'THINKING' : 'IDLE';
-  const greetingText = (() => {
-    const h = new Date().getHours();
-    const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-    const first = String(user?.name || '').trim().split(/\s+/)[0];
-    return first ? `${part}, ${first}.` : `${part}.`;
-  })();
+      const SESSION_GAP_MS = 5 * 60 * 1000;
+      const GREETING_RE = /^(hi+|hey+|hello+|hy+|yo+|namaste|good\s*(morning|afternoon|evening|night)|kem\s*cho)[!.?,\s]*$/i;
+      const groups = [];
+      let current = null;
+      let lastTs = 0;
 
-  const QUICK_ROWS = [
-    { icon: CheckSquare, label: 'Show my tasks today', hint: 'Tasks', cmd: 'Show my tasks today' },
-    { icon: FolderKanban, label: 'Show pending projects', hint: 'Projects', cmd: 'Show pending projects' },
-    { icon: StickyNote, label: 'Add a sticky note', hint: 'Note', cmd: 'Add one sticky notes' },
-    { icon: Users, label: 'How many seats left', hint: 'Team', cmd: 'How many seats left' },
-    { icon: Compass, label: 'Open dashboard', hint: 'Navigate', cmd: 'Open dashboard' }
-  ];
+      for (let i = 0; i < sorted.length; i += 1) {
+        const row = sorted[i];
+        const text = String(row?.content || row?.text || row?.message || '').trim();
+        if (!text) continue;
+        const from = row?.role === 'user' ? 'user' : 'assistant';
+        const ts = row?.createdAt ? new Date(row.createdAt).getTime() : 0;
+        const rowSession = row?.sessionId || row?.conversationId || row?.threadId || '';
+        const isFreshGreeting =
+          from === 'user' &&
+          GREETING_RE.test(text) &&
+          current &&
+          current.messages.length >= 2;
 
-  // Hairline isometric cube mark — single 1.5px stroke, zero fills/glows
-  const HairlineMark = ({ size = 18 }) => (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-      <path d="M12 12l8-4.5" />
-      <path d="M12 12v9" />
-      <path d="M12 12L4 7.5" />
-    </svg>
-  );
+        const shouldStartNew =
+          !current ||
+          (rowSession && current.sessionKey && rowSession !== current.sessionKey) ||
+          (!rowSession && ts && lastTs && Math.abs(ts - lastTs) > SESSION_GAP_MS) ||
+          (!rowSession && isFreshGreeting);
 
-  const JUMP_CHIPS = [
-    { label: 'Projects', cmd: 'Open projects' },
-    { label: 'Master Task', cmd: 'Open tasks' },
-    { label: 'Team', cmd: 'Open teams' },
-    { label: 'Directory', cmd: 'Open directory' },
-    { label: 'Settings', cmd: 'Open settings' }
-  ];
+        if (shouldStartNew) {
+          current = {
+            id: String(rowSession || row?._id || row?.id || `conv_${i}`),
+            sessionKey: rowSession || '',
+            title: '',
+            firstGreeting: '',
+            createdAt: row?.createdAt || null,
+            updatedAt: row?.createdAt || null,
+            messages: []
+          };
+          groups.push(current);
+        }
+
+        if (from === 'user') {
+          if (GREETING_RE.test(text)) {
+            if (!current.firstGreeting) current.firstGreeting = text;
+          } else if (!current.title) {
+            current.title = text.length > 42 ? `${text.slice(0, 42)}…` : text;
+          }
+        }
+        current.messages.push({
+          id: String(row?._id || row?.id || `m_${i}`),
+          from,
+          text: from === 'assistant' ? sanitizeAssistantBranding(text) : text,
+          tool: row?.tool,
+          moduleKey: row?.moduleKey
+        });
+        if (row?.createdAt) current.updatedAt = row.createdAt;
+        if (ts) lastTs = ts;
+      }
+
+      const cleaned = groups
+        .filter((g) => g.messages.length > 0)
+        .map((g) => ({
+          id: g.id,
+          sessionKey: g.sessionKey,
+          createdAt: g.createdAt,
+          updatedAt: g.updatedAt,
+          messages: g.messages,
+          title: g.title || g.firstGreeting || g.messages[0]?.text?.slice(0, 42) || 'Conversation'
+        }))
+        .reverse();
+
+      setHistoryThreads(cleaned);
+    }).catch(() => { });
+  }, []);
+
+  const handleTogglePin = useCallback((threadId, e) => {
+    if (e) e.stopPropagation();
+    setPinnedIds((prev) => {
+      const next = prev.includes(threadId) ? prev.filter((id) => id !== threadId) : [threadId, ...prev];
+      jarvisService.savePreference('pinnedChats', JSON.stringify(next)).catch(() => { });
+      return next;
+    });
+  }, []);
+
+  const handleOpenThread = useCallback((thread) => {
+    const msgs = Array.isArray(thread.messages) && thread.messages.length > 0
+      ? thread.messages
+      : [{ id: `${thread.id}_u`, from: 'user', text: thread.title }];
+    setActiveThreadId(thread.id);
+    setMessages(msgs);
+    setPendingOp(null);
+    switchView('chat');
+    scrollToBottom(true);
+  }, [scrollToBottom, switchView]);
+
+  // Refresh governance, status & sidebar history threads when opened (keeps center hero clean!)
+  useEffect(() => {
+    if (!isOpen) return;
+    refreshGovernanceData();
+    refreshHistoryThreads();
+    historyLoadedForRef.current = currentUserId || 'anon';
+  }, [currentUserId, isOpen, refreshGovernanceData, refreshHistoryThreads]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    const onOnline = () => setIsBrowserOffline(false);
+    const onOffline = () => setIsBrowserOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || isPageMode) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         stopListening();
         setIsOpen(false);
+        window.requestAnimationFrame(() => fabRef.current?.focus());
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, stopListening]);
+  }, [isOpen, isPageMode, stopListening]);
 
-  const [nowClock, setNowClock] = useState(() => new Date());
   useEffect(() => {
     if (!isOpen) return undefined;
     const id = window.setInterval(() => setNowClock(new Date()), 30_000);
     return () => window.clearInterval(id);
   }, [isOpen]);
 
-  const dateLabel = nowClock.toLocaleDateString('en-IN', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  });
-  const timeLabel = nowClock.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-  const userInitial = String(user?.name || user?.email || 'U').trim().charAt(0).toUpperCase();
-  const activeAgentCount = 3;
-  const pendingCount = pendingAction ? 1 : 0;
-
-  const ORB_PILLS = [
-    { icon: CheckSquare, label: "Today's Tasks", cmd: 'Show my tasks today' },
-    { icon: FolderKanban, label: 'Pending Projects', cmd: 'Show pending projects' },
-    { icon: StickyNote, label: 'Add Note', cmd: 'Add one sticky notes' },
-    { icon: Users, label: 'Seat Status', cmd: 'How many seats left' },
-    { icon: Compass, label: 'Dashboard', cmd: 'Open dashboard' },
-    { icon: Sparkles, label: 'Team List', cmd: 'List team members' }
-  ];
-
-  const handleDeclinePending = () => {
-    if (!pendingAction) return;
-    if (pendingAction.backendActionId) {
-      agentBackendService.cancelAction({ actionId: pendingAction.backendActionId, user }).catch(() => {});
+  const handleToggleKillSwitch = async (moduleKey) => {
+    try {
+      const targetWritesEnabled = moduleKey
+        ? !(jarvisModules.find((m) => m.key === moduleKey)?.writesEnabled !== false)
+        : killSwitchActive;
+      await jarvisService.setKillSwitch(targetWritesEnabled, moduleKey);
+      if (!moduleKey) setKillSwitchActive(!targetWritesEnabled);
+      logActivity(
+        moduleKey ? `killswitch.${moduleKey}` : 'killswitch.global',
+        targetWritesEnabled ? 'COMPLETE' : 'BLOCKED',
+        targetWritesEnabled ? 'Writes resumed' : 'Writes paused'
+      );
+      reply(
+        moduleKey
+          ? `Module "${moduleKey.toUpperCase()}" writes ${targetWritesEnabled ? 'resumed' : 'paused'}.`
+          : `Global JARVIS writes ${targetWritesEnabled ? 'resumed' : 'paused'}.`
+      );
+      refreshGovernanceData();
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Only OWNER or ADMIN can toggle Kill Switch.'), { tone: 'warning' });
     }
-    setPendingAction(null);
-    reply('Cancelled.');
   };
 
+  const handleModuleAction = async (modKey, action) => {
+    const label = String(modKey).toUpperCase();
+    const impact =
+      action === 'disable'
+        ? `${label} tools will be disabled for all users immediately. Continue?`
+        : action === 'rollback'
+          ? `Rollback ${label} pack to its previous approved version?`
+          : `Enable ${label} module pack for your company?`;
+    if (!window.confirm(impact)) return;
+    try {
+      if (action === 'enable') await jarvisService.enableModule(modKey, true);
+      if (action === 'disable') await jarvisService.disableModule(modKey);
+      if (action === 'rollback') await jarvisService.rollbackModule(modKey);
+      logActivity(`module.${modKey}`, 'COMPLETE', action);
+      // F-07: Immediately refresh allowed tools so widget reflects pack change
+      jarvisService.getTools().then(setJarvisTools).catch(() => { });
+      refreshGovernanceData();
+    } catch (err) {
+      reply(extractErrorMessage(err, `Could not ${action} module ${modKey}.`), { tone: 'error' });
+    }
+  };
+
+  const handleApprovalDecision = async (approvalId, decision, reason) => {
+    if (decision === 'REJECT' && !String(reason || '').trim()) {
+      reply('Please enter a short reason before rejecting an approval.', { tone: 'warning' });
+      return;
+    }
+    setBusy(true);
+    try {
+      await jarvisService.decideApproval(approvalId, decision, reason);
+      setJarvisApprovals((prev) => prev.filter((a) => getItemId(a) !== approvalId));
+      setRejectingApprovalId(null);
+      setRejectReason('');
+      logActivity('jarvis.approval', decision === 'CONFIRM' ? 'COMPLETE' : 'CANCELLED', approvalId);
+      reply(decision === 'CONFIRM' ? 'Approval confirmed.' : 'Approval rejected.');
+      refreshGovernanceData();
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not process approval decision.'), { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteMemory = async (memKey) => {
+    if (!window.confirm(`Delete saved preference/memory "${memKey}"?`)) return;
+    try {
+      await jarvisService.deleteMemory(memKey);
+      setJarvisMemory((prev) => prev.filter((m) => (m.key || m.id) !== memKey));
+      logActivity('jarvis.memory', 'COMPLETE', `Deleted ${memKey}`);
+      reply(`Deleted memory entry "${memKey}".`);
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not delete memory entry.'), { tone: 'error' });
+    }
+  };
+
+  const handleToggleVoiceConsent = async () => {
+    const next = !voiceConsent;
+    setVoiceConsent(next);
+    try {
+      await jarvisService.savePreference('voiceConsent', next ? 'true' : 'false');
+      logActivity('privacy.voiceConsent', 'COMPLETE', next ? 'Enabled' : 'Disabled');
+      reply(next ? 'Voice consent enabled.' : 'Voice consent disabled — microphone input is paused.');
+    } catch (err) {
+      setVoiceConsent(!next);
+      reply(extractErrorMessage(err, 'Could not update voice consent.'), { tone: 'error' });
+    }
+  };
+
+  const handleDeleteServerHistory = async () => {
+    if (!window.confirm('Permanently delete your entire JARVIS server-side chat history?')) return;
+    try {
+      await jarvisService.clearHistory();
+      setMessages([]);
+      setPendingOp(null);
+      setLastUndo(null);
+      logActivity('jarvis.history', 'COMPLETE', 'Deleted all');
+      reply('Your server-side chat history has been deleted.');
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not delete chat history.'), { tone: 'error' });
+    }
+  };
+
+  const handleJarvisFeedback = (msgOrId, rating, extra = {}) => {
+    const messageId = typeof msgOrId === 'object' ? msgOrId?.id : msgOrId;
+    const tool = typeof msgOrId === 'object' ? msgOrId?.tool : undefined;
+    const moduleKey = typeof msgOrId === 'object' ? msgOrId?.moduleKey : undefined;
+    setJarvisFeedbackMap((prev) => ({ ...prev, [messageId]: rating }));
+    jarvisService.submitFeedback({ rating, messageId, tool, moduleKey, ...extra }).catch(() => { });
+  };
+
+  const handleCheckOperationStatus = async (operation) => {
+    const id = operation?.id || operation?.operationId;
+    if (!id) return;
+    try {
+      const statusRes = await jarvisService.getOperation(id);
+      const st = statusRes?.status || 'unknown';
+      logActivity('operation.status', 'OK', `${id}: ${st}`);
+      reply(`Operation status: **${String(st).toUpperCase()}**.`);
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not fetch operation status.'), { tone: 'error' });
+    }
+  };
+
+  const handleSaveConfig = async (e) => {
+    e.preventDefault();
+    try {
+      const updated = await jarvisService.updateConfig({
+        provider: configDraft.provider,
+        model: configDraft.model,
+        voiceEnabled: Boolean(configDraft.voiceEnabled),
+        dailyLimitPerUser: Number(configDraft.dailyLimitPerUser) || 100
+      });
+      setJarvisConfig(updated);
+      logActivity('jarvis.config', 'COMPLETE', `${configDraft.provider}/${configDraft.model}`);
+      reply('JARVIS company config saved.');
+      refreshGovernanceData();
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Only OWNER or ADMIN can update config.'), { tone: 'error' });
+    }
+  };
+
+  const handleClearChat = useCallback(() => {
+    activeThreadIdRef.current = '';
+    setActiveThreadId('');
+    setMessages([]);
+    setPendingOp(null);
+    setLastUndo(null);
+    setMicError('');
+  }, [setMicError]);
+
+  const handleSaveInstructions = async () => {
+    setSavingInstructions(true);
+    try {
+      await jarvisService.savePreference('instructions', customInstructions.trim());
+      logActivity('jarvis.memory', 'COMPLETE', 'Saved instructions');
+      reply('Agent instructions saved to your memory.');
+      refreshGovernanceData();
+    } catch (err) {
+      reply(extractErrorMessage(err, 'Could not save instructions.'), { tone: 'error' });
+    } finally {
+      setSavingInstructions(false);
+    }
+  };
+
+  const handleAcceptPrivacy = () => {
+    setPrivacyAccepted(true);
+    try { localStorage.setItem('mm_voice_privacy_ok', '1'); } catch { }
+  };
+
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (!inputText.trim() || inputText.length > MAX_CHARS || busy || rateLimitSec > 0) return;
+    executeCommand(inputText);
+  };
+
+  const cycleLanguage = () => {
+    const idx = LANG_OPTIONS.findIndex((o) => o.code === lang);
+    const next = LANG_OPTIONS[(idx + 1) % LANG_OPTIONS.length].code;
+    setLang(next);
+    try { localStorage.setItem(LANG_CACHE_KEY, next); } catch { }
+    jarvisService.savePreference('language', next).catch(() => { });
+  };
+
+  const handleMicClick = () => {
+    if (isListening) {
+      stopListening();
+      return;
+    }
+    if (!voiceConsent) {
+      setMicError('Voice consent is OFF. Enable it in Activity → Privacy Settings to use the microphone.');
+      return;
+    }
+    startListening();
+  };
+
+  const activeLangMeta = LANG_OPTIONS.find((o) => o.code === lang) || LANG_OPTIONS[0];
+  const activePersona = AGENT_PERSONAS.find((p) => p.id === activePersonaId) || AGENT_PERSONAS[0];
+  const mascotState = isListening ? 'listening' : busy ? 'thinking' : 'idle';
+  const totalReq = Number(jarvisUsage?.totalRequests ?? 0);
+  const failedReq = Number(jarvisUsage?.failedRequests ?? 0);
+  const successPct = totalReq > 0 ? Math.max(5, Math.min(100, Math.round(((totalReq - failedReq) / totalReq) * 100))) : 72;
+  const activeBarCount = Math.round((successPct / 100) * 32);
+  const connectorRows = [
+    { key: 'core', label: 'Core Studio', enabled: jarvisStatus !== 'offline', hint: `${jarvisTools.length || 27} tools` },
+    ...(['crm', 'hrm', 'erp'].map((mk) => {
+      const found = jarvisModules.find((m) => String(m.key || m.moduleKey || '').toLowerCase() === mk);
+      return {
+        key: mk,
+        label: mk.toUpperCase(),
+        enabled: found ? Boolean(found.enabled) : mk === 'crm',
+        hint: found?.version ? `v${found.version}` : 'Pack'
+      };
+    }))
+  ];
+  const agentState = isListening ? 'LISTENING' : busy ? 'THINKING' : 'IDLE';
+  const userFirstName = (user?.name || 'there').trim().split(/\s+/)[0];
+  const userInitial = userFirstName.slice(0, 1).toUpperCase() || 'M';
+  const hour = nowClock.getHours();
+  const greetingText = hour < 12 ? `Good morning, ${userFirstName}.` : hour < 17 ? `Good afternoon, ${userFirstName}.` : `Good evening, ${userFirstName}.`;
+  const dateLabel = nowClock.toLocaleDateString('en-IN', { weekday: 'long', month: 'short', day: 'numeric' });
+  const timeLabel = nowClock.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+  const ORB_PILLS = [
+    { icon: BarChart3, label: 'Project Summary', cmd: 'give me summary of all project' },
+    { icon: GitBranch, label: 'Project Flow', cmd: 'give me project flow' },
+    { icon: Upload, label: 'Upload Drawing', cmd: 'upload a drawing' },
+    { icon: FolderKanban, label: 'List Projects', cmd: 'give me a projects' },
+    { icon: CheckSquare, label: 'Create Task', cmd: 'create a task' },
+    { icon: Users, label: 'Create User', cmd: 'create a user' }
+  ];
+
   return (
-    <div className={`va-root ${isOpen ? 'ac-open' : ''}`}>
-      {isOpen && (
+    <div className={`va-root ${isPageMode ? 'sa-page-mode' : ''} ${isOpen ? 'ac-open' : ''}`}>
+      {isOpen && !isPageMode && (
         <div
           className="ac-backdrop"
           onClick={() => {
@@ -1064,7 +1353,7 @@ export function VoiceAssistantWidget() {
         />
       )}
 
-      {!isOpen && (
+      {!isOpen && !isPageMode && (
         <div className="va-fab-stack">
           {navNotice && (
             <div className="va-nav-toast" role="status" aria-live="polite">
@@ -1073,6 +1362,7 @@ export function VoiceAssistantWidget() {
             </div>
           )}
           <button
+            ref={fabRef}
             type="button"
             className={`va-fab is-${agentState.toLowerCase()}`}
             onClick={() => {
@@ -1090,709 +1380,998 @@ export function VoiceAssistantWidget() {
 
       {isOpen && (
         <section
-          className="ac-shell"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Studio AI Agent Control Centre"
+          className={`sa-shell ${isPageMode ? 'is-page' : 'is-modal'}`}
+          role={isPageMode ? 'region' : 'dialog'}
+          aria-modal={isPageMode ? undefined : 'true'}
+          aria-label="Studio AI Agent Workspace"
         >
-          {/* ZONE 1: Slim Icon Rail */}
-          <nav className="ac-icon-rail" aria-label="Agent navigation">
-            <button
-              type="button"
-              className="ac-brand-dot"
-              onClick={() => setActiveView('chat')}
-              title="Studio Agent"
-              aria-label="Studio Agent home"
-            >
-              <HairlineMark size={18} />
-            </button>
-
-            <div className="ac-rail-icons">
-              <button
-                type="button"
-                className={activeView === 'chat' ? 'is-active' : ''}
-                onClick={() => setActiveView('chat')}
-                title="Control Centre"
-                aria-label="Control Centre"
-              >
-                <LayoutGrid size={17} strokeWidth={1.6} />
-              </button>
-              <button
-                type="button"
-                className={activeView === 'guide' ? 'is-active' : ''}
-                onClick={() => setActiveView('guide')}
-                title="Commands"
-                aria-label="Commands"
-              >
-                <BookOpen size={17} strokeWidth={1.6} />
-              </button>
-              <button
-                type="button"
-                className={activeView === 'activity' ? 'is-active' : ''}
-                onClick={() => setActiveView('activity')}
-                title="Activity Log"
-                aria-label="Activity Log"
-              >
-                <Activity size={17} strokeWidth={1.6} />
-              </button>
-            </div>
-
-            <div className="ac-rail-bottom">
-              <button
-                type="button"
-                className={ttsEnabled ? 'is-active' : ''}
-                onClick={() => setTtsEnabled((v) => !v)}
-                title={ttsEnabled ? 'Spoken reply ON' : 'Spoken reply OFF'}
-                aria-label="Toggle spoken reply"
-              >
-                {ttsEnabled ? <Volume2 size={16} strokeWidth={1.6} /> : <VolumeX size={16} strokeWidth={1.6} />}
-              </button>
-              <span className="ac-avatar" title={user?.name || 'User'}>{userInitial}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  stopListening();
-                  setIsOpen(false);
-                }}
-                title="Close (Esc)"
-                aria-label="Close Studio Agent"
-              >
-                <X size={16} strokeWidth={1.6} />
-              </button>
-            </div>
-          </nav>
-
-          {/* ZONE 2: Live Agent Cards Feed */}
-          <aside className="ac-feed" aria-label="Active agents feed">
-            {/* Live Pending Action Card */}
-            {pendingAction && (
-              <div className="ac-card is-pending">
-                <div className="ac-card-head">
-                  <span className="ac-agent-badge is-amber">
-                    <CheckSquare size={15} />
-                  </span>
-                  <div className="ac-card-title">
-                    <strong>Action Agent</strong>
-                    <span>Awaiting approval</span>
-                  </div>
-                  <span className="ac-status-pill is-pending">Pending</span>
-                </div>
-
-                <p className="ac-card-question">
-                  {pendingAction.type === 'create_note' && 'Save this sticky note?'}
-                  {pendingAction.type === 'create_task' && 'Create this task?'}
-                  {pendingAction.type === 'update_task' && 'Apply this task update?'}
-                  {pendingAction.type === 'delete_task' && 'Delete this task?'}
-                </p>
-
-                <div className="ac-pending-preview">
-                  <strong>
-                    {pendingAction.type === 'create_note' && (pendingAction.fields?.title || 'Studio Note')}
-                    {pendingAction.type === 'create_task' && (pendingAction.fields?.title || 'New Task')}
-                    {(pendingAction.type === 'update_task' || pendingAction.type === 'delete_task') && (pendingAction.task?.title || pendingAction.task?.name || 'Task')}
-                  </strong>
-                  <span>
-                    {pendingAction.type === 'create_note' && (pendingAction.fields?.content || 'Personal sticky note')}
-                    {pendingAction.type === 'create_task' && `Priority ${pendingAction.fields?.priority || 'MEDIUM'}`}
-                    {pendingAction.type === 'update_task' && 'Review diff and confirm'}
-                    {pendingAction.type === 'delete_task' && 'Button confirmation required'}
-                  </span>
-                </div>
-
-                <div className="ac-card-actions">
-                  <button
-                    type="button"
-                    className={pendingAction.type === 'delete_task' ? 'ac-btn-danger' : 'ac-btn-confirm'}
-                    disabled={busy}
-                    onClick={handleConfirmPending}
-                  >
-                    {pendingAction.type === 'delete_task' ? 'Delete' : 'Confirm'}
-                  </button>
-                  <button
-                    type="button"
-                    className="ac-btn-decline"
-                    disabled={busy}
-                    onClick={handleDeclinePending}
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Task Agent Card */}
-            <div className="ac-card">
-              <div className="ac-card-head">
-                <span className="ac-agent-badge is-sand">
-                  <CheckSquare size={15} />
-                </span>
-                <div className="ac-card-title">
-                  <strong>Task Agent</strong>
-                  <span>Deliverables & deadlines</span>
-                </div>
-                <span className="ac-status-pill is-ready">Ready</span>
-              </div>
-              <p className="ac-card-meta">Reads, creates, and updates studio tasks with preview approval.</p>
-              <button type="button" className="ac-card-link" onClick={() => { setActiveView('chat'); executeCommand('Show my tasks today'); }}>
-                Show today&apos;s tasks
-              </button>
-            </div>
-
-            {/* Project Agent Card */}
-            <div className="ac-card">
-              <div className="ac-card-head">
-                <span className="ac-agent-badge is-sage">
-                  <FolderKanban size={15} />
-                </span>
-                <div className="ac-card-title">
-                  <strong>Project Agent</strong>
-                  <span>Portfolio & status</span>
-                </div>
-                <span className="ac-status-pill is-live">Active</span>
-              </div>
-              <p className="ac-card-meta">Filters active and pending projects across your studio.</p>
-              <button type="button" className="ac-card-link" onClick={() => { setActiveView('chat'); executeCommand('Show pending projects'); }}>
-                View pending projects
-              </button>
-            </div>
-
-            {/* Notes & Navigation Agent Card */}
-            <div className="ac-card">
-              <div className="ac-card-head">
-                <span className="ac-agent-badge is-taupe">
-                  <StickyNote size={15} />
-                </span>
-                <div className="ac-card-title">
-                  <strong>Notes &amp; Nav Agent</strong>
-                  <span>Workspace control</span>
-                </div>
-                <span className="ac-status-pill is-ready">Ready</span>
-              </div>
-              <p className="ac-card-meta">Creates sticky notes and opens any studio route on command.</p>
-              <button type="button" className="ac-card-link" onClick={() => { setActiveView('chat'); executeCommand('Add one sticky notes'); }}>
-                Add sticky note
-              </button>
-            </div>
-
-            {/* Live Activity Snapshot Card */}
-            <div className="ac-card ac-card-compact">
-              <div className="ac-card-head">
-                <div className="ac-card-title">
-                  <strong>Recent Activity</strong>
-                  <span>{activityLog.length} logged command{activityLog.length === 1 ? '' : 's'}</span>
-                </div>
-                <button type="button" className="ac-mini-link" onClick={() => setActiveView('activity')}>
-                  View all
-                </button>
-              </div>
-              {activityLog.slice(0, 2).map((entry) => (
-                <div key={entry.id} className="ac-feed-log-row">
-                  <span>{entry.tool}</span>
-                  <small>{entry.time}</small>
-                </div>
-              ))}
-            </div>
-          </aside>
-
-          {/* ZONE 3: Spacious Right AI Stage */}
-          <div className="ac-stage">
-            <header className="ac-stage-top">
-              <div>
-                <h2 className="ac-greeting">{greetingText}</h2>
-                <span className="ac-subline">
-                  {activeAgentCount} agents active, {pendingCount} pending action
-                </span>
-              </div>
-              <div className="ac-clock">
-                <strong>{dateLabel}</strong>
-                <span>{timeLabel}</span>
-              </div>
-            </header>
+          {/* ZONE 1: Spacious Center AI Stage (2-Column Layout — no duplicate left sidebar) */}
+          <div className="sa-stage">
 
             <div className="ac-stage-body">
-
-          {/* First-use Privacy Notice (Section 12.2) */}
-          {!privacyAccepted && (
-            <div className="va-privacy-card">
-              <div className="va-privacy-head">
-                <ShieldCheck size={15} />
-                <strong>Privacy notice</strong>
-              </div>
-              <p>
-                Chrome/Edge sends voice audio to the browser&apos;s speech service to convert it to text. Our server never stores audio. Do not speak passwords or bank details. Typing always works.
-              </p>
-              <button type="button" className="va-btn-primary" onClick={handleAcceptPrivacy}>
-                I understand
-              </button>
-            </div>
-          )}
-
-          {/* Conversation Body, Command Guide, OR Live Activity Log */}
-          {activeView === 'guide' ? (
-            <div className="va-body">
-              <div className="va-guide-wrap">
-                {COMMAND_GUIDE.map((section) => (
-                  <div key={section.category} className="va-guide-section">
-                    <h4 className="va-guide-heading">{section.category}</h4>
-                    <div className="va-guide-list">
-                      {section.items.map((item) => (
-                        <div key={item.cmd} className="va-guide-row">
-                          <div className="va-guide-copy">
-                            <strong>{item.label}</strong>
-                            <span>&ldquo;{item.cmd}&rdquo; · {item.note}</span>
-                          </div>
-                          <button
-                            type="button"
-                            className="va-try-btn"
-                            onClick={() => {
-                              setActiveView('chat');
-                              executeCommand(item.cmd);
-                            }}
-                          >
-                            <Play size={11} /> Try
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+              {!privacyAccepted && (
+                <div className="va-privacy-card">
+                  <div className="va-privacy-head">
+                    <ShieldCheck size={15} />
+                    <strong>Privacy notice</strong>
                   </div>
-                ))}
-              </div>
-            </div>
-          ) : activeView === 'activity' ? (
-            <div className="va-body">
-              <div className="ac-gov-bar">
-                <div className="ac-gov-meta">
-                  <span className={`ac-gov-badge ${auditValid === false ? 'is-err' : 'is-ok'}`}>
-                    <ShieldCheck size={12} />
-                    {auditValid === false ? 'Audit warning' : 'Audit chain verified'}
-                  </span>
-                </div>
-                {isOwnerOrAdmin && backendStatus === 'online' && (
-                  <button
-                    type="button"
-                    className={`ac-kill-btn ${killSwitchActive ? 'is-active' : ''}`}
-                    onClick={handleToggleKillSwitch}
-                  >
-                    {killSwitchActive ? 'Resume Writes' : 'Pause Writes'}
-                  </button>
-                )}
-              </div>
-              {activityLog.length === 0 ? (
-                <p className="va-welcome-text">No tool activity yet. Run a command in Console to inspect live logs.</p>
-              ) : (
-                <div className="va-activity-list">
-                  {activityLog.map((entry) => (
-                    <div key={entry.id} className="va-activity-row">
-                      <div className="va-activity-top">
-                        <strong>{entry.tool}</strong>
-                        <span className={`va-activity-status is-${entry.status.toLowerCase()}`}>{entry.status}</span>
-                      </div>
-                      <span className="va-activity-meta">{entry.time}{entry.detail ? ` · ${entry.detail}` : ''}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="va-body">
-              {messages.length === 0 && (
-                <div className="ac-orb-hero">
-                  <div className={`ac-orb ${isListening ? 'is-listening' : busy ? 'is-thinking' : ''}`} aria-hidden="true">
-                    <span className="ac-orb-halo" />
-                    <span className="ac-orb-ring r1" />
-                    <span className="ac-orb-ring r2" />
-                    <span className="ac-orb-core">
-                      <span className="ac-orb-dots">
-                        <i /><i /><i />
-                      </span>
-                    </span>
-                  </div>
-
-                  <h3 className="ac-ready-title">
-                    {isListening ? 'Listening…' : isTranscribing ? 'Transcribing…' : busy ? 'Working…' : 'AI is ready'}
-                  </h3>
-                  <p className="ac-ready-sub">
-                    Waiting for your instructions or voice command
+                  <p>
+                    All commands run through your authenticated studio JWT on `/api/v1/jarvis/chat`. Writes pause for Preview &amp; Confirm, and Deletes require an explicit button press.
                   </p>
-
-                  <div className="ac-pill-grid">
-                    {ORB_PILLS.map((pill) => {
-                      const Icon = pill.icon;
-                      return (
-                        <button
-                          key={pill.cmd}
-                          type="button"
-                          className="ac-pill-btn"
-                          onClick={() => executeCommand(pill.cmd)}
-                        >
-                          <Icon size={13} strokeWidth={1.7} />
-                          <span>{pill.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <button type="button" className="va-btn-primary" onClick={handleAcceptPrivacy}>Got it</button>
                 </div>
               )}
 
-              {messages.map((m) => (
-                <div key={m.id} className={`va-msg is-${m.from} ${m.tone ? `tone-${m.tone}` : ''}`}>
-                  {m.from === 'assistant' ? (
-                    <RichAgentMessage text={m.text} />
-                  ) : (
-                    <p className="va-msg-text">{m.text}</p>
-                  )}
-
-                  {m.kind === 'plan' && Array.isArray(m.steps) && (
-                    <ol className="va-plan-list">
-                      {m.steps.map((st, idx) => (
-                        <li key={idx}>{st}</li>
-                      ))}
-                    </ol>
-                  )}
-
-                  {m.kind === 'stats' && Array.isArray(m.stats) && (
-                    <div className="va-stats-row">
-                      {m.stats.map((s) => (
-                        <div key={s.label} className="va-stat-box">
-                          <span className="va-stat-label">{s.label}</span>
-                          <strong className="va-stat-val">{s.value}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {m.kind === 'list' && Array.isArray(m.items) && m.items.length > 0 && (
-                    <div className="va-table-card">
-                      <div className="va-table-head">
-                        <div className="va-table-title">
-                          <strong>{m.heading || 'Results'}</strong>
-                          <span>{m.countLabel || `${m.items.length} items`}</span>
-                        </div>
-                        {m.link && (
-                          <button
-                            type="button"
-                            className="va-table-action"
-                            onClick={() => {
-                              navigate(m.link.to);
-                              setIsOpen(false);
-                            }}
-                          >
-                            {m.link.label} <ExternalLink size={11} />
-                          </button>
-                        )}
-                      </div>
-                      <div className="va-table-rows">
-                        {m.items.map((item, idx) => (
-                          <button
-                            key={item.id || item.title}
-                            type="button"
-                            className="va-table-row"
-                            onClick={() => {
-                              navigate(item.to);
-                              setIsOpen(false);
-                            }}
-                          >
-                            <span className="va-row-idx">{String(idx + 1).padStart(2, '0')}</span>
-                            <div className="va-row-main">
-                              <span className="va-row-title">{item.title}</span>
-                              {item.meta && <span className="va-row-meta">{item.meta}</span>}
-                            </div>
-                            {item.badge && (
-                              <span className={`va-row-badge is-${item.badgeTone || 'neutral'}`}>
-                                {item.badge}
-                              </span>
-                            )}
-                            <ArrowUpRight size={13} className="va-row-arrow" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {m.link && m.kind !== 'list' && (
-                    <button
-                      type="button"
-                      className="va-link-btn"
-                      onClick={() => {
-                        navigate(m.link.to);
-                        setIsOpen(false);
-                      }}
-                    >
-                      {m.link.label} <ExternalLink size={12} />
-                    </button>
-                  )}
+              {activeView === 'policies' ? (
+                <div className="va-body">
+                  <JarvisRolePolicyPanel
+                    isOwnerOrAdmin={isOwnerOrAdmin}
+                    onDirtyChange={(dirty) => { policiesDirtyRef.current = dirty; }}
+                    onSaved={() => {
+                      logActivity('jarvis.rolePolicies', 'COMPLETE', 'Saved matrix');
+                      refreshGovernanceData();
+                    }}
+                  />
                 </div>
-              ))}
+              ) : activeView === 'guide' ? (
+                <div className="va-body">
+                  {jarvisTools.length > 0 && (
+                    <div className="va-guide-section" style={{ marginBottom: 14 }}>
+                      <h4 className="va-guide-heading">Allowed Tools ({jarvisTools.length})</h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {jarvisTools.map((t, idx) => {
+                          const name = typeof t === 'string' ? t : (t.name || t.toolName || t.key || `tool-${idx}`);
+                          return (
+                            <span key={name} className="j-chip-link" style={{ fontSize: 11, padding: '3px 9px' }}>
+                              {name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
-              {/* Pending Action Preview Card */}
-              {pendingAction && (
-                <div className={`va-preview-card ${pendingAction.type === 'delete_task' ? 'is-danger' : ''}`}>
-                  <div className="va-preview-head">
-                    <strong>
-                      {pendingAction.type === 'create_note' && 'Preview: Create Sticky Note'}
-                      {pendingAction.type === 'create_task' && 'Preview: Create Task'}
-                      {pendingAction.type === 'update_task' && 'Preview: Update Task'}
-                      {pendingAction.type === 'delete_task' && 'Confirm Delete (Button Only)'}
-                    </strong>
-                    <span className="va-preview-exp">5 min expiry</span>
+                  {jarvisRoutes.length > 0 && (
+                    <div className="va-guide-section" style={{ marginBottom: 14 }}>
+                      <h4 className="va-guide-heading">Synced Routes ({jarvisRoutes.length})</h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {jarvisRoutes.map((r, idx) => {
+                          const path = r.path || r.route || '';
+                          const label = r.label || r.key || path;
+                          if (!path) return null;
+                          return (
+                            <button
+                              key={`${path}-${idx}`}
+                              type="button"
+                              className="j-chip-link"
+                              style={{ fontSize: 11, padding: '4px 9px' }}
+                              onClick={() => handleNavigateFromWidget(path)}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="va-guide-list">
+                    {COMMAND_GUIDE.map((section) => (
+                      <div key={section.category} className="va-guide-section">
+                        <h4 className="va-guide-heading">{section.category}</h4>
+                        <div className="va-guide-items">
+                          {section.items.map((item) => (
+                            <div key={item.cmd} className="va-guide-row">
+                              <div className="va-guide-meta">
+                                <strong>{item.label}</strong>
+                                <span>{item.note}</span>
+                              </div>
+                              <button type="button" className="va-try-btn" onClick={() => { setActiveView('chat'); executeCommand(item.cmd); }}>
+                                <Play size={11} /> Try
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : activeView === 'activity' ? (
+                <div className="va-body">
+                  {/* PRD S-13 Audit Integrity + Global Kill Switch */}
+                  <div className="ac-gov-bar">
+                    <div className="ac-gov-meta">
+                      <span className={`ac-gov-badge ${auditVerify?.valid === false ? 'is-err' : 'is-ok'}`}>
+                        <ShieldCheck size={12} />
+                        {auditVerify?.valid === false
+                          ? `Tamper warning at event ${auditVerify.brokenEventId || ''}`
+                          : auditVerify
+                            ? `Audit chain verified (${auditVerify.checked ?? 0} events)`
+                            : 'Governance active'}
+                      </span>
+                    </div>
+                    {isOwnerOrAdmin && (
+                      <button
+                        type="button"
+                        className={`ac-kill-btn ${killSwitchActive ? 'is-active' : ''}`}
+                        onClick={() => handleToggleKillSwitch(undefined)}
+                      >
+                        {killSwitchActive ? 'Resume All Writes' : 'Pause All Writes'}
+                      </button>
+                    )}
                   </div>
 
-                  {pendingAction.type === 'create_note' && (
-                    <div className="va-preview-fields">
-                      <label>
-                        Title
-                        <input
-                          type="text"
-                          value={pendingAction.fields.title}
-                          onChange={(e) => setPendingAction((p) => ({
-                            ...p,
-                            fields: { ...p.fields, title: e.target.value }
-                          }))}
-                        />
-                      </label>
-                      <label>
-                        Note
-                        <input
-                          type="text"
-                          placeholder="Write note details..."
-                          value={pendingAction.fields.content}
-                          onChange={(e) => setPendingAction((p) => ({
-                            ...p,
-                            fields: { ...p.fields, content: e.target.value }
-                          }))}
-                        />
-                      </label>
+                  {/* Usage stats */}
+                  {jarvisUsage && (
+                    <div className="va-stats-row" style={{ marginBottom: 12 }}>
+                      <div className="va-stat-box">
+                        <span className="va-stat-label">Requests</span>
+                        <strong className="va-stat-val">{jarvisUsage.totalRequests ?? 0}</strong>
+                      </div>
+                      <div className="va-stat-box">
+                        <span className="va-stat-label">Failed</span>
+                        <strong className="va-stat-val">{jarvisUsage.failedRequests ?? 0}</strong>
+                      </div>
+                      <div className="va-stat-box">
+                        <span className="va-stat-label">Blocked</span>
+                        <strong className="va-stat-val">{jarvisUsage.blockedRequests ?? 0}</strong>
+                      </div>
                     </div>
                   )}
 
-                  {pendingAction.type === 'create_task' && (
-                    <div className="va-preview-fields">
-                      <label>
-                        Title
-                        <input
-                          type="text"
-                          value={pendingAction.fields.title}
-                          onChange={(e) => setPendingAction((p) => ({
-                            ...p,
-                            fields: { ...p.fields, title: e.target.value }
-                          }))}
-                        />
-                      </label>
-                      <label>
-                        Project
-                        <select
-                          value={pendingAction.fields.projectId}
-                          onChange={(e) => setPendingAction((p) => ({
-                            ...p,
-                            fields: { ...p.fields, projectId: e.target.value }
-                          }))}
-                        >
-                          <option value="">Select project...</option>
-                          {projectsCache.map((pr) => (
-                            <option key={getItemId(pr)} value={getItemId(pr)}>
-                              {pr.name || pr.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="va-preview-split">
-                        <label>
-                          Priority
-                          <select
-                            value={pendingAction.fields.priority}
-                            onChange={(e) => setPendingAction((p) => ({
-                              ...p,
-                              fields: { ...p.fields, priority: e.target.value }
-                            }))}
-                          >
-                            <option value="LOW">Low</option>
-                            <option value="MEDIUM">Medium</option>
-                            <option value="HIGH">High</option>
-                            <option value="URGENT">Urgent</option>
+                  {/* PRD S-11 / S-12 Company Config (OWNER / ADMIN) */}
+                  {isOwnerOrAdmin && jarvisConfig && (
+                    <form className="j-preview-card" style={{ marginBottom: 14, marginTop: 0 }} onSubmit={handleSaveConfig}>
+                      <div className="j-preview-head">
+                        <strong style={{ fontSize: 12.5 }}>Company Config</strong>
+                      </div>
+                      <div className="j-preview-grid">
+                        <label className="j-field">
+                          <span>Provider</span>
+                          <select value={configDraft.provider} onChange={(e) => setConfigDraft((p) => ({ ...p, provider: e.target.value }))}>
+                            <option value="gemini">Gemini</option>
+                            <option value="local">Local</option>
                           </select>
                         </label>
-                        <label>
-                          Due date
-                          <input
-                            type="date"
-                            value={pendingAction.fields.dueDate}
-                            onChange={(e) => setPendingAction((p) => ({
-                              ...p,
-                              fields: { ...p.fields, dueDate: e.target.value }
-                            }))}
-                          />
+                        <label className="j-field">
+                          <span>Model</span>
+                          <input type="text" value={configDraft.model} onChange={(e) => setConfigDraft((p) => ({ ...p, model: e.target.value }))} />
+                        </label>
+                        <label className="j-field">
+                          <span>Daily Limit / User</span>
+                          <input type="number" min="1" value={configDraft.dailyLimitPerUser} onChange={(e) => setConfigDraft((p) => ({ ...p, dailyLimitPerUser: e.target.value }))} />
+                        </label>
+                        <label className="j-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 18 }}>
+                          <input type="checkbox" checked={configDraft.voiceEnabled} onChange={(e) => setConfigDraft((p) => ({ ...p, voiceEnabled: e.target.checked }))} />
+                          <span>Voice Enabled</span>
                         </label>
                       </div>
+                      <div className="j-preview-actions">
+                        <button type="submit" className="j-btn-primary">Save Config</button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* F-05 Privacy Settings removed from center duplicate — lives cleanly in right Settings tab */}
+
+                  {/* PRD S-15 Module Packs */}
+                  {jarvisModules.length > 0 && (
+                    <div className="va-activity-list" style={{ marginBottom: 14 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--text-secondary, #4A4036)' }}>Module Packs (S-15)</strong>
+                      {jarvisModules.map((mod) => {
+                        const mKey = mod.key || mod.moduleKey;
+                        const enabled = Boolean(mod.enabled);
+                        return (
+                          <div key={mKey} className="va-activity-row">
+                            <div className="va-activity-top">
+                              <strong>{String(mKey).toUpperCase()} {mod.version ? `v${mod.version}` : ''}</strong>
+                              <span className={`va-activity-status ${enabled ? 'is-ok' : 'is-blocked'}`}>
+                                {enabled ? 'ON' : 'OFF'} · {mod.toolCount ?? 0} tools
+                              </span>
+                            </div>
+                            <span className="va-activity-meta">
+                              Eval: {mod.evaluationScore !== undefined && mod.evaluationScore !== null ? `${mod.evaluationScore}%` : 'Not evaluated'}
+                              {mod.enabledAt ? ` · Enabled ${new Date(mod.enabledAt).toLocaleDateString('en-IN')}` : ''}
+                            </span>
+                            {isOwnerOrAdmin && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                                <button
+                                  type="button"
+                                  className={enabled ? 'ac-btn-decline' : 'ac-btn-confirm'}
+                                  onClick={() => handleModuleAction(mKey, enabled ? 'disable' : 'enable')}
+                                >
+                                  {enabled ? 'Disable' : 'Enable'}
+                                </button>
+                                <button type="button" className="ac-btn-decline" onClick={() => handleModuleAction(mKey, 'rollback')}>
+                                  Rollback
+                                </button>
+                                <button type="button" className="ac-btn-decline" onClick={() => handleToggleKillSwitch(mKey)}>
+                                  {mod.writesEnabled === false ? 'Resume Writes' : 'Pause Writes'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
-                  {pendingAction.type === 'update_task' && (
-                    <div className="va-diff-list">
-                      {pendingAction.changes.status && (
-                        <div className="va-diff-row">
-                          <span>Status</span>
-                          <strong>{formatStatus(pendingAction.previous.status)} → {formatStatus(pendingAction.changes.status)}</strong>
-                        </div>
-                      )}
-                      {pendingAction.changes.priority && (
-                        <div className="va-diff-row">
-                          <span>Priority</span>
-                          <strong>{pendingAction.previous.priority || 'MEDIUM'} → {pendingAction.changes.priority}</strong>
-                        </div>
-                      )}
+                  {/* Pending Approvals (with Reject Reason & Self-Approval Block) */}
+                  {jarvisApprovals.length > 0 && (
+                    <div className="va-activity-list" style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--text-secondary, #4A4036)' }}>Pending Approvals ({jarvisApprovals.length})</strong>
+                      {jarvisApprovals.map((ap) => {
+                        const apId = getItemId(ap);
+                        const requesterId = String(ap.requestedBy || ap.requesterId || ap.userId || '');
+                        const isHighRisk = /high|critical/i.test(String(ap.risk || ''));
+                        const selfApprovalBlocked = Boolean(currentUserId && requesterId && requesterId === currentUserId && isHighRisk);
+                        const isRejecting = rejectingApprovalId === apId;
+                        return (
+                          <div key={apId} className="va-activity-row">
+                            <div className="va-activity-top">
+                              <strong>{ap.toolName || ap.title || 'Approval'}</strong>
+                              <span className="va-activity-status is-preview">{ap.risk || 'PENDING'}</span>
+                            </div>
+                            <span className="va-activity-meta">{ap.summary || ap.preview?.label || apId}</span>
+                            {selfApprovalBlocked && (
+                              <span className="va-activity-meta" style={{ color: '#9E2619', display: 'block', marginTop: 4 }}>
+                                Self-approval blocked for high-risk requests.
+                              </span>
+                            )}
+                            {isRejecting ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                                <input
+                                  type="text"
+                                  value={rejectReason}
+                                  onChange={(e) => setRejectReason(e.target.value)}
+                                  placeholder="Enter rejection reason (required)..."
+                                  style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border, #dcd5cb)', fontSize: 12 }}
+                                />
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                  <button type="button" className="ac-btn-decline" disabled={busy || !rejectReason.trim()} onClick={() => handleApprovalDecision(apId, 'REJECT', rejectReason)}>
+                                    Confirm Reject
+                                  </button>
+                                  <button type="button" className="ac-btn-decline" onClick={() => { setRejectingApprovalId(null); setRejectReason(''); }}>
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                                <button type="button" className="ac-btn-confirm" disabled={busy || selfApprovalBlocked} onClick={() => handleApprovalDecision(apId, 'CONFIRM')}>
+                                  Approve
+                                </button>
+                                <button type="button" className="ac-btn-decline" disabled={busy} onClick={() => { setRejectingApprovalId(apId); setRejectReason(''); }}>
+                                  Reject
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
-                  {pendingAction.type === 'delete_task' && (
-                    <p className="va-delete-desc">
-                      Delete <strong>{pendingAction.task.title || pendingAction.task.name}</strong>? Spoken &quot;yes&quot; is disabled for safety.
-                    </p>
+                  {/* User Memory */}
+                  {jarvisMemory.length > 0 && (
+                    <div className="va-activity-list" style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--text-secondary, #4A4036)' }}>Saved Memory ({jarvisMemory.length})</strong>
+                      {jarvisMemory.map((mem) => {
+                        const mKey = mem.key || mem.id || '';
+                        return (
+                          <div key={mKey} className="va-activity-row">
+                            <div className="va-activity-top">
+                              <strong>{mKey}</strong>
+                              <button type="button" className="ac-mini-link" onClick={() => handleDeleteMemory(mKey)}>Delete</button>
+                            </div>
+                            <span className="va-activity-meta">{typeof mem.value === 'object' ? JSON.stringify(mem.value) : String(mem.value ?? '')}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
 
-                  <div className="va-preview-actions">
-                    <button
-                      type="button"
-                      className="va-btn-ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (pendingAction.backendActionId) {
-                          agentBackendService.cancelAction({
-                            actionId: pendingAction.backendActionId,
-                            user
-                          }).catch(() => { });
-                        }
-                        setPendingAction(null);
-                        reply('Cancelled.');
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className={pendingAction.type === 'delete_task' ? 'va-btn-danger' : 'va-btn-primary'}
-                      disabled={busy}
-                      onClick={handleConfirmPending}
-                    >
-                      {pendingAction.type === 'delete_task' ? <Trash2 size={13} /> : <Check size={13} />}
-                      <span>{pendingAction.type === 'delete_task' ? 'Delete Task' : 'Confirm'}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Undo banner for recent update */}
-              {lastUndo && !pendingAction && (
-                <div className="va-undo-bar">
-                  <span>Updated &quot;{lastUndo.title}&quot;</span>
-                  <button type="button" onClick={handleUndo} disabled={busy}>
-                    <RotateCcw size={12} /> Undo
-                  </button>
-                </div>
-              )}
-
-              {busy && (
-                <div className="va-busy">
-                  <Loader2 size={14} className="va-spin" />
-                  <span>Working...</span>
-                </div>
-              )}
-
-              {micError && (
-                <div className="va-error-bar">
-                  <AlertCircle size={13} />
-                  <span>{micError}</span>
-                  <button type="button" onClick={() => setMicError('')} aria-label="Dismiss error"><X size={12} /></button>
-                </div>
-              )}
-
-              <div ref={bodyEndRef} />
-            </div>
-          )}
-
-              {/* Bottom Composer Card (matching Control Centre reference) */}
-              <form className="ac-composer" onSubmit={handleSubmit}>
-                <div className={`ac-composer-box ${isListening ? 'is-listening' : ''}`}>
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    autoFocus
-                    className="ac-composer-input"
-                    value={isListening && interimTranscript ? interimTranscript : inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    placeholder={
-                      isTranscribing
-                        ? 'Transcribing voice via Sarvam AI…'
-                        : isListening
-                          ? `Listening (${elapsedSec}s) — click mic to stop`
-                          : (lang === 'gu-IN' ? 'ગુજરાતી અથવા English માં લખો...' : 'Ask AI or give instructions..')
-                    }
-                  />
-                  <div className="ac-composer-bar">
-                    <div className="ac-composer-left">
-                      <span className="ac-core-pill">
-                        <span className={`va-status-dot is-${backendStatus}`} aria-hidden="true" />
-                        Core Intelligence
-                      </span>
-                      <div className="ac-mode-mini" role="group" aria-label="Agent mode">
-                        {[
-                          { id: 'chat', label: 'Chat' },
-                          { id: 'plan', label: 'Plan' },
-                          { id: 'agent', label: 'Agent' }
-                        ].map((m) => (
+                  {/* Audit Trail with module filter */}
+                  <div className="va-activity-list" style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--text-secondary, #4A4036)' }}>Audit Trail ({jarvisAudit.length})</strong>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {['all', 'crm', 'hrm', 'erp'].map((mk) => (
                           <button
-                            key={m.id}
+                            key={mk}
                             type="button"
-                            className={agentMode === m.id ? 'is-active' : ''}
-                            onClick={() => setAgentMode(m.id)}
+                            className={`j-chip-link ${auditFilterModule === mk ? 'is-primary' : ''}`}
+                            style={{ padding: '3px 8px', fontSize: 10.5 }}
+                            onClick={() => {
+                              setAuditFilterModule(mk);
+                              refreshGovernanceData(mk);
+                            }}
                           >
-                            {m.label}
+                            {mk.toUpperCase()}
                           </button>
                         ))}
                       </div>
                     </div>
+                    {jarvisAudit.slice(0, 15).map((ev, idx) => (
+                      <div key={ev._id || ev.id || idx} className="va-activity-row">
+                        <div className="va-activity-top">
+                          <strong>{ev.tool || ev.toolName || ev.action || 'event'}</strong>
+                          <span className="va-activity-status is-ok">{ev.moduleKey ? `${ev.moduleKey.toUpperCase()} · ` : ''}{ev.status || 'LOGGED'}</span>
+                        </div>
+                        <span className="va-activity-meta">{ev.createdAt ? new Date(ev.createdAt).toLocaleString('en-IN') : ''}</span>
+                      </div>
+                    ))}
+                  </div>
 
-                    <div className="ac-composer-right">
-                      <button
-                        type="button"
-                        className="va-lang-pill"
-                        onClick={() => setLang((v) => (v === 'en-IN' ? 'gu-IN' : 'en-IN'))}
-                        title="Switch voice language"
-                      >
-                        {lang === 'en-IN' ? 'EN' : 'GU'}
-                      </button>
-                      {messages.length > 0 && (
+                  {/* Feedback Review Queue (OWNER / ADMIN — GET /jarvis/feedback) */}
+                  {isOwnerOrAdmin && jarvisFeedbackQueue.length > 0 && (
+                    <div className="va-activity-list" style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: 12, color: 'var(--text-secondary, #4A4036)' }}>
+                        Feedback Review Queue ({jarvisFeedbackQueue.length})
+                      </strong>
+                      {jarvisFeedbackQueue.map((fb, idx) => (
+                        <div key={fb._id || fb.id || idx} className="va-activity-row">
+                          <div className="va-activity-top">
+                            <strong>{fb.reason || fb.tool || 'Feedback'}</strong>
+                            <span className={`va-activity-status ${fb.rating === 'down' ? 'is-blocked' : 'is-ok'}`}>
+                              {fb.rating === 'down' ? 'DOWN' : 'UP'}
+                            </span>
+                          </div>
+                          {fb.note && <span className="va-activity-meta">{fb.note}</span>}
+                          <span className="va-activity-meta">
+                            {[fb.tool, fb.moduleKey, fb.createdAt ? new Date(fb.createdAt).toLocaleDateString('en-IN') : ''].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  ref={scrollContainerRef}
+                  onScroll={handleStageScroll}
+                  className="va-body"
+                  role="log"
+                  aria-live="polite"
+                  aria-relevant="additions"
+                >
+                  {isBrowserOffline && (
+                    <div className="j-danger-note" role="alert" style={{ marginTop: 0, marginBottom: 10 }}>
+                      <AlertCircle size={14} />
+                      <span>You are offline. Drafts are preserved — reconnect before sending.</span>
+                    </div>
+                  )}
+
+                  {killSwitchActive && (
+                    <div className="j-danger-note" role="status" style={{ marginTop: 0, marginBottom: 10 }}>
+                      <ShieldCheck size={14} />
+                      <span>Writes are paused by Kill Switch. Reads, charts, and diagrams still work.</span>
+                    </div>
+                  )}
+
+                  {unknownOutcomeOp && (
+                    <div className="j-preview-card is-danger" style={{ marginTop: 0, marginBottom: 10 }}>
+                      <div className="j-preview-head">
+                        <strong style={{ fontSize: 12.5 }}>Outcome Unknown (Request Timed Out)</strong>
+                      </div>
+                      <p className="j-preview-summary">
+                        Check the operation status before retrying so nothing executes twice.
+                      </p>
+                      <div className="j-preview-actions">
+                        <button type="button" className="j-btn-ghost" onClick={() => setUnknownOutcomeOp(null)}>Dismiss</button>
                         <button
                           type="button"
-                          className="va-icon-btn"
-                          onClick={handleClearChat}
-                          title="Reset conversation"
+                          className="j-btn-primary"
+                          onClick={async () => {
+                            await handleCheckOperationStatus(unknownOutcomeOp);
+                            setUnknownOutcomeOp(null);
+                          }}
                         >
-                          <RotateCcw size={13} />
+                          Check Status
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`va-mic-btn ${isListening ? 'is-listening' : ''}`}
-                        onClick={() => (isListening ? stopListening() : startListening())}
-                        title={!isSupported ? 'Speech API unavailable' : (isListening ? 'Stop recording' : `Speak (${lang})`)}
-                        aria-label={isListening ? 'Stop recording' : 'Start recording'}
-                      >
-                        {isListening ? <MicOff size={15} /> : <Mic size={15} />}
+                      </div>
+                    </div>
+                  )}
+                  {messages.length === 0 && (
+                    <div className="sa-hero">
+                      <StudioAgentMascot state={mascotState} size={208} />
+                      <div className="sa-hero-meta">
+                        <h1 className="sa-hero-title va-dual-title">
+                          {isListening ? (
+                            <>Listening<span>…</span></>
+                          ) : isTranscribing ? (
+                            <>Transcribing<span>…</span></>
+                          ) : busy ? (
+                            <>Thinking<span>…</span></>
+                          ) : (
+                            <>AI Voice <span>Assistant</span></>
+                          )}
+                        </h1>
+                        <p className="va-hero-tagline">Speak &bull; Ask &bull; Get Instant Results</p>
+                        <div className="va-ref-pills" role="group" aria-label="Voice assistant quick actions">
+                          <button type="button" className="is-primary" onClick={handleMicClick}>
+                            <Mic size={13} /> Voice Chat
+                          </button>
+                          <button type="button" onClick={handleMicClick}>
+                            <Activity size={13} /> Transcribe
+                          </button>
+                          <button type="button" onClick={() => { switchView('chat'); executeCommand('give me summary of all project'); }}>
+                            <FileText size={13} /> Summarize
+                          </button>
+                          <button type="button" onClick={() => { switchView('chat'); executeCommand('create a task'); }}>
+                            <CheckSquare size={13} /> Create Note
+                          </button>
+                          <button type="button" onClick={() => switchView('guide')}>
+                            <LayoutGrid size={13} /> More Tools
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {messages.map((m) => (
+                    <JarvisMessageRenderer
+                      key={m.id}
+                      message={m}
+                      renderRichText={(t) => <RichAgentMessage text={t} />}
+                      onNavigate={handleNavigateFromWidget}
+                      onRunCommand={executeCommand}
+                      onSelectCandidate={handleSelectCandidate}
+                      onDrawingUploaded={(created) => {
+                        logActivity('drawing.upload', 'COMPLETE', created?.title || 'Uploaded');
+                        reply(`Drawing "${created?.title || 'file'}" uploaded successfully.`, { link: { label: 'Open Drawings', to: ROUTES.DRAWINGS } });
+                      }}
+                      onFeedback={handleJarvisFeedback}
+                      feedbackValue={jarvisFeedbackMap[m.id]}
+                      showFeedback={true}
+                    />
+                  ))}
+
+                  {pendingOp && (
+                    <JarvisCrudPreviewCard
+                      operation={pendingOp}
+                      busy={busy}
+                      onConfirm={handleConfirmOperation}
+                      onCancel={handleCancelOperation}
+                    />
+                  )}
+
+                  {lastUndo && !pendingOp && (
+                    <div className="va-undo-bar">
+                      <span>Updated &quot;{lastUndo.title}&quot;</span>
+                      <button type="button" onClick={handleUndo} disabled={busy}>
+                        <RotateCcw size={12} /> Undo
                       </button>
-                      <button
-                        type="submit"
-                        className="va-send-btn"
-                        disabled={!inputText.trim() || busy || isListening}
-                        aria-label="Send command"
+                    </div>
+                  )}
+
+                  {busy && (
+                    <div className="ac-thinking-card" role="status" aria-live="polite" aria-label="AI is thinking">
+                      <div className="ac-thinking-head">
+                        <span className="ac-thinking-orb" aria-hidden="true"><i /><i /><i /></span>
+                        <span className="ac-thinking-label">Thinking</span>
+                        <span className="ac-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                      </div>
+                      <div className="ac-thinking-shimmer" aria-hidden="true">
+                        <span className="is-w85" />
+                        <span className="is-w60" />
+                      </div>
+                    </div>
+                  )}
+
+                  {micError && (
+                    <div className="va-error-bar">
+                      <AlertCircle size={13} />
+                      <span>{micError}</span>
+                      <button type="button" onClick={() => setMicError('')} aria-label="Dismiss error"><X size={12} /></button>
+                    </div>
+                  )}
+
+                  <div ref={bodyEndRef} />
+                </div>
+              )}
+
+              {/* F-03: Jump to latest pill when scrolled up */}
+              {activeView === 'chat' && hasUnreadBelow && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+                  <button
+                    type="button"
+                    role="status"
+                    className="j-chip-link is-primary"
+                    onClick={() => scrollToBottom(true)}
+                  >
+                    <ArrowDown size={12} /> Jump to latest
+                  </button>
+                </div>
+              )}
+
+              {/* Bottom Composer — Sleek reference pill bar with prominent bronze Mic & Send */}
+              <form className="ac-composer" onSubmit={handleSubmit}>
+                <div className={`ac-composer-box va-ref-composer ${isListening ? 'is-listening' : ''}`}>
+                  <button
+                    type="button"
+                    className={`va-ref-mic-circle ${isListening ? 'is-listening' : ''}`}
+                    onClick={handleMicClick}
+                    title={!isSupported ? 'Speech API unavailable' : !voiceConsent ? 'Enable voice consent in Settings' : (isListening ? 'Stop recording' : `Speak (${lang})`)}
+                    aria-label={isListening ? 'Stop recording' : 'Start recording'}
+                  >
+                    {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+                  </button>
+
+                  <div className="va-ref-composer-body">
+                    <textarea
+                      ref={inputRef}
+                      rows={1}
+                      autoFocus
+                      className="ac-composer-input"
+                      style={{ resize: 'none', maxHeight: 110, overflowY: 'auto', lineHeight: 1.45, fontFamily: 'inherit' }}
+                      value={isListening && interimTranscript ? interimTranscript : inputText}
+                      onChange={(e) => {
+                        setInputText(e.target.value);
+                        e.target.style.height = 'auto';
+                        e.target.style.height = `${Math.min(110, e.target.scrollHeight)}px`;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                          e.preventDefault();
+                          handleSubmit(e);
+                        }
+                      }}
+                      placeholder={
+                        isTranscribing
+                          ? 'Transcribing voice…'
+                          : isListening
+                            ? `Listening (${elapsedSec}s) — click mic to stop`
+                            : activeLangMeta.placeholder
+                      }
+                    />
+                    {inputText.length >= 2400 && (
+                      <div
+                        style={{
+                          fontSize: 11,
+                          padding: '2px 4px 0',
+                          color: inputText.length > MAX_CHARS ? '#B42318' : '#7B6F62',
+                          fontWeight: inputText.length > MAX_CHARS ? 600 : 400
+                        }}
                       >
-                        <ArrowUp size={15} />
-                      </button>
+                        {inputText.length > MAX_CHARS
+                          ? `Message exceeds ${MAX_CHARS.toLocaleString('en-IN')} character limit (${inputText.length}/${MAX_CHARS}).`
+                          : `${inputText.length}/${MAX_CHARS}`}
+                      </div>
+                    )}
+                    <div className="ac-composer-bar">
+                      <div className="ac-composer-left" />
+
+                      <div className="ac-composer-right">
+                        <button type="button" className="va-lang-pill" onClick={cycleLanguage} title="Switch language (EN / GU / HI / Hinglish)">
+                          {activeLangMeta.label}
+                        </button>
+                        {messages.length > 0 && (
+                          <button type="button" className="va-icon-btn" onClick={handleClearChat} title="Start new chat">
+                            <RotateCcw size={13} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`va-icon-btn ${isListening ? 'is-listening' : ''}`}
+                          onClick={handleMicClick}
+                          title="Voice waveform"
+                          aria-label="Toggle voice input"
+                        >
+                          <Activity size={14} />
+                        </button>
+                        <button
+                          type="submit"
+                          className="va-ref-send-circle"
+                          disabled={!inputText.trim() || inputText.length > MAX_CHARS || busy || isListening || rateLimitSec > 0}
+                          aria-label="Send command"
+                        >
+                          {rateLimitSec > 0 ? <span style={{ fontSize: 10 }}>{rateLimitSec}s</span> : <Send size={14} />}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
               </form>
             </div>
           </div>
+
+          {/* ZONE 2: Editorial Architectural Right Panel (Conversations + Settings) */}
+          <aside className="sa-right-rail sa-ed-panel" aria-label="Conversations and assistant settings">
+            <header className="sa-ed-head">
+              <div className="sa-ed-head-left">
+                {rightPanelTab === 'settings' ? (
+                  <button
+                    type="button"
+                    className="sa-ed-back"
+                    onClick={() => setRightPanelTab('agent')}
+                  >
+                    <RotateCcw size={13} />
+                    <span>Chats</span>
+                  </button>
+                ) : (
+                  <>
+                    <h2 className="sa-ed-title">Conversations</h2>
+                    <span className="sa-ed-count">{historyThreads.length}</span>
+                  </>
+                )}
+              </div>
+              <div className="sa-ed-head-actions">
+                <button
+                  type="button"
+                  className="sa-ed-icon-btn"
+                  title="New chat"
+                  aria-label="Start new chat"
+                  onClick={() => {
+                    setActiveThreadId('');
+                    switchView('chat');
+                    handleClearChat();
+                    setRightPanelTab('agent');
+                    window.requestAnimationFrame(() => inputRef.current?.focus());
+                  }}
+                >
+                  <Plus size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="sa-ed-icon-btn"
+                  title={messages.length > 0 ? 'Export chat (.md)' : 'No messages to export'}
+                  aria-label="Export current chat"
+                  disabled={messages.length === 0}
+                  onClick={() => {
+                    if (messages.length === 0) return;
+                    const lines = [
+                      '# Mayur Mehta AI Voice Assistant — Chat Export',
+                      `Exported: ${new Date().toLocaleString()}`,
+                      ''
+                    ];
+                    for (const msg of messages) {
+                      const role = msg.from === 'user' ? 'You' : 'Mayur Mehta AI Voice Assistant';
+                      lines.push(`## ${role}`);
+                      lines.push(String(msg.text || msg.reply || '').trim() || '(no text)');
+                      if (msg.diagram?.mermaidCode) {
+                        lines.push('', '```mermaid', msg.diagram.mermaidCode, '```');
+                      }
+                      lines.push('');
+                    }
+                    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const stamp = new Date().toISOString().slice(0, 10);
+                    a.download = `mayur-mehta-ai-chat-${stamp}.md`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="sa-ed-icon-btn"
+                  title="Refresh"
+                  aria-label="Refresh history and status"
+                  onClick={() => {
+                    refreshGovernanceData();
+                    refreshHistoryThreads();
+                  }}
+                >
+                  <RotateCcw size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={`sa-ed-icon-btn ${rightPanelTab === 'settings' ? 'is-active' : ''}`}
+                  title={rightPanelTab === 'settings' ? 'Back to chats' : 'Settings'}
+                  aria-label="Toggle settings"
+                  onClick={() => setRightPanelTab((t) => (t === 'settings' ? 'agent' : 'settings'))}
+                >
+                  <Sliders size={14} />
+                </button>
+                {!isPageMode && (
+                  <button
+                    type="button"
+                    className="sa-ed-icon-btn"
+                    title="Close (Esc)"
+                    aria-label="Close AI Voice Assistant"
+                    onClick={() => {
+                      stopListening();
+                      setIsOpen(false);
+                      window.requestAnimationFrame(() => fabRef.current?.focus());
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </header>
+
+            {rightPanelTab === 'agent' ? (
+              <div className="sa-ed-body">
+                <div className="sa-ed-search">
+                  <Search size={13} />
+                  <input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Filter conversations..."
+                    aria-label="Search chat history"
+                  />
+                  {historySearch && (
+                    <button type="button" onClick={() => setHistorySearch('')} aria-label="Clear search">
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="sa-ed-scroll">
+                  {(() => {
+                    const q = historySearch.trim().toLowerCase();
+                    const filtered = q
+                      ? historyThreads.filter((t) =>
+                        t.title.toLowerCase().includes(q) ||
+                        (t.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q))
+                      )
+                      : historyThreads;
+                    const pinned = filtered.filter((t) => pinnedIds.includes(t.id));
+                    const unpinned = filtered.filter((t) => !pinnedIds.includes(t.id));
+
+                    const startOfToday = new Date();
+                    startOfToday.setHours(0, 0, 0, 0);
+                    const todayMs = startOfToday.getTime();
+                    const yesterdayMs = todayMs - 86400000;
+                    const weekMs = todayMs - 7 * 86400000;
+
+                    const buckets = { today: [], yesterday: [], week: [], older: [] };
+                    for (const t of unpinned) {
+                      const ts = t.updatedAt ? new Date(t.updatedAt).getTime() : todayMs;
+                      if (ts >= todayMs) buckets.today.push(t);
+                      else if (ts >= yesterdayMs) buckets.yesterday.push(t);
+                      else if (ts >= weekMs) buckets.week.push(t);
+                      else buckets.older.push(t);
+                    }
+
+                    const renderRow = (thread) => {
+                      const isPinned = pinnedIds.includes(thread.id);
+                      const isActive = activeThreadId === thread.id && messages.length > 0;
+                      const msgCount = (thread.messages || []).length;
+                      const timeStr = thread.updatedAt
+                        ? new Date(thread.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                        : '';
+                      return (
+                        <div
+                          key={thread.id}
+                          className={`sa-ed-row ${isActive ? 'is-active' : ''}`}
+                          onClick={() => handleOpenThread(thread)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleOpenThread(thread);
+                            }
+                          }}
+                        >
+                          <div className="sa-ed-row-main">
+                            <span className="sa-ed-row-title">{thread.title}</span>
+                            <span className="sa-ed-row-meta">
+                              {msgCount} {msgCount === 1 ? 'msg' : 'msgs'}
+                              {timeStr ? ` · ${timeStr}` : ''}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className={`sa-ed-pin ${isPinned ? 'is-pinned' : ''}`}
+                            title={isPinned ? 'Unpin' : 'Pin'}
+                            aria-label={isPinned ? 'Unpin chat' : 'Pin chat'}
+                            onClick={(e) => handleTogglePin(thread.id, e)}
+                          >
+                            <Pin size={12} />
+                          </button>
+                        </div>
+                      );
+                    };
+
+                    const hasAny = filtered.length > 0;
+                    return (
+                      <>
+                        {pinned.length > 0 && (
+                          <div className="sa-ed-group">
+                            <div className="sa-ed-label">Pinned</div>
+                            {pinned.map(renderRow)}
+                          </div>
+                        )}
+                        {buckets.today.length > 0 && (
+                          <div className="sa-ed-group">
+                            <div className="sa-ed-label">Today</div>
+                            {buckets.today.map(renderRow)}
+                          </div>
+                        )}
+                        {buckets.yesterday.length > 0 && (
+                          <div className="sa-ed-group">
+                            <div className="sa-ed-label">Yesterday</div>
+                            {buckets.yesterday.map(renderRow)}
+                          </div>
+                        )}
+                        {buckets.week.length > 0 && (
+                          <div className="sa-ed-group">
+                            <div className="sa-ed-label">Previous 7 Days</div>
+                            {buckets.week.map(renderRow)}
+                          </div>
+                        )}
+                        {buckets.older.length > 0 && (
+                          <div className="sa-ed-group">
+                            <div className="sa-ed-label">Older</div>
+                            {buckets.older.map(renderRow)}
+                          </div>
+                        )}
+                        {!hasAny && (
+                          <div className="sa-ed-empty">
+                            <MessageSquare size={18} strokeWidth={1.5} />
+                            <strong>{q ? 'No matches' : 'No conversations yet'}</strong>
+                            <span>{q ? 'Try another search term.' : 'Press + or ask below to begin.'}</span>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+
+                <footer className="sa-ed-foot">
+                  <span className="sa-ed-status">
+                    <i className={`is-${jarvisStatus === 'offline' ? 'offline' : 'online'}`} />
+                    {jarvisStatus === 'offline' ? 'Offline' : 'Live'} · {jarvisTools.length || 24} tools
+                  </span>
+                  <button
+                    type="button"
+                    className="sa-ed-foot-link"
+                    onClick={() => switchView('guide')}
+                  >
+                    Commands
+                  </button>
+                </footer>
+              </div>
+            ) : (
+              <div className="sa-right-scroll">
+                <button
+                  type="button"
+                  className="sa-new-agent-btn"
+                  onClick={() => {
+                    setActiveThreadId('');
+                    switchView('chat');
+                    handleClearChat();
+                    window.requestAnimationFrame(() => inputRef.current?.focus());
+                  }}
+                >
+                  <Plus size={15} strokeWidth={2} />
+                  <span>New chat</span>
+                </button>
+
+                <div className="sa-card">
+                  <h3 className="sa-card-title">Agent Preferences</h3>
+                  <div className="sa-lang-row" role="group" aria-label="Response language">
+                    {LANG_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        className={lang === opt.code ? 'is-active' : ''}
+                        onClick={() => {
+                          setLang(opt.code);
+                          try { localStorage.setItem(LANG_CACHE_KEY, opt.code); } catch { }
+                          jarvisService.savePreference('language', opt.code).catch(() => { });
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    className="sa-pref-textarea"
+                    rows={2}
+                    value={customInstructions}
+                    onChange={(e) => setCustomInstructions(e.target.value)}
+                    placeholder="Add instructions for the agent..."
+                  />
+                  <button
+                    type="button"
+                    className="sa-save-btn"
+                    style={{ width: '100%', height: 32 }}
+                    disabled={savingInstructions}
+                    onClick={handleSaveInstructions}
+                  >
+                    {savingInstructions ? 'Saving…' : 'Save Instructions'}
+                  </button>
+                </div>
+
+                <div className="sa-card">
+                  <h3 className="sa-card-title">Workspace</h3>
+                  <div className="sa-settings-nav">
+                    <button type="button" className={`sa-nav-item ${activeView === 'chat' ? 'is-active' : ''}`} onClick={() => switchView('chat')}>
+                      <Sparkles size={15} strokeWidth={1.7} />
+                      <span>Agent Chat</span>
+                    </button>
+                    <button type="button" className={`sa-nav-item ${activeView === 'guide' ? 'is-active' : ''}`} onClick={() => switchView('guide')}>
+                      <BookOpen size={15} strokeWidth={1.7} />
+                      <span>Commands Guide</span>
+                    </button>
+                    <button type="button" className={`sa-nav-item ${activeView === 'activity' ? 'is-active' : ''}`} onClick={() => { switchView('activity'); refreshGovernanceData(); }}>
+                      <Activity size={15} strokeWidth={1.7} />
+                      <span>Governance &amp; Audit</span>
+                    </button>
+                    <button type="button" className={`sa-nav-item ${activeView === 'policies' ? 'is-active' : ''}`} onClick={() => switchView('policies')}>
+                      <Shield size={15} strokeWidth={1.7} />
+                      <span>Role-Tool Policies</span>
+                    </button>
+                    <button type="button" className="sa-nav-item" onClick={handleLoadHistory}>
+                      <Clock size={15} strokeWidth={1.7} />
+                      <span>Load History</span>
+                    </button>
+                    {!isPageMode && (
+                      <button
+                        type="button"
+                        className="sa-nav-item"
+                        onClick={() => {
+                          stopListening();
+                          setIsOpen(false);
+                          navigate(ROUTES.AGENT);
+                        }}
+                      >
+                        <Maximize2 size={15} strokeWidth={1.7} />
+                        <span>Open full page</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sa-card">
+                  <h3 className="sa-card-title">Voice &amp; Privacy</h3>
+                  <p className="sa-card-desc">
+                    Private server history is kept for 90 days (PII masked). Microphone audio is never stored.
+                  </p>
+                  <label className="sa-toggle-row">
+                    <input type="checkbox" checked={voiceConsent} onChange={handleToggleVoiceConsent} />
+                    <span>Allow microphone voice input</span>
+                  </label>
+                  <label className="sa-toggle-row">
+                    <input type="checkbox" checked={ttsEnabled} onChange={() => setTtsEnabled((v) => !v)} />
+                    <span>Speak AI replies aloud</span>
+                  </label>
+                </div>
+
+                {isOwnerOrAdmin && (
+                  <div className="sa-card">
+                    <h3 className="sa-card-title">Safety Controls</h3>
+                    <p className="sa-card-desc">
+                      Pause write actions globally while keeping reads, charts, and diagrams active.
+                    </p>
+                    <button
+                      type="button"
+                      className={`sa-full-btn ${killSwitchActive ? 'is-resume' : 'is-warn'}`}
+                      onClick={() => handleToggleKillSwitch(undefined)}
+                    >
+                      {killSwitchActive ? 'Resume All Writes' : 'Pause All Writes'}
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-full-btn"
+                      onClick={() => switchView('policies')}
+                    >
+                      Role-Tool Policies
+                    </button>
+                  </div>
+                )}
+
+                <div className="sa-card">
+                  <h3 className="sa-card-title">Conversation Data</h3>
+                  <button type="button" className="sa-full-btn" onClick={() => { switchView('activity'); refreshGovernanceData(); }}>
+                    View Audit &amp; Feedback
+                  </button>
+                  <button type="button" className="sa-full-btn is-danger" onClick={handleDeleteServerHistory}>
+                    <Trash2 size={13} /> Delete my history
+                  </button>
+                </div>
+              </div>
+            )}
+          </aside>
         </section>
       )}
     </div>

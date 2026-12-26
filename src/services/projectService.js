@@ -200,7 +200,7 @@ export const projectService = {
   /**
    * Helper to sanitize project payload according to backend Zod schema
    */
-  sanitizeProjectPayload: (input) => {
+  sanitizeProjectPayload: (input, isUpdate = false) => {
     if (!input || typeof input !== 'object') return input;
     const payload = {};
 
@@ -289,8 +289,8 @@ export const projectService = {
       payload.tags = input.tags.map((t) => String(t).trim().slice(0, 30)).filter(Boolean).slice(0, 20);
     }
 
-    // Members
-    if (Array.isArray(input.members) && input.members.length > 0) {
+    // Members are managed via /projects/:id/members — never accepted on PATCH /projects/:id (strict Zod)
+    if (isUpdate !== true && Array.isArray(input.members) && input.members.length > 0) {
       payload.members = input.members.filter((m) => isObjectId(m.userId));
     }
 
@@ -328,19 +328,21 @@ export const projectService = {
    * 7. PATCH /projects/:id — Update project
    */
   updateProject: async (id, projectData) => {
-    const cleanPayload = projectService.sanitizeProjectPayload(projectData);
+    const cleanPayload = projectService.sanitizeProjectPayload(projectData, true);
+    delete cleanPayload.members;
     const response = await apiClient.patch(`/projects/${id}`, cleanPayload);
     return unwrapSingleItem(response);
   },
 
   /**
    * 8. PUT /projects/:id/status (or POST) — Transition project status
-   * Body: { status, reason, confirmOpenStages }
+   * Body strictly accepts { status, reason } (backend Zod rejects unrecognized keys like confirmOpenStages).
    */
-  updateProjectStatus: async (id, { status, reason, confirmOpenStages = false }) => {
+  updateProjectStatus: async (id, statusOrPayload) => {
+    const status = typeof statusOrPayload === 'string' ? statusOrPayload : statusOrPayload?.status;
+    const reason = typeof statusOrPayload === 'object' ? statusOrPayload?.reason : undefined;
     const payload = { status };
-    if (reason && reason.trim()) payload.reason = reason.trim();
-    if (confirmOpenStages) payload.confirmOpenStages = true;
+    if (reason && String(reason).trim()) payload.reason = String(reason).trim();
     try {
       const response = await apiClient.put(`/projects/${id}/status`, payload);
       return unwrapSingleItem(response);

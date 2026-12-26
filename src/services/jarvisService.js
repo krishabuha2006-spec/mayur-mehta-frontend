@@ -1,0 +1,205 @@
+import { apiClient } from './apiClient';
+
+const unwrap = (res) => (res?.data !== undefined ? res.data : res);
+
+/**
+ * JARVIS AI Service — 100% synced to all 21 live backend endpoints (`/api/v1/jarvis/*`)
+ * per JARVIS_FRONTEND_COMPLETE_GUIDE.md & `config/swagger.jarvis.js`.
+ *
+ * Uses existing Tenant JWT automatically via `apiClient`
+ * (`Authorization: Bearer <accessToken>`, `withCredentials: true`, `X-Request-Id`).
+ */
+export const jarvisService = {
+  /**
+   * 1. POST /jarvis/chat — Main 2-Pass Gemini 2.5 Flash Brain endpoint.
+   * Returns 1 of 8 types: ANSWER | PLAN | RESULT | ANALYTICS | DIAGRAM | UPLOAD_FORM | CLARIFICATION | CONFIRM_REQUIRED
+   */
+  chat: async ({ message, mode = 'agent', language = 'en-IN', history = [], context } = {}) => {
+    const body = {
+      message: String(message || '').trim(),
+      mode,
+      language,
+      history: Array.isArray(history) ? history.slice(-6) : []
+    };
+    if (context && typeof context === 'object') body.context = context;
+    const res = await apiClient.post('/jarvis/chat', body, { timeout: 25000 });
+    return unwrap(res);
+  },
+
+  /**
+   * 2. POST /jarvis/operations/:id/confirm — Confirm (with edited params) or reject pending write.
+   */
+  confirmOperation: async ({ id, decision = 'CONFIRM', params, idempotencyKey }) => {
+    const headers = idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {};
+    const body = { decision, ...(params !== undefined ? { params } : {}) };
+    const res = await apiClient.post(
+      `/jarvis/operations/${encodeURIComponent(id)}/confirm`,
+      body,
+      { headers, timeout: 25000 }
+    );
+    return unwrap(res);
+  },
+
+  /**
+   * 3. GET /jarvis/operations/:id — Get one operation's status.
+   */
+  getOperation: async (id) => unwrap(await apiClient.get(`/jarvis/operations/${encodeURIComponent(id)}`, { silent: true })),
+
+  /**
+   * Direct Drawing Upload helper used by <JarvisUploadFormCard />.
+   * POST /projects/:projectId/drawings (multipart/form-data)
+   */
+  uploadDrawing: async (projectId, formData) =>
+    unwrap(
+      await apiClient.post(`/projects/${encodeURIComponent(projectId)}/drawings`, formData, {
+        timeout: 60000
+      })
+    ),
+
+  /**
+   * 4. GET /jarvis/tools — Tools allowed for current user & enabled Module Packs.
+   */
+  getTools: async () => {
+    const data = unwrap(await apiClient.get('/jarvis/tools', { silent: true }));
+    return Array.isArray(data) ? data : data?.tools || [];
+  },
+
+  /**
+   * 5. GET /jarvis/routes — Real frontend routes synced to src/constants/routes.js.
+   */
+  getRoutes: async () => {
+    const data = unwrap(await apiClient.get('/jarvis/routes', { silent: true }));
+    return Array.isArray(data) ? data : data?.routes || data || {};
+  },
+
+  /**
+   * 6. GET /jarvis/audit — Append-only audit events (?page&limit&moduleKey&tool&status).
+   */
+  getAudit: async ({ page = 1, limit = 25, moduleKey, tool, status } = {}) => {
+    const params = { page, limit };
+    if (moduleKey && moduleKey !== 'all') params.moduleKey = moduleKey;
+    if (tool) params.tool = tool;
+    if (status) params.status = status;
+    const res = await apiClient.get('/jarvis/audit', { params, silent: true });
+    const data = unwrap(res);
+    return {
+      events: Array.isArray(data) ? data : data?.events || data?.items || data?.logs || [],
+      meta: data?.meta || data?.pagination || res?.meta || null
+    };
+  },
+
+  /**
+   * 7. GET /jarvis/audit/verify — Verify SHA-256 hash chain integrity.
+   */
+  verifyAudit: async () => unwrap(await apiClient.get('/jarvis/audit/verify', { silent: true })),
+
+  /**
+   * 8–9. GET / PUT /jarvis/config — Read / update company config.
+   */
+  getConfig: async () => unwrap(await apiClient.get('/jarvis/config', { silent: true })),
+  updateConfig: async (patch) => unwrap(await apiClient.put('/jarvis/config', patch)),
+
+  /**
+   * 10. POST /jarvis/killswitch — Global OR per-module kill switch.
+   */
+  setKillSwitch: async (writesEnabled, moduleKey) =>
+    unwrap(
+      await apiClient.post('/jarvis/killswitch', {
+        writesEnabled: Boolean(writesEnabled),
+        ...(moduleKey ? { moduleKey } : {})
+      })
+    ),
+
+  /**
+   * 11–14. Module Packs (crm, hrm, erp) — List, Enable, Disable, Rollback (OWNER/ADMIN).
+   */
+  getModules: async () => {
+    const data = unwrap(await apiClient.get('/jarvis/modules', { silent: true }));
+    return Array.isArray(data) ? data : data?.modules || data?.packs || [];
+  },
+  enableModule: async (key, allowCloud = false) =>
+    unwrap(await apiClient.post(`/jarvis/modules/${encodeURIComponent(key)}/enable`, { allowCloud: Boolean(allowCloud) })),
+  disableModule: async (key) =>
+    unwrap(await apiClient.post(`/jarvis/modules/${encodeURIComponent(key)}/disable`)),
+  rollbackModule: async (key) =>
+    unwrap(await apiClient.post(`/jarvis/modules/${encodeURIComponent(key)}/rollback`)),
+
+  /**
+   * 15. POST /jarvis/speech/transcribe — Speech transcript endpoint.
+   */
+  transcribeSpeech: async ({ text, language = 'en-IN' } = {}) =>
+    unwrap(await apiClient.post('/jarvis/speech/transcribe', { text, language }, { silent: true, timeout: 15000 })),
+
+  /**
+   * 16–17. Approval Inbox & Decision.
+   */
+  getApprovals: async () => {
+    const data = unwrap(await apiClient.get('/jarvis/approvals', { silent: true }));
+    return Array.isArray(data) ? data : data?.approvals || data?.items || [];
+  },
+  decideApproval: async (id, decision = 'CONFIRM', reason) =>
+    unwrap(
+      await apiClient.post(`/jarvis/approvals/${encodeURIComponent(id)}/decision`, {
+        decision,
+        ...(reason && String(reason).trim() ? { reason: String(reason).trim() } : {})
+      })
+    ),
+
+  /**
+   * 18. GET /jarvis/usage — { totalRequests, failedRequests, blockedRequests, byModule }.
+   */
+  getUsage: async () => unwrap(await apiClient.get('/jarvis/usage', { silent: true })),
+
+  /**
+   * 19–21. User Memory / Preferences (upsert via PUT /jarvis/memory/:key).
+   */
+  getMemory: async () => {
+    const data = unwrap(await apiClient.get('/jarvis/memory', { silent: true }));
+    return Array.isArray(data) ? data : data?.memory || data?.items || data?.memories || [];
+  },
+  savePreference: async (key, value) =>
+    unwrap(await apiClient.put(`/jarvis/memory/${encodeURIComponent(key)}`, { value: String(value) })),
+  deleteMemory: async (key) =>
+    unwrap(await apiClient.delete(`/jarvis/memory/${encodeURIComponent(key)}`)),
+
+  /**
+   * 22–23. Server-Side Private Chat History (90-day TTL, PII masked).
+   */
+  getHistory: async ({ page = 1, limit = 50 } = {}) => {
+    const data = unwrap(await apiClient.get('/jarvis/history', { params: { page, limit }, silent: true }));
+    return Array.isArray(data) ? { items: data } : { items: data?.items || data?.messages || [], meta: data?.meta || data?.pagination || null };
+  },
+  clearHistory: async () =>
+    unwrap(await apiClient.delete('/jarvis/history')),
+
+  /**
+   * 24–25. Role-Tool Policy Grid (Screen S-10, hash-chained audit).
+   */
+  getRolePolicies: async () =>
+    unwrap(await apiClient.get('/jarvis/role-policies', { silent: true })),
+  saveRolePolicies: async (policies) =>
+    unwrap(await apiClient.put('/jarvis/role-policies', { policies })),
+
+  /**
+   * 26–27. Feedback queue (POST with reason/note + GET list).
+   */
+  listFeedback: async (params = { status: 'open', page: 1, limit: 20 }) =>
+    unwrap(await apiClient.get('/jarvis/feedback', { params, silent: true })),
+  submitFeedback: async ({ rating, messageId, tool, moduleKey, reason, note } = {}) =>
+    unwrap(
+      await apiClient.post(
+        '/jarvis/feedback',
+        {
+          rating: rating === 'down' ? 'down' : 'up',
+          ...(messageId ? { messageId } : {}),
+          ...(tool ? { tool } : {}),
+          ...(moduleKey ? { moduleKey } : {}),
+          ...(reason ? { reason } : {}),
+          ...(note ? { note: String(note).slice(0, 500) } : {})
+        },
+        { silent: true }
+      )
+    )
+};
+
+export default jarvisService;

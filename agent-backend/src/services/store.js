@@ -12,6 +12,7 @@ const DEFAULT_PERMISSIONS = {
   OWNER: {
     find_tasks: true,
     create_task: true,
+    create_project: true,
     update_task: true,
     delete_task: true,
     find_projects: true,
@@ -27,6 +28,7 @@ const DEFAULT_PERMISSIONS = {
   ADMIN: {
     find_tasks: true,
     create_task: true,
+    create_project: true,
     update_task: true,
     delete_task: true,
     find_projects: true,
@@ -42,6 +44,7 @@ const DEFAULT_PERMISSIONS = {
   MEMBER: {
     find_tasks: true,
     create_task: false,
+    create_project: false,
     update_task: true,
     delete_task: false,
     find_projects: true,

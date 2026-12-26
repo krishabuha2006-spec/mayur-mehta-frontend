@@ -252,27 +252,37 @@ const SUGGESTED_TAGS = [
   'BIM Coordinated'
 ];
 
-// Priority badge variant resolver
+// Priority badge class & variant resolver
 const getPriorityBadgeVariant = (priority) => {
-  switch (priority) {
+  switch (String(priority || '').toUpperCase()) {
     case 'URGENT': return 'danger';
     case 'HIGH': return 'warning';
     case 'MEDIUM': return 'primary';
-    case 'LOW': return 'neutral';
+    case 'LOW': return 'success';
     default: return 'neutral';
   }
 };
 
-// Status badge variant resolver
+const getPriorityBadgeClass = (priority) => {
+  const key = String(priority || 'MEDIUM').toUpperCase().replace(/[^A-Z_]/g, '');
+  return `proj-pastel-badge proj-prio-${key.toLowerCase()}`;
+};
+
+// Status badge class & variant resolver
 const getStatusBadgeVariant = (status) => {
-  switch (status) {
+  switch (String(status || '').toUpperCase()) {
     case 'COMPLETED': return 'success';
-    case 'IN_PROGRESS': return 'primary';
+    case 'IN_PROGRESS': return 'info';
     case 'ON_HOLD': return 'warning';
     case 'CANCELLED': return 'danger';
     case 'NOT_STARTED': return 'neutral';
     default: return 'neutral';
   }
+};
+
+const getStatusBadgeClass = (status) => {
+  const key = String(status || 'NOT_STARTED').toUpperCase().replace(/[^A-Z_]/g, '');
+  return `proj-pastel-badge proj-stat-${key.toLowerCase()}`;
 };
 
 export function ProjectsPage() {
@@ -484,7 +494,6 @@ export function ProjectsPage() {
   // Status transition state
   const [targetStatus, setTargetStatus] = useState('IN_PROGRESS');
   const [statusReason, setStatusReason] = useState('');
-  const [confirmOpenStages, setConfirmOpenStages] = useState(false);
 
   // Manual Progress Mode inside View Modal
   const [manualProgressInput, setManualProgressInput] = useState(0);
@@ -1382,23 +1391,18 @@ export function ProjectsPage() {
         statusModalProject._id || statusModalProject.id,
         {
           status: targetStatus,
-          reason: statusReason.trim(),
-          confirmOpenStages
+          reason: statusReason.trim()
         }
       );
-      showToast(`Status updated to ${targetStatus}`, 'success');
+      showToast(`Status updated to ${targetStatus.replace('_', ' ')}`, 'success');
       setStatusModalProject(null);
       setStatusReason('');
-      setConfirmOpenStages(false);
       loadProjects(pagination.page);
       loadSummary();
       if (viewModalProject && (viewModalProject._id === updated._id || viewModalProject.id === updated.id)) {
         setViewModalProject(updated);
       }
     } catch (err) {
-      if (err?.response?.data?.error?.code === 'OPEN_STAGES_REMAIN') {
-        setConfirmOpenStages(true);
-      }
       showToast(extractErrorMessage(err, 'Status transition failed'), 'error');
     }
   };
@@ -2308,12 +2312,18 @@ export function ProjectsPage() {
                       <span className="budget-cell-val">{formatBudget(proj) || '—'}</span>
                     </td>
                     <td>
-                      <Badge variant={getPriorityBadgeVariant(proj.priority)}>
+                      <Badge
+                        variant={getPriorityBadgeVariant(proj.priority)}
+                        className={getPriorityBadgeClass(proj.priority)}
+                      >
                         {proj.priority || 'MEDIUM'}
                       </Badge>
                     </td>
                     <td title={targetDate ? `Target Handover: ${targetDate}` : ''}>
-                      <Badge variant={getStatusBadgeVariant(proj.status)}>
+                      <Badge
+                        variant={getStatusBadgeVariant(proj.status)}
+                        className={getStatusBadgeClass(proj.status)}
+                      >
                         {proj.status ? proj.status.replace('_', ' ') : 'NOT STARTED'}
                       </Badge>
                     </td>
@@ -3645,8 +3655,11 @@ export function ProjectsPage() {
           <form onSubmit={handleStatusTransition} className="status-modal-form">
             <div className="status-current-box">
               <span>Current Status:</span>
-              <Badge variant={getStatusBadgeVariant(statusModalProject.status)}>
-                {statusModalProject.status || 'NOT_STARTED'}
+              <Badge
+                variant={getStatusBadgeVariant(statusModalProject.status)}
+                className={getStatusBadgeClass(statusModalProject.status)}
+              >
+                {statusModalProject.status ? statusModalProject.status.replace('_', ' ') : 'NOT STARTED'}
               </Badge>
             </div>
 
@@ -3676,20 +3689,6 @@ export function ProjectsPage() {
                   value={statusReason}
                   onChange={(e) => setStatusReason(e.target.value)}
                 />
-              </div>
-            )}
-
-            {targetStatus === 'COMPLETED' && (
-              <div className="completion-guard-box">
-                <input
-                  type="checkbox"
-                  id="confirm-open-stages"
-                  checked={confirmOpenStages}
-                  onChange={(e) => setConfirmOpenStages(e.target.checked)}
-                />
-                <label htmlFor="confirm-open-stages">
-                  Confirm open stages override (Bypasses HTTP 409 OPEN_STAGES_REMAIN guard)
-                </label>
               </div>
             )}
 

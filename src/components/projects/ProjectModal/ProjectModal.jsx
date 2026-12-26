@@ -305,10 +305,8 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
       payload.projectTypeId = formData.projectTypeId.trim();
     }
 
-    // Project Manager membership assignment
-    if (isObjectId(formData.managerId)) {
-      payload.members = [{ userId: formData.managerId.trim(), role: 'MANAGER' }];
-    }
+    // Project Manager membership is synced via /projects/:id/members after save
+    // (backend PATCH /projects/:id strict Zod schema rejects "members").
 
     // Tags
     if (formData.tags) {
@@ -354,8 +352,7 @@ export function ProjectModal({ isOpen, onClose, onSaved, projectToEdit = null })
             status: formData.status,
             ...(formData.status === 'ON_HOLD' || formData.status === 'CANCELLED'
               ? { reason: 'Updated from Edit Project modal' }
-              : {}),
-            ...(formData.status === 'COMPLETED' ? { confirmOpenStages: true } : {})
+              : {})
           });
         }
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, Link } from 'react-router-dom';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from '../Header/Header';
 import { UpgradeModal } from '../../common/UpgradeModal/UpgradeModal';
@@ -31,6 +31,8 @@ export function AppLayout() {
     });
   };
 
+  const location = useLocation();
+  const isAgentPage = location.pathname === '/agent';
   const { company, subscription, upgradeModalOpen, setUpgradeModalOpen, upgradeModalMessage } = useAuth();
 
   // Company suspension check
@@ -57,7 +59,7 @@ export function AppLayout() {
 
   return (
     <div
-      className={`app-shell ${sidebarExpanded ? 'sidebar-layout-expanded' : ''}`}
+      className={`app-shell ${sidebarExpanded ? 'sidebar-layout-expanded' : ''}${isAgentPage ? ' app-shell-agent' : ''}`}
       style={{ '--sidebar-width': sidebarExpanded ? '260px' : '72px' }}
     >
       <Sidebar
@@ -145,7 +147,7 @@ export function AppLayout() {
           </div>
         )}
 
-        <main className="app-content">
+        <main className={`app-content${isAgentPage ? ' app-content-agent' : ''}`}>
           <Outlet />
         </main>
       </div>
@@ -156,7 +158,7 @@ export function AppLayout() {
         message={upgradeModalMessage}
       />
 
-      <VoiceAssistantWidget />
+      {!isAgentPage && <VoiceAssistantWidget mode="floating" />}
     </div>
   );
 }

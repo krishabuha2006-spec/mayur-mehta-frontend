@@ -32,7 +32,8 @@ import {
   BarChart3,
   BookOpen,
   Ticket,
-  LifeBuoy
+  LifeBuoy,
+  Bot
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { MayurMehtaLogo } from '../../common/MayurMehtaLogo/MayurMehtaLogo';
@@ -46,6 +47,7 @@ import './Sidebar.css';
 const ICON_MAP = {
   // Primary Studio Navigation Icons
   LayoutDashboard,
+  Bot,
   Building2,
   ClipboardCheck,
   ListChecks,

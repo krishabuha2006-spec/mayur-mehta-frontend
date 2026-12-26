@@ -33,6 +33,12 @@ export const TOOL_REGISTRY = {
     mutating: false,
     confirm: 'NONE'
   },
+  create_project: {
+    name: 'create_project',
+    description: 'Create a new studio project after editable preview confirmation.',
+    mutating: true,
+    confirm: 'PREVIEW'
+  },
   find_contact: {
     name: 'find_contact',
     description: 'Lookup client, vendor, or partner phone/email.',

@@ -156,6 +156,23 @@ export function parseCommand(rawText = '') {
     return { tool: 'delete_task', params: { query } };
   }
 
+  // 2b. Create project (Preview + confirm!)
+  if (isCreate && isProject) {
+    const name = original
+      .replace(/\b(create|craete|crate|creat|cerate|cretae|add|new|make|one|a|an|1|projects?|projct|proyect|projec|proejct|banavo|umero|please|pls|named|called|title)\b/gi, '')
+      .replace(/[:;"'“”‘’`]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return {
+      tool: 'create_project',
+      params: {
+        name: name || '',
+        description: '',
+        clientName: ''
+      }
+    };
+  }
+
   // 3. Create task (Preview + confirm!)
   if (isCreate && isTask) {
     const due = parseRelativeDate(original);
@@ -192,6 +209,7 @@ export function parseCommand(rawText = '') {
     const newPriority = parsePriority(lower);
     const query = original
       .replace(/\b(mark|set|update|change|task|status|priority|to|as|karo|badlo|completed|complete|done|pending|in progress|high|medium|low|urgent|puru|baki|chalu)\b/gi, '')
+      .replace(/[:;"'“”‘’`]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     return {
@@ -224,22 +242,32 @@ export function parseCommand(rawText = '') {
     return { tool: 'find_contact', params: { query } };
   }
 
-  // 7. Team / Users list
-  if (isUser) {
+  // 6b. Analysis / Summary / Chart queries (before find_projects so "give me project analysis" shows charts!)
+  if (/\b(analysis|analyze|analyse|summary|summarize|chart|graph|dashboard\s*stats|overview|briefing|kpi|metrics)\b/i.test(lower)) {
+    return { tool: 'get_summary', params: { query: original } };
+  }
+
+  // 7. Team / Users list (only on read — never swallow "create a user/team"!)
+  if (isUser && !isCreate && !isDelete && !isUpdate) {
     return { tool: 'list_users', params: {} };
   }
 
-  // 8. Projects read
-  if (isProject) {
+  // 8. Projects read (only on read — never swallow "create a project"!)
+  if (isProject && !isCreate && !isDelete && !isUpdate) {
     const query = original
-      .replace(/\b(show|list|find|get|how|many|total|all|count|existing|exist|currently|right|now|in|my|our|the|software|studio|app|system|are|there|is|have|do|we|i|status|of|project|projects|nu|shu|che|batavo|ketla|ketli|pending|active|completed|done|not\s*started)\b/gi, '')
-      .replace(/[?!.,]+/g, '')
+      .replace(/\b(show|list|find|get|give|me|how|many|total|all|count|existing|exist|currently|right|now|in|my|our|the|software|studio|app|system|are|there|is|have|do|we|i|status|of|project|projects|nu|shu|che|batavo|ketla|ketli|pending|active|completed|done|not\s*started)\b/gi, '')
+      .replace(/[?!.,:;"'“”‘’`]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     return {
       tool: 'find_projects',
       params: { query, status: parseStatus(lower) }
     };
+  }
+
+  // 9. Prevent misrouting unsupported CREATE requests (let Gemini AI reply or guide user)
+  if (isCreate && (isProject || isUser)) {
+    return { tool: 'unknown', params: { query: original } };
   }
 
   // 9. Tasks read

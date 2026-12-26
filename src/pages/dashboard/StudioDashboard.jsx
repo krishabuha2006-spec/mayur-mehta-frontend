@@ -866,7 +866,7 @@ export function StudioDashboard() {
                   </div>
                 ) : (
                   <div className="dash-cat-grid">
-                    {projectCategoryStats.map((cat) => {
+                    {projectCategoryStats.slice(0, 2).map((cat) => {
                       const r = 18;
                       const circ = 2 * Math.PI * r;
                       const dash = cat.pct > 0 ? Math.max((cat.pct / 100) * circ, 4) : 0;

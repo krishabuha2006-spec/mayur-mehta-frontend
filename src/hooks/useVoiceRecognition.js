@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { agentBackendService } from '../services/agentService';
 
 const SpeechRecognitionAPI =
   typeof window !== 'undefined'
@@ -26,7 +25,7 @@ function blobToBase64(blob) {
  *   1. Primary: MediaRecorder -> agent-backend -> Sarvam AI Saaras v4 STT (bypasses Chrome no-speech bug!)
  *   2. Fallback: Browser Web Speech API (en-IN / gu-IN) when backend is offline
  */
-export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarvam = true, user } = {}) {
+export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarvam = false, onTranscribe, user } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -207,7 +206,11 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
         try {
           const audioBase64 = await blobToBase64(blob);
           const baseMime = String(blob.type || 'audio/webm').split(';')[0].trim() || 'audio/webm';
-          const res = await agentBackendService.transcribeAudio({
+          if (typeof onTranscribe !== 'function') {
+            setError('Server speech transcription is not configured. Using browser voice mode instead.');
+            return;
+          }
+          const res = await onTranscribe({
             audioBase64,
             mimeType: baseMime,
             language: lang,
@@ -260,7 +263,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       clearTimers();
       return false;
     }
-  }, [clearTimers, lang, stopTracks, user]);
+  }, [clearTimers, lang, onTranscribe, stopTracks, user]);
 
   const startListening = useCallback(() => {
     setError('');

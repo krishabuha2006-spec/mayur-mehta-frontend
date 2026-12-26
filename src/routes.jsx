@@ -21,6 +21,7 @@ const lazyNamed = (loader, exportName) =>
   lazy(() => loader().then((m) => ({ default: m[exportName] || m.default })));
 
 const DashboardPage = lazyNamed(() => import('./pages/dashboard/StudioDashboard'), 'StudioDashboard');
+const StudioAgentPage = lazyNamed(() => import('./pages/agent/StudioAgentPage'), 'StudioAgentPage');
 const ProjectsPage = lazyNamed(() => import('./pages/projects/ProjectsPage'), 'ProjectsPage');
 const ProjectWorkspacePage = lazyNamed(() => import('./pages/projects/ProjectWorkspacePage'), 'ProjectWorkspacePage');
 const DrawingsPage = lazyNamed(() => import('./pages/drawings/DrawingsPage'), 'DrawingsPage');
@@ -102,6 +103,7 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to={ROUTES.DASHBOARD} replace />} />
         <Route path={ROUTES.DASHBOARD} element={<DashboardPage />} />
+        <Route path={ROUTES.AGENT} element={<StudioAgentPage />} />
         <Route path={ROUTES.PROJECTS} element={<ProjectsPage />} />
         <Route path={`${ROUTES.PROJECTS}/:projectId`} element={<ProjectWorkspacePage />} />
         <Route path={ROUTES.DRAWINGS} element={<DrawingsPage />} />

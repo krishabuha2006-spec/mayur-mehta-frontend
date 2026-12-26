@@ -12,7 +12,10 @@
   ],
   "deleteWords": [
     "delete",
+    "delte",
+    "delet",
     "remove",
+    "remov",
     "kadhi nakho",
     "hatavo",
     "nikali do",
@@ -23,6 +26,11 @@
   ],
   "createWords": [
     "create",
+    "craete",
+    "crate",
+    "creat",
+    "cerate",
+    "cretae",
     "add",
     "new",
     "assign",
@@ -39,7 +47,10 @@
   ],
   "updateWords": [
     "update",
+    "udpate",
+    "updat",
     "change",
+    "chagne",
     "mark",
     "set",
     "badlo",
@@ -72,8 +83,8 @@
     "જોઈએ"
   ],
   "objects": {
-    "task": ["task", "tasks", "deliverable", "deliverables", "kaam", "ટાસ્ક", "કામ"],
-    "project": ["project", "projects", "site", "sites", "પ્રોજેક્ટ"],
+    "task": ["task", "tasks", "taks", "tsak", "deliverable", "deliverables", "kaam", "ટાસ્ક", "કામ"],
+    "project": ["project", "projects", "projct", "proyect", "projec", "proejct", "site", "sites", "પ્રોજેક્ટ"],
     "contact": ["contact", "contacts", "client", "clients", "vendor", "vendors", "partner", "partners", "number", "phone", "email", "સંપર્ક", "નંબર", "ક્લાયન્ટ"],
     "user": ["user", "users", "team", "member", "members", "staff", "ટીમ", "સભ્ય"],
     "seat": ["seat", "seats", "capacity", "limit", "plan", "સીટ"],
