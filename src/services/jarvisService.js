@@ -175,10 +175,32 @@ export const jarvisService = {
     unwrap(await apiClient.post(`/jarvis/modules/${encodeURIComponent(key)}/rollback`)),
 
   /**
-   * 15. POST /jarvis/speech/transcribe — Speech transcript endpoint.
+   * 15. Voice & Speech endpoints (Live ElevenLabs Multilingual v2 + Sarvam STT + DPDP consent)
    */
-  transcribeSpeech: async ({ text, language = 'en-IN' } = {}) =>
-    unwrap(await apiClient.post('/jarvis/speech/transcribe', { text, language }, { silent: true, timeout: 15000 })),
+  getVoiceStatus: async () =>
+    unwrap(await apiClient.get('/jarvis/voice/status', { silent: true })),
+
+  saveVoiceConsent: async ({ granted, version = '1.0' } = {}) =>
+    unwrap(await apiClient.put('/jarvis/voice/consent', { granted: Boolean(granted), version })),
+
+  transcribeSpeech: async ({ text, audioBase64, mimeType = 'audio/webm', language = 'en-IN' } = {}) => {
+    const body = { language };
+    if (text) body.text = text;
+    if (audioBase64) {
+      body.audioBase64 = audioBase64;
+      body.mimeType = mimeType;
+    }
+    return unwrap(await apiClient.post('/jarvis/speech/transcribe', body, { silent: true, timeout: 25000 }));
+  },
+
+  synthesizeSpeech: async ({ text, language = 'en-IN' } = {}) =>
+    unwrap(
+      await apiClient.post(
+        '/jarvis/speech/synthesize',
+        { text: String(text || '').trim().slice(0, 1000), language },
+        { silent: true, timeout: 25000 }
+      )
+    ),
 
   /**
    * 16–17. Approval Inbox & Decision.

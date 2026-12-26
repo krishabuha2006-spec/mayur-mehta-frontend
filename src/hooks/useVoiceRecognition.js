@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { jarvisService } from '../services/jarvisService';
 
 const SpeechRecognitionAPI =
   typeof window !== 'undefined'
@@ -426,9 +427,31 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
 }
 
 /**
- * Optional free browser Text-to-Speech (OFF by default).
+ * Server-side ElevenLabs Multilingual v2 TTS (via /api/assistant/tts proxy — zero API key in browser!).
+ * Automatically falls back to free browser speechSynthesis if agent-backend is offline or fails.
  */
-export function speakText(text, lang = 'en-IN') {
+let activeTtsAudio = null;
+
+export function stopSpeaking() {
+  try {
+    if (activeTtsAudio) {
+      activeTtsAudio.pause();
+      activeTtsAudio.currentTime = 0;
+      activeTtsAudio = null;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function browserFallbackSpeak(text, lang = 'en-IN') {
   if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
   try {
     window.speechSynthesis.cancel();
@@ -439,4 +462,35 @@ export function speakText(text, lang = 'en-IN') {
   } catch {
     // non-fatal
   }
+}
+
+export async function speakText(text, lang = 'en-IN') {
+  const cleanText = String(text || '').replace(/[`*_#>]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleanText || typeof window === 'undefined') return;
+
+  stopSpeaking();
+
+  // Primary: Live authenticated backend ElevenLabs Multilingual v2 (POST /api/v1/jarvis/speech/synthesize)
+  try {
+    const data = await jarvisService.synthesizeSpeech({
+      text: cleanText.slice(0, 1000),
+      language: lang
+    });
+    const audioB64 = data?.audio || data?.audioBase64 || data?.data?.audio;
+    if (audioB64) {
+      const mime = data?.mimeType || data?.contentType || 'audio/mpeg';
+      const src = String(audioB64).startsWith('data:') ? audioB64 : `data:${mime};base64,${audioB64}`;
+      const audio = new Audio(src);
+      activeTtsAudio = audio;
+      audio.onended = () => {
+        if (activeTtsAudio === audio) activeTtsAudio = null;
+      };
+      await audio.play();
+      return;
+    }
+  } catch {
+    // Seamless fallback to free browser speechSynthesis if backend TTS is unavailable
+  }
+
+  browserFallbackSpeak(cleanText, lang);
 }

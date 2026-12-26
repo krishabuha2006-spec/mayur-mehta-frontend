@@ -44,7 +44,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { useVoiceRecognition, speakText } from '../../hooks/useVoiceRecognition';
+import { useVoiceRecognition, speakText, stopSpeaking } from '../../hooks/useVoiceRecognition';
 import { projectService } from '../../services/projectService';
 import { taskService } from '../../services/taskService';
 import { jarvisService } from '../../services/jarvisService';
@@ -378,7 +378,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const policiesDirtyRef = useRef(false);
   const scrollContainerRef = useRef(null);
   const historyLoadedForRef = useRef('');
-  const [ttsEnabled, setTtsEnabled] = useState(false);
+  const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [voiceStatus, setVoiceStatus] = useState(null);
+  const lastInputWasVoiceRef = useRef(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(() => {
     try {
       return localStorage.getItem('mm_voice_privacy_ok') === '1';
@@ -434,10 +436,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     navNoticeTimerRef.current = window.setTimeout(() => setNavNotice(''), 4000);
   }, []);
 
-  // F-04: Clear React message state immediately on user switch / logout (zero localStorage chat text)
+  // F-04 & Guided Drafts: Clear all React message/draft state immediately on user switch / logout
   useEffect(() => {
+    stopSpeaking();
     setMessages([]);
     setPendingOp(null);
+    setActiveDraftId('');
+    setActiveGuidedPayload(null);
+    setParkedDrafts([]);
+    setHistoryThreads([]);
+    setPinnedIds([]);
+    setRenamedMap({});
+    setDeletedIds([]);
     setLastUndo(null);
     setUnknownOutcomeOp(null);
     historyLoadedForRef.current = '';
@@ -513,7 +523,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     if (activeThreadIdRef.current) {
       upsertThreadMessage(activeThreadIdRef.current, msg);
     }
-    if (ttsEnabled && cleanText) speakText(cleanText, lang);
+    // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only)
+    if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
+      speakText(cleanText, lang);
+    }
   }, [pushMessage, upsertThreadMessage, ttsEnabled, lang]);
 
   const handleNavigateFromWidget = useCallback((to) => {
@@ -586,6 +599,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     jarvisService.getDrafts().then((drafts) => {
       if (Array.isArray(drafts)) setParkedDrafts(drafts);
     }).catch(() => { });
+    jarvisService.getVoiceStatus().then((vs) => {
+      if (vs) setVoiceStatus(vs);
+    }).catch(() => { });
     jarvisService.verifyAudit().then(setAuditVerify).catch(() => { });
     jarvisService.getAudit({ page: 1, limit: 25, moduleKey: moduleKeyFilter }).then((a) => setJarvisAudit(a.events || [])).catch(() => { });
     if (isOwnerOrAdmin) {
@@ -600,6 +616,8 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const executeCommand = useCallback(async (rawText, opts = {}) => {
     const clean = String(rawText || '').trim();
     if (!clean && !opts.selectedOption) return;
+    lastInputWasVoiceRef.current = Boolean(opts.fromVoice);
+    if (!opts.fromVoice) stopSpeaking();
     if (clean.length > MAX_CHARS) {
       reply(`Message exceeds the ${MAX_CHARS.toLocaleString('en-IN')} character limit. Please shorten it before sending.`, { tone: 'warning' });
       return;
@@ -651,6 +669,13 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         guided: true
       });
       setJarvisStatus('online');
+      if (res?.unfinishedDraft && (res.unfinishedDraft.id || res.unfinishedDraft._id)) {
+        const ud = res.unfinishedDraft;
+        const udId = ud.id || ud._id;
+        setParkedDrafts((prev) =>
+          prev.some((d) => (d.id || d._id) === udId) ? prev : [ud, ...prev.slice(0, 2)]
+        );
+      }
       const replyMeta = {
         id: res?.messageId,
         tool: res?.tool,
@@ -913,11 +938,14 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   }, [lastUndo, logActivity, reply]);
 
   const executeCommandRef = useRef(null);
-  executeCommandRef.current = executeCommand;
   const busyRef = useRef(false);
-  busyRef.current = busy;
   const rateLimitSecRef = useRef(0);
-  rateLimitSecRef.current = rateLimitSec;
+
+  useEffect(() => {
+    executeCommandRef.current = executeCommand;
+    busyRef.current = busy;
+    rateLimitSecRef.current = rateLimitSec;
+  }, [executeCommand, busy, rateLimitSec]);
 
   const {
     isSupported,
@@ -951,8 +979,8 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         inputRef.current?.focus();
         return;
       }
-      // Auto-send spoken query straight to the AI agent (no manual Enter needed)
-      await executeCommandRef.current?.(finalText);
+      // Auto-send spoken query straight to the AI agent with voice reply enabled
+      await executeCommandRef.current?.(finalText, { fromVoice: true });
     }
   });
 
@@ -1426,7 +1454,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
   const handleAcceptPrivacy = () => {
     setPrivacyAccepted(true);
+    setVoiceConsent(true);
     try { localStorage.setItem('mm_voice_privacy_ok', '1'); } catch { }
+    jarvisService.saveVoiceConsent({ granted: true, version: '1.0' }).catch(() => { });
   };
 
   const handleSubmit = (e) => {
@@ -2247,6 +2277,24 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       <div className="ac-composer-left" />
 
                       <div className="ac-composer-right">
+                        <button
+                          type="button"
+                          className={`va-icon-btn ${ttsEnabled ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setTtsEnabled((v) => {
+                              if (v) stopSpeaking();
+                              return !v;
+                            });
+                          }}
+                          title={
+                            ttsEnabled
+                              ? `Voice reply ON${voiceStatus?.tts?.provider ? ` (${voiceStatus.tts.provider})` : ''} — click to mute`
+                              : 'Voice reply muted — click to enable'
+                          }
+                          aria-label={ttsEnabled ? 'Mute voice replies' : 'Enable voice replies'}
+                        >
+                          {ttsEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                        </button>
                         <button type="button" className="va-lang-pill" onClick={cycleLanguage} title="Switch language (EN / GU / HI / Hinglish)">
                           {activeLangMeta.label}
                         </button>
