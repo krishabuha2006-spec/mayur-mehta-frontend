@@ -107,6 +107,11 @@ export function ClientPortalPage() {
   const [linkSummary, setLinkSummary] = useState(null);
   const [firmProjects, setFirmProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [projectSitePhotos, setProjectSitePhotos] = useState([]);
+  const [projectSiteUpdates, setProjectSiteUpdates] = useState([]);
+  const [projectMeetings, setProjectMeetings] = useState([]);
+  const [selectedMeetingDetail, setSelectedMeetingDetail] = useState(null);
+  const [meetingDetailLoading, setMeetingDetailLoading] = useState(false);
   const [projectDetail, setProjectDetail] = useState(null);
   const [projectFiles, setProjectFiles] = useState([]);
   const [firmPortfolio, setFirmPortfolio] = useState([]);
@@ -278,6 +283,10 @@ export function ClientPortalPage() {
     if (!selectedProject) {
       setProjectDetail(null);
       setProjectFiles([]);
+      setProjectSitePhotos([]);
+      setProjectSiteUpdates([]);
+      setProjectMeetings([]);
+      setSelectedMeetingDetail(null);
       return;
     }
     const resolvedLinkId = selectedProject.linkId || selectedLink?._id || selectedLink?.id;
@@ -293,7 +302,36 @@ export function ClientPortalPage() {
       setProjectFiles(Array.isArray(files) ? files : []);
     }).catch(() => setProjectFiles([]))
       .finally(() => setFilesLoading(false));
+
+    // Load client-safe shared site photos, published site updates & meetings
+    clientPortalService.getProjectSitePhotos(projectId).then((photos) => {
+      setProjectSitePhotos(Array.isArray(photos) ? photos : []);
+    }).catch(() => setProjectSitePhotos([]));
+
+    clientPortalService.getProjectSiteUpdates(projectId).then((updates) => {
+      setProjectSiteUpdates(Array.isArray(updates) ? updates : []);
+    }).catch(() => setProjectSiteUpdates([]));
+
+    clientPortalService.getProjectMeetings(projectId).then((meetings) => {
+      setProjectMeetings(Array.isArray(meetings) ? meetings : []);
+    }).catch(() => setProjectMeetings([]));
+    setSelectedMeetingDetail(null);
   }, [selectedLink, selectedProject]);
+
+  const handleOpenClientMeeting = useCallback(async (meeting) => {
+    const projectId = selectedProject?._id || selectedProject?.id;
+    const meetingId = meeting?._id || meeting?.id;
+    if (!projectId || !meetingId) return;
+    setMeetingDetailLoading(true);
+    try {
+      const detail = await clientPortalService.getProjectMeetingDetail(projectId, meetingId);
+      setSelectedMeetingDetail(detail?.meeting || detail || meeting);
+    } catch {
+      setSelectedMeetingDetail(meeting);
+    } finally {
+      setMeetingDetailLoading(false);
+    }
+  }, [selectedProject]);
 
   // 4. Load Approval Detail when selectedApproval changes
   const fetchSelectedApprovalDetail = useCallback(async (appr) => {
@@ -1691,6 +1729,137 @@ export function ClientPortalPage() {
                               </div>
                             </div>
                           )}
+
+                          {/* Client-safe Published Site Visit Summaries */}
+                          <div className="cp-stages-section">
+                            <h3 className="portal-stages-heading">
+                              Site Visit Updates ({projectSiteUpdates.length})
+                            </h3>
+                            {projectSiteUpdates.length === 0 ? (
+                              <p style={{ fontSize: 12.5, color: '#7B6F62', margin: 0 }}>
+                                No published site visit summaries yet.
+                              </p>
+                            ) : (
+                              <div className="portal-stages-list">
+                                {projectSiteUpdates.map((upd, idx) => (
+                                  <div key={upd._id || upd.id || idx} className="portal-stage-item">
+                                    <div className="portal-stage-head">
+                                      <strong className="portal-stage-name">
+                                        {upd.title || upd.visitTitle || 'Site Visit Update'}
+                                      </strong>
+                                      {upd.publishedAt || upd.date ? (
+                                        <span className="portal-stage-code">
+                                          {new Date(upd.publishedAt || upd.date).toLocaleDateString()}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p style={{ fontSize: 12.5, color: '#4A443E', margin: '4px 0 0', lineHeight: 1.5 }}>
+                                      {upd.summary || upd.clientSummary?.text || upd.notes || 'Summary published by studio.'}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Client-safe Shared Site Photos */}
+                          <div className="cp-stages-section">
+                            <h3 className="portal-stages-heading">
+                              Shared Site Photos ({projectSitePhotos.length})
+                            </h3>
+                            {projectSitePhotos.length === 0 ? (
+                              <p style={{ fontSize: 12.5, color: '#7B6F62', margin: 0 }}>
+                                No shared site photos available yet.
+                              </p>
+                            ) : (
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                                {projectSitePhotos.map((ph, idx) => (
+                                  <div
+                                    key={ph._id || ph.id || idx}
+                                    className="portal-stage-item"
+                                    style={{ padding: 10 }}
+                                  >
+                                    {ph.thumbUrl || ph.previewUrl || ph.url ? (
+                                      <img
+                                        src={ph.thumbUrl || ph.previewUrl || ph.url}
+                                        alt={ph.caption || ph.originalName || 'Site photo'}
+                                        style={{ width: '100%', height: 96, objectFit: 'cover', borderRadius: 6, marginBottom: 6 }}
+                                      />
+                                    ) : null}
+                                    <span style={{ fontSize: 12, fontWeight: 600, color: '#1E1A17', display: 'block' }}>
+                                      {ph.caption || ph.originalName || `Site Photo ${idx + 1}`}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Client-safe Published Meetings */}
+                          <div className="cp-stages-section">
+                            <h3 className="portal-stages-heading">
+                              Meetings ({projectMeetings.length})
+                            </h3>
+                            {projectMeetings.length === 0 ? (
+                              <p style={{ fontSize: 12.5, color: '#7B6F62', margin: 0 }}>
+                                No published meeting summaries yet.
+                              </p>
+                            ) : (
+                              <div className="portal-stages-list">
+                                {projectMeetings.map((mtg, idx) => {
+                                  const mid = mtg._id || mtg.id || idx;
+                                  const isSel = (selectedMeetingDetail?._id || selectedMeetingDetail?.id) === mid;
+                                  return (
+                                    <div
+                                      key={mid}
+                                      className={`portal-stage-item ${isSel ? 'is-active' : ''}`}
+                                      style={{ cursor: 'pointer' }}
+                                      onClick={() => handleOpenClientMeeting(mtg)}
+                                    >
+                                      <div className="portal-stage-head">
+                                        <strong className="portal-stage-name">
+                                          {mtg.title || mtg.subject || 'Meeting Summary'}
+                                        </strong>
+                                        {mtg.meetingDate || mtg.scheduledAt ? (
+                                          <span className="portal-stage-code">
+                                            {new Date(mtg.meetingDate || mtg.scheduledAt).toLocaleDateString()}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {meetingDetailLoading && (
+                              <p style={{ fontSize: 12.5, color: '#7B6F62', marginTop: 8 }}>
+                                Loading meeting summary…
+                              </p>
+                            )}
+                            {selectedMeetingDetail && !meetingDetailLoading && (
+                              <div
+                                className="portal-stage-item"
+                                style={{ marginTop: 10, background: '#FAF8F5', borderColor: '#7B6F62' }}
+                              >
+                                <div className="portal-stage-head">
+                                  <strong className="portal-stage-name">
+                                    {selectedMeetingDetail.title || selectedMeetingDetail.subject || 'Meeting Summary'}
+                                  </strong>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedMeetingDetail(null)}
+                                    style={{ border: 'none', background: 'transparent', color: '#7B6F62', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                                  >
+                                    Close
+                                  </button>
+                                </div>
+                                <p style={{ fontSize: 12.5, color: '#2E2E2E', margin: '6px 0 0', lineHeight: 1.55 }}>
+                                  {selectedMeetingDetail.summary || selectedMeetingDetail.clientSummary || selectedMeetingDetail.notes || 'No summary text provided.'}
+                                </p>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       );
                     })()}

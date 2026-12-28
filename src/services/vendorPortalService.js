@@ -30,11 +30,17 @@ function unwrapList(res, preferredKeys = []) {
 }
 
 function companyConfig(companyId, extra = {}) {
-  const cfg = { ...extra };
+  const { vendorLinkId, ...rest } = extra;
+  const cfg = { ...rest };
+  const headers = { ...(rest.headers || {}) };
   if (companyId) {
-    cfg.headers = { ...(extra.headers || {}), 'x-vendor-company-id': companyId };
-    cfg.params = { ...(extra.params || {}), companyId };
+    headers['x-vendor-company-id'] = companyId;
+    cfg.params = { ...(rest.params || {}), companyId };
   }
+  if (vendorLinkId && !headers['x-vendor-link-id']) {
+    headers['x-vendor-link-id'] = vendorLinkId;
+  }
+  if (Object.keys(headers).length > 0) cfg.headers = headers;
   return cfg;
 }
 
@@ -129,10 +135,12 @@ export const vendorPortalService = {
   },
 
   /** POST /vendor/auth/reset-password */
-  resetPassword: async ({ token, otp, newPassword }) => {
+  resetPassword: async ({ token, otp, newPassword, password }) => {
+    const resolvedPassword = newPassword ?? password;
     const res = await apiClient.post('/vendor/auth/reset-password', {
       token: String(token || otp || '').trim(),
-      newPassword
+      newPassword: resolvedPassword,
+      password: resolvedPassword
     });
     return unwrapPayload(res);
   },
@@ -183,7 +191,7 @@ export const vendorPortalService = {
 
   /** GET /vendor/rfqs/{rfqId} */
   getRfqById: async (rfqId, companyId = '') => {
-    const res = await apiClient.get(`/vendor/rfqs/${rfqId}`, companyConfig(companyId));
+    const res = await apiClient.get(`/vendor/rfqs/${encodeURIComponent(rfqId)}`, companyConfig(companyId));
     const data = unwrapPayload(res);
     return data?.rfq || data;
   },
@@ -191,7 +199,7 @@ export const vendorPortalService = {
   /** POST /vendor/rfqs/{rfqId}/decline */
   declineRfq: async (rfqId, companyId = '', reason = '') => {
     const res = await apiClient.post(
-      `/vendor/rfqs/${rfqId}/decline`,
+      `/vendor/rfqs/${encodeURIComponent(rfqId)}/decline`,
       { reason: reason?.trim() || 'Unable to participate at this time' },
       companyConfig(companyId)
     );
@@ -201,7 +209,7 @@ export const vendorPortalService = {
   /** GET /vendor/rfqs/{rfqId}/my-quote */
   getMyQuote: async (rfqId, companyId = '') => {
     try {
-      const res = await apiClient.get(`/vendor/rfqs/${rfqId}/my-quote`, companyConfig(companyId, { silent: true }));
+      const res = await apiClient.get(`/vendor/rfqs/${encodeURIComponent(rfqId)}/my-quote`, companyConfig(companyId, { silent: true }));
       const data = unwrapPayload(res);
       return data?.quote || data;
     } catch {
@@ -211,21 +219,21 @@ export const vendorPortalService = {
 
   /** POST /vendor/rfqs/{rfqId}/quotes/draft */
   saveQuoteDraft: async (rfqId, companyId = '', data = {}) => {
-    const res = await apiClient.post(`/vendor/rfqs/${rfqId}/quotes/draft`, data, companyConfig(companyId));
+    const res = await apiClient.post(`/vendor/rfqs/${encodeURIComponent(rfqId)}/quotes/draft`, data, companyConfig(companyId));
     const payload = unwrapPayload(res);
     return payload?.quote || payload;
   },
 
   /** POST /vendor/quotes/{quoteId}/submit */
   submitQuote: async (quoteId, companyId = '', data = {}) => {
-    const res = await apiClient.post(`/vendor/quotes/${quoteId}/submit`, data, companyConfig(companyId));
+    const res = await apiClient.post(`/vendor/quotes/${encodeURIComponent(quoteId)}/submit`, data, companyConfig(companyId));
     const payload = unwrapPayload(res);
     return payload?.quote || payload;
   },
 
   /** POST /vendor/quotes/{quoteId}/revise */
   reviseQuote: async (quoteId, companyId = '', data = {}) => {
-    const res = await apiClient.post(`/vendor/quotes/${quoteId}/revise`, data, companyConfig(companyId));
+    const res = await apiClient.post(`/vendor/quotes/${encodeURIComponent(quoteId)}/revise`, data, companyConfig(companyId));
     const payload = unwrapPayload(res);
     return payload?.quote || payload;
   },
@@ -233,7 +241,7 @@ export const vendorPortalService = {
   /** POST /vendor/quotes/{quoteId}/withdraw */
   withdrawQuote: async (quoteId, companyId = '', reason = '') => {
     const res = await apiClient.post(
-      `/vendor/quotes/${quoteId}/withdraw`,
+      `/vendor/quotes/${encodeURIComponent(quoteId)}/withdraw`,
       { reason: reason?.trim() || 'Withdrawn by vendor' },
       companyConfig(companyId)
     );
@@ -252,20 +260,20 @@ export const vendorPortalService = {
 
   /** GET /vendor/work-orders/{id} */
   getWorkOrderById: async (workOrderId, companyId = '') => {
-    const res = await apiClient.get(`/vendor/work-orders/${workOrderId}`, companyConfig(companyId));
+    const res = await apiClient.get(`/vendor/work-orders/${encodeURIComponent(workOrderId)}`, companyConfig(companyId));
     const data = unwrapPayload(res);
     return data?.workOrder || data;
   },
 
   /** POST /vendor/work-orders/{id}/accept */
   acceptWorkOrder: async (workOrderId, companyId = '', data = {}) => {
-    const res = await apiClient.post(`/vendor/work-orders/${workOrderId}/accept`, data, companyConfig(companyId));
+    const res = await apiClient.post(`/vendor/work-orders/${encodeURIComponent(workOrderId)}/accept`, data, companyConfig(companyId));
     return unwrapPayload(res);
   },
 
   /** GET /vendor/work-orders/{id}/updates */
   getWorkOrderUpdates: async (workOrderId, companyId = '') => {
-    const res = await apiClient.get(`/vendor/work-orders/${workOrderId}/updates`, companyConfig(companyId));
+    const res = await apiClient.get(`/vendor/work-orders/${encodeURIComponent(workOrderId)}/updates`, companyConfig(companyId));
     return unwrapList(res, ['updates', 'items']);
   },
 
@@ -305,15 +313,19 @@ export const vendorPortalService = {
     const photoUrls = Array.isArray(data.photos)
       ? data.photos.map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean)
       : [];
+    const fileIds = Array.isArray(data.fileIds)
+      ? data.fileIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [];
 
     const pct = Number(data.reportedPercent ?? data.progressPercent ?? 0);
     const body = {
       reportedPercent: pct,
       progressPercent: pct,
       ...(summaryText ? { summary: summaryText } : {}),
-      ...(photoUrls.length > 0 ? { photos: photoUrls } : {})
+      ...(photoUrls.length > 0 ? { photos: photoUrls } : {}),
+      ...(fileIds.length > 0 ? { fileIds } : {})
     };
-    const res = await apiClient.post(`/vendor/work-orders/${workOrderId}/updates`, body, companyConfig(companyId));
+    const res = await apiClient.post(`/vendor/work-orders/${encodeURIComponent(workOrderId)}/updates`, body, companyConfig(companyId));
     return unwrapPayload(res);
   }
 };

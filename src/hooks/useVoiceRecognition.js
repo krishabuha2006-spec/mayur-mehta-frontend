@@ -21,6 +21,38 @@ function blobToBase64(blob) {
   });
 }
 
+// Lightweight autocorrelation pitch estimator (Hz) for speaker gender detection
+function estimatePitchHz(buffer, sampleRate) {
+  const n = buffer.length;
+  let rms = 0;
+  for (let i = 0; i < n; i += 1) rms += buffer[i] * buffer[i];
+  rms = Math.sqrt(rms / n);
+  if (rms < 0.03) return 0; // silence or weak noise
+
+  const minLag = Math.floor(sampleRate / 320); // ~320 Hz upper bound
+  const maxLag = Math.min(Math.floor(sampleRate / 75), n - 1); // ~75 Hz lower bound
+  let bestLag = -1;
+  let bestCorr = 0;
+  for (let lag = minLag; lag <= maxLag; lag += 1) {
+    let corr = 0;
+    for (let i = 0; i < n - lag; i += 1) {
+      corr += buffer[i] * buffer[i + lag];
+    }
+    if (corr > bestCorr) {
+      bestCorr = corr;
+      bestLag = lag;
+    }
+  }
+  return bestLag > 0 ? sampleRate / bestLag : 0;
+}
+
+function resolveGenderFromPitches(samples) {
+  if (!Array.isArray(samples) || samples.length < 4) return '';
+  const sorted = [...samples].sort((a, b) => a - b);
+  const medianHz = sorted[Math.floor(sorted.length / 2)];
+  return medianHz >= 165 ? 'female' : 'male';
+}
+
 /**
  * Dual-engine Voice Hook:
  *   1. Primary: MediaRecorder -> agent-backend -> Sarvam AI Saaras v4 STT (bypasses Chrome no-speech bug!)
@@ -32,6 +64,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState('');
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [detectedGender, setDetectedGender] = useState('');
 
   const recognitionRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -39,6 +72,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
   const audioCtxRef = useRef(null);
   const rafRef = useRef(null);
   const peakLevelRef = useRef(0);
+  const pitchSamplesRef = useRef([]);
   const micLabelRef = useRef('microphone');
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
@@ -148,10 +182,12 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
           const ctx = new AudioCtx();
           const source = ctx.createMediaStreamSource(stream);
           const analyser = ctx.createAnalyser();
-          analyser.fftSize = 512;
+          analyser.fftSize = 1024;
           source.connect(analyser);
           audioCtxRef.current = ctx;
+          pitchSamplesRef.current = [];
           const data = new Uint8Array(analyser.fftSize);
+          const floatData = new Float32Array(analyser.fftSize);
           const tick = () => {
             analyser.getByteTimeDomainData(data);
             let maxDev = 0;
@@ -160,6 +196,13 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
               if (dev > maxDev) maxDev = dev;
             }
             if (maxDev > peakLevelRef.current) peakLevelRef.current = maxDev;
+            if (maxDev > 0.04 && pitchSamplesRef.current.length < 180) {
+              if (typeof analyser.getFloatTimeDomainData === 'function') {
+                analyser.getFloatTimeDomainData(floatData);
+                const hz = estimatePitchHz(floatData, ctx.sampleRate || 44100);
+                if (hz >= 75 && hz <= 320) pitchSamplesRef.current.push(hz);
+              }
+            }
             rafRef.current = window.requestAnimationFrame(tick);
           };
           tick();
@@ -218,8 +261,10 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
             user
           });
           const text = String(res?.transcript || '').trim();
+          const speakerGender = resolveGenderFromPitches(pitchSamplesRef.current);
+          if (speakerGender) setDetectedGender(speakerGender);
           if (text && typeof onFinalRef.current === 'function') {
-            onFinalRef.current(text);
+            onFinalRef.current(text, { detectedGender: speakerGender });
           } else {
             setError(
               `Could not hear clear speech from "${micName}" (peak ${Math.round(peak * 100)}%, lang ${lang}). Try speaking clearly or toggle EN/GU.`
@@ -419,6 +464,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
     isTranscribing,
     interimTranscript,
     elapsedSec,
+    detectedGender,
     error,
     setError,
     startListening,
@@ -451,30 +497,92 @@ export function stopSpeaking() {
   }
 }
 
-function browserFallbackSpeak(text, lang = 'en-IN') {
+const FEMALE_VOICE_HINTS = /heera|kalpana|zira|neerja|swara|dhwani|priya|kavya|ananya|aria|jenny|sonia|samantha|karen|moira|tessa|veena|lekha|female|woman/i;
+const MALE_VOICE_HINTS = /ravi|david|mark|prabhat|madhur|niranjan|george|daniel|james|guy|ryan|andrew|brian|rishi|male|man/i;
+
+function pickBrowserVoice(lang = 'en-IN', gender = '') {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  const prefix = String(lang || 'en-IN').toLowerCase().split('-')[0];
+  const langMatches = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
+  const pool = langMatches.length ? langMatches : voices;
+  if (gender === 'female') {
+    return pool.find((v) => FEMALE_VOICE_HINTS.test(v.name)) || voices.find((v) => FEMALE_VOICE_HINTS.test(v.name)) || pool[0];
+  }
+  if (gender === 'male') {
+    return pool.find((v) => MALE_VOICE_HINTS.test(v.name)) || voices.find((v) => MALE_VOICE_HINTS.test(v.name)) || pool[0];
+  }
+  return pool[0];
+}
+
+function browserFallbackSpeak(text, lang = 'en-IN', gender = '') {
   if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(String(text));
     utter.lang = lang;
     utter.rate = 1.02;
+    const chosen = pickBrowserVoice(lang, gender);
+    if (chosen) utter.voice = chosen;
     window.speechSynthesis.speak(utter);
   } catch {
     // non-fatal
   }
 }
 
-export async function speakText(text, lang = 'en-IN') {
-  const cleanText = String(text || '').replace(/[`*_#>]+/g, ' ').replace(/\s+/g, ' ').trim();
+function toSpokenVoiceReply(rawText) {
+  const src = String(rawText || '');
+  if (!src.trim()) return '';
+  // Remove fenced code blocks & markdown tables
+  const noBlocks = src
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\|.*\|$/gm, ' ');
+
+  // Detect bullet / numbered list items: if > 3, summarize count + top 3
+  const lines = noBlocks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const listItems = lines
+    .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
+    .map((l) =>
+      l
+        .replace(/^([-*•]|\d+[.)])\s+/, '')
+        .replace(/\b[a-f0-9]{24}\b/gi, '')
+        .replace(/[`*_#>|~]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+
+  if (listItems.length > 3) {
+    const top3 = listItems.slice(0, 3).join(', ');
+    return `There are ${listItems.length} items. The top 3 are ${top3}. The rest are on screen.`;
+  }
+
+  // Strip symbols, ObjectIds, markdown formatting
+  const cleaned = noBlocks
+    .replace(/\b[a-f0-9]{24}\b/gi, '')
+    .replace(/[`*_#>|~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Keep max 2 short sentences for natural spoken output
+  const sentences = cleaned.match(/[^.!?।]+[.!?।]*/g) || [cleaned];
+  return sentences.slice(0, 2).join(' ').trim().slice(0, 420);
+}
+
+export async function speakText(text, lang = 'en-IN', speed = 1, gender = '') {
+  const cleanText = toSpokenVoiceReply(text);
   if (!cleanText || typeof window === 'undefined') return;
 
   stopSpeaking();
 
-  // Primary: Live authenticated backend ElevenLabs Multilingual v2 (POST /api/v1/jarvis/speech/synthesize)
+  // Primary: Live authenticated backend TTS (POST /api/v1/jarvis/speech/synthesize)
   try {
     const data = await jarvisService.synthesizeSpeech({
       text: cleanText.slice(0, 1000),
-      language: lang
+      language: lang,
+      speed: Number(speed) || 1,
+      gender
     });
     const audioB64 = data?.audio || data?.audioBase64 || data?.data?.audio;
     if (audioB64) {
@@ -492,5 +600,5 @@ export async function speakText(text, lang = 'en-IN') {
     // Seamless fallback to free browser speechSynthesis if backend TTS is unavailable
   }
 
-  browserFallbackSpeak(cleanText, lang);
+  browserFallbackSpeak(cleanText, lang, gender);
 }

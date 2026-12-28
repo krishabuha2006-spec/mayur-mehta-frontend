@@ -113,6 +113,140 @@ export const reportService = {
       params,
       `Approvals_Turnaround_Report_${new Date().toISOString().slice(0, 10)}.csv`
     );
+  },
+
+  // =========================================================================
+  // 5. Reports (Full) — Upcoming Tasks, Storage, Site & Export Jobs (14)
+  // =========================================================================
+
+  /** GET /reports/tasks/upcoming */
+  getUpcomingTasksReport: async (params = {}) => {
+    const res = await apiClient.get('/reports/tasks/upcoming', { params });
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/tasks/upcoming/export */
+  exportUpcomingTasksReport: async (params = {}, format = 'csv') => {
+    return downloadReportCsv(
+      '/reports/tasks/upcoming/export',
+      { format, ...params },
+      `Upcoming_Tasks_Report_${new Date().toISOString().slice(0, 10)}.${format}`
+    );
+  },
+
+  /** GET /reports/storage */
+  getStorageReport: async (params = {}) => {
+    const res = await apiClient.get('/reports/storage', { params });
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/storage/export */
+  exportStorageReport: async (params = {}, format = 'csv') => {
+    return downloadReportCsv(
+      '/reports/storage/export',
+      { format, ...params },
+      `Storage_Usage_Report_${new Date().toISOString().slice(0, 10)}.${format}`
+    );
+  },
+
+  /** GET /reports/site/visits */
+  getSiteVisitsReport: async (params = {}) => {
+    const res = await apiClient.get('/reports/site/visits', { params });
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/site/visits/export */
+  exportSiteVisitsReport: async (params = {}, format = 'csv') => {
+    return downloadReportCsv(
+      '/reports/site/visits/export',
+      { format, ...params },
+      `Site_Visits_Report_${new Date().toISOString().slice(0, 10)}.${format}`
+    );
+  },
+
+  /** GET /reports/site/photos */
+  getSitePhotosReport: async (params = {}) => {
+    const res = await apiClient.get('/reports/site/photos', { params });
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/site/photos/export */
+  exportSitePhotosReport: async (params = {}, format = 'csv') => {
+    return downloadReportCsv(
+      '/reports/site/photos/export',
+      { format, ...params },
+      `Site_Photos_Report_${new Date().toISOString().slice(0, 10)}.${format}`
+    );
+  },
+
+  /** POST /reports/packs - Request consolidated report pack (PDF/XLSX) */
+  requestReportPack: async (data = {}) => {
+    const res = await apiClient.post('/reports/packs', data);
+    return unwrapReportPayload(res);
+  },
+
+  /** POST /reports/site/photos/sheet - Request site photo sheet PDF */
+  requestSitePhotoSheet: async (data = {}) => {
+    const res = await apiClient.post('/reports/site/photos/sheet', data);
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/exports - List export jobs */
+  getExportJobs: async (params = {}) => {
+    const res = await apiClient.get('/reports/exports', { params });
+    const data = unwrapReportPayload(res);
+    return Array.isArray(data) ? data : (data?.jobs || data?.exports || data?.items || []);
+  },
+
+  /** GET /reports/exports/{id} - Get export job status */
+  getExportJobStatus: async (id) => {
+    const res = await apiClient.get(`/reports/exports/${encodeURIComponent(id)}`);
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /reports/exports/{id}/download - Download export file */
+  downloadExportJob: async (id, fileName = `export-${id}`) => {
+    return downloadReportCsv(`/reports/exports/${encodeURIComponent(id)}/download`, {}, fileName);
+  },
+
+  /** POST /reports/exports/{id}/cancel - Cancel export job */
+  cancelExportJob: async (id) => {
+    const res = await apiClient.post(`/reports/exports/${encodeURIComponent(id)}/cancel`, {});
+    return unwrapReportPayload(res);
+  },
+
+  // =========================================================================
+  // 6. Company Data Export (5 Endpoints)
+  // =========================================================================
+
+  /** POST /data-export - Request company data export ZIP (Owner only) */
+  requestDataExport: async (data = {}) => {
+    const res = await apiClient.post('/data-export', data);
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /data-export - List company data export jobs */
+  getDataExports: async (params = {}) => {
+    const res = await apiClient.get('/data-export', { params });
+    const data = unwrapReportPayload(res);
+    return Array.isArray(data) ? data : (data?.exports || data?.jobs || data?.items || []);
+  },
+
+  /** GET /data-export/catalog - Get data export catalog */
+  getDataExportCatalog: async () => {
+    const res = await apiClient.get('/data-export/catalog');
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /data-export/{id} - Get data export job status */
+  getDataExportStatus: async (id) => {
+    const res = await apiClient.get(`/data-export/${encodeURIComponent(id)}`);
+    return unwrapReportPayload(res);
+  },
+
+  /** GET /data-export/{id}/download - Download data export ZIP */
+  downloadDataExportZip: async (id, fileName = `company-data-export-${id}.zip`) => {
+    return downloadReportCsv(`/data-export/${encodeURIComponent(id)}/download`, {}, fileName);
   }
 };
 

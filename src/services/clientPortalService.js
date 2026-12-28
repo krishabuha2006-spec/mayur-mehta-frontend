@@ -509,7 +509,7 @@ export const clientPortalService = {
    */
   getProjectSitePhotos: async (projectId, params = {}) => {
     try {
-      const res = await apiClient.get(`/client/projects/${projectId}/site-photos`, { params });
+      const res = await apiClient.get(`/client/projects/${encodeURIComponent(projectId)}/site-photos`, { params });
       return normalizeGroupedList(unwrapPayload(res), ['photos', 'items']);
     } catch {
       return [];
@@ -521,7 +521,7 @@ export const clientPortalService = {
    */
   getProjectSiteUpdates: async (projectId, params = {}) => {
     try {
-      const res = await apiClient.get(`/client/projects/${projectId}/site-updates`, { params });
+      const res = await apiClient.get(`/client/projects/${encodeURIComponent(projectId)}/site-updates`, { params });
       return normalizeGroupedList(unwrapPayload(res), ['updates', 'visits', 'items']);
     } catch {
       return [];
@@ -533,7 +533,7 @@ export const clientPortalService = {
    */
   getProjectMeetings: async (projectId, params = {}) => {
     try {
-      const res = await apiClient.get(`/client/projects/${projectId}/meetings`, { params });
+      const res = await apiClient.get(`/client/projects/${encodeURIComponent(projectId)}/meetings`, { params });
       return normalizeGroupedList(unwrapPayload(res), ['meetings', 'items']);
     } catch {
       return [];
@@ -544,7 +544,9 @@ export const clientPortalService = {
    * GET /client/projects/{projectId}/meetings/{id} - Get client-safe meeting summary copy
    */
   getProjectMeetingDetail: async (projectId, meetingId) => {
-    const res = await apiClient.get(`/client/projects/${projectId}/meetings/${meetingId}`);
+    const res = await apiClient.get(
+      `/client/projects/${encodeURIComponent(projectId)}/meetings/${encodeURIComponent(meetingId)}`
+    );
     return unwrapPayload(res);
   },
 

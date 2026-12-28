@@ -26,6 +26,12 @@ const ProjectsPage = lazyNamed(() => import('./pages/projects/ProjectsPage'), 'P
 const ProjectWorkspacePage = lazyNamed(() => import('./pages/projects/ProjectWorkspacePage'), 'ProjectWorkspacePage');
 const DrawingsPage = lazyNamed(() => import('./pages/drawings/DrawingsPage'), 'DrawingsPage');
 const ProcurementPage = lazyNamed(() => import('./pages/procurement/ProcurementPage'), 'ProcurementPage');
+const SiteManagementPage = lazyNamed(() => import('./pages/site/SiteManagementPage'), 'SiteManagementPage');
+const MeetingsPage = lazyNamed(() => import('./pages/meetings/MeetingsPage'), 'MeetingsPage');
+const LeadsPage = lazyNamed(() => import('./pages/leads/LeadsPage'), 'LeadsPage');
+const FinancePage = lazyNamed(() => import('./pages/finance/FinancePage'), 'FinancePage');
+const HrPayrollPage = lazyNamed(() => import('./pages/hr/HrPayrollPage'), 'HrPayrollPage');
+const IntegrationsHubPage = lazyNamed(() => import('./pages/integrations/IntegrationsHubPage'), 'IntegrationsHubPage');
 const TasksPage = lazyNamed(() => import('./pages/tasks/TasksPage'), 'TasksPage');
 const ApprovalsPage = lazyNamed(() => import('./pages/approvals/ApprovalsPage'), 'ApprovalsPage');
 const LogsPage = lazyNamed(() => import('./pages/logs/LogsPage'), 'LogsPage');
@@ -108,6 +114,12 @@ export function AppRoutes() {
         <Route path={`${ROUTES.PROJECTS}/:projectId`} element={<ProjectWorkspacePage />} />
         <Route path={ROUTES.DRAWINGS} element={<DrawingsPage />} />
         <Route path={ROUTES.PROCUREMENT} element={<ProcurementPage />} />
+        <Route path={ROUTES.SITE_MANAGEMENT} element={<SiteManagementPage />} />
+        <Route path={ROUTES.MEETINGS} element={<MeetingsPage />} />
+        <Route path={ROUTES.LEADS} element={<LeadsPage />} />
+        <Route path={ROUTES.FINANCE} element={<FinancePage />} />
+        <Route path={ROUTES.HR_PAYROLL} element={<HrPayrollPage />} />
+        <Route path={ROUTES.INTEGRATIONS} element={<IntegrationsHubPage />} />
         <Route path={ROUTES.TASKS} element={<TasksPage />} />
         <Route path={ROUTES.APPROVALS} element={<ApprovalsPage />} />
         <Route path={ROUTES.LOGS} element={<LogsPage />} />

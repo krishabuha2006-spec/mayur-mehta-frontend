@@ -33,7 +33,13 @@ import {
   BookOpen,
   Ticket,
   LifeBuoy,
-  Bot
+  Bot,
+  MapPin,
+  CalendarDays,
+  UserPlus,
+  Wallet,
+  Briefcase,
+  Plug
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { MayurMehtaLogo } from '../../common/MayurMehtaLogo/MayurMehtaLogo';
@@ -48,6 +54,12 @@ const ICON_MAP = {
   // Primary Studio Navigation Icons
   LayoutDashboard,
   Bot,
+  MapPin,
+  CalendarDays,
+  UserPlus,
+  Wallet,
+  Briefcase,
+  Plug,
   Building2,
   ClipboardCheck,
   ListChecks,

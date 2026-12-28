@@ -4,7 +4,6 @@ import { Mail, ArrowLeft, Send, CheckCircle2, AlertCircle, ArrowRight } from 'lu
 import { authService } from '../../services/authService';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { isValidEmail } from '../../utils/validators';
-import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
 import { ROUTES } from '../../constants/routes';
 import './LoginPage.css';
 
@@ -35,161 +34,175 @@ export function ForgotPasswordPage() {
       await authService.forgotPassword(trimmed);
       setSubmittedEmail(trimmed);
     } catch (err) {
-      setServerError(extractErrorMessage(err, 'Unable to send password recovery instructions. Please try again.'));
+      setServerError(
+        extractErrorMessage(err, 'Unable to send password recovery instructions. Please try again.')
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="innopl-auth-viewport">
-      {/* 1. Frosted architectural backdrop image */}
+    <div className="mm3d-auth-viewport">
+      {/* Preserved marble & wood studio interior background */}
       <div
-        className="innopl-auth-bg-layer"
-        style={{ backgroundImage: `url('/images/mayur_studio_office.jpg')` }}
+        className="mm3d-auth-bg"
+        style={{ backgroundImage: `url('/images/mayur_studio_login_bg.jpg')` }}
         aria-hidden="true"
       />
-      <div className="innopl-auth-overlay" aria-hidden="true" />
+      <div className="mm3d-auth-overlay" aria-hidden="true" />
 
-      {/* 2. Glassmorphic Card */}
-      <main className="innopl-auth-card">
-        {/* Brand Header */}
-        <div className="innopl-brand-stage">
-          <div className="innopl-logo-container" style={{ marginBottom: '16px' }}>
-            <MayurMehtaLogo variant="primary" size="lg" color="#7B6F62" />
+      {/* Right-aligned stage so wall logo stays 100% visible */}
+      <div className="mm3d-auth-stage">
+        <main className="mm3d-auth-card" aria-label="Recover password">
+          <div className="mm3d-card-sheen" aria-hidden="true" />
+
+          {/* Heading */}
+          <div className="mm3d-heading">
+            <h1 className="mm3d-title">
+              {submittedEmail ? 'Check Your Inbox' : 'Recover Password'}
+            </h1>
+            <p className="mm3d-subtitle">
+              {submittedEmail
+                ? 'Recovery instructions have been sent securely.'
+                : 'Enter your workspace email to receive a reset link.'}
+            </p>
           </div>
-          <h1 className="innopl-title">Recover Password</h1>
-          <p className="innopl-subtitle">
-            Enter your company workspace email to receive recovery instructions
-          </p>
-        </div>
 
-        {/* Error Alert */}
-        {serverError && (
-          <div className="innopl-alert error" role="alert" style={{ width: '100%', marginBottom: '16px' }}>
-            <AlertCircle size={16} />
-            <span>{serverError}</span>
-          </div>
-        )}
-
-        {submittedEmail ? (
-          /* Success Screen */
-          <div style={{ textAlign: 'center', width: '100%', padding: '10px 0' }}>
-            <div
-              style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '50%',
-                background: 'rgba(21, 128, 61, 0.1)',
-                color: '#15803D',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 14px'
-              }}
-            >
-              <CheckCircle2 size={26} />
+          {/* Error Alert */}
+          {serverError && (
+            <div className="mm3d-alert is-error" role="alert">
+              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>{serverError}</span>
             </div>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: '700', color: '#1E1A17', margin: '0 0 8px' }}>
-              Reset Link Dispatched
-            </h3>
-            <p style={{ fontSize: '0.85rem', color: '#655E57', lineHeight: '1.5', margin: '0 0 16px' }}>
-              If an account exists for <strong>{submittedEmail}</strong>, a secure password reset link has been dispatched to your inbox.
-            </p>
-            <p style={{ fontSize: '0.78rem', color: '#8C847A', lineHeight: '1.4', margin: '0 0 24px' }}>
-              Please check your inbox (and spam folder). Click the complete link in the email to set your new password.
-            </p>
+          )}
 
-            <Link
-              to={ROUTES.LOGIN}
-              className="innopl-submit-btn"
-              style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%' }}
-            >
-              <span>RETURN TO SIGN IN</span>
-              <ArrowRight size={16} />
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubmittedEmail('');
-                setEmail('');
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#7B6F62',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                marginTop: '16px',
-                cursor: 'pointer'
-              }}
-            >
-              Didn't receive email? Try another address
-            </button>
-          </div>
-        ) : (
-          /* Recovery Form */
-          <form onSubmit={handleSubmit} className="innopl-form" style={{ width: '100%' }} noValidate>
-            <div className="innopl-field-row">
-              <input
-                id="forgot-email-input"
-                type="email"
-                name="email"
-                placeholder="Enter your workspace email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (serverError) setServerError('');
+          {submittedEmail ? (
+            <div style={{ textAlign: 'center', width: '100%' }}>
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: '50%',
+                  background: 'rgba(20, 94, 54, 0.12)',
+                  border: '1px solid rgba(20, 94, 54, 0.22)',
+                  color: '#145E36',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 16px',
                 }}
-                className="innopl-input"
-                autoComplete="email"
-                disabled={loading}
-                autoFocus
-              />
-              <span className="innopl-field-icon" aria-hidden="true">
-                <Mail size={18} />
-              </span>
-            </div>
+              >
+                <CheckCircle2 size={26} />
+              </div>
 
-            <button
-              id="forgot-submit-btn"
-              type="submit"
-              disabled={loading}
-              className={`innopl-submit-btn ${loading ? 'is-loading' : ''}`}
-            >
-              {loading ? (
-                <span className="innopl-btn-spinner" aria-hidden="true" />
-              ) : (
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <Send size={15} /> Send Reset Link
-                </span>
-              )}
-            </button>
+              <p
+                style={{
+                  fontSize: 13.5,
+                  color: '#26211D',
+                  lineHeight: 1.55,
+                  margin: '0 0 10px',
+                }}
+              >
+                If an account exists for <strong>{submittedEmail}</strong>, a secure password reset
+                link has been dispatched to your inbox.
+              </p>
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: '#4F463D',
+                  lineHeight: 1.5,
+                  margin: '0 0 22px',
+                }}
+              >
+                Please check your inbox and spam folder, then follow the link to set a new password.
+              </p>
 
-            <div style={{ textAlign: 'center', marginTop: '16px' }}>
               <Link
                 to={ROUTES.LOGIN}
+                className="mm3d-submit-btn"
+                style={{ textDecoration: 'none' }}
+              >
+                <span>Return to Sign In</span>
+                <ArrowRight size={16} />
+              </Link>
+
+              <button
+                type="button"
+                className="mm3d-portal-link"
+                onClick={() => {
+                  setSubmittedEmail('');
+                  setEmail('');
+                }}
+                style={{ marginTop: 14, textDecoration: 'underline', textUnderlineOffset: 3 }}
+              >
+                Didn&apos;t receive email? Try another address
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="mm3d-form" noValidate>
+              <div className="mm3d-field-wrap">
+                <span className="mm3d-field-ic-left" aria-hidden="true">
+                  <Mail size={17} strokeWidth={1.7} />
+                </span>
+                <input
+                  id="forgot-email-input"
+                  type="email"
+                  name="email"
+                  placeholder="Email Address"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (serverError) setServerError('');
+                  }}
+                  className="mm3d-input"
+                  autoComplete="email"
+                  disabled={loading}
+                  autoFocus
+                />
+              </div>
+
+              <button
+                id="forgot-submit-btn"
+                type="submit"
+                disabled={loading}
+                className="mm3d-submit-btn"
+              >
+                {loading ? (
+                  <span className="mm3d-spinner" aria-hidden="true" />
+                ) : (
+                  <>
+                    <Send size={15} />
+                    <span>Send Reset Link</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {/* Footer navigation matching Login page */}
+          <footer className="mm3d-footer">
+            {!submittedEmail && (
+              <Link
+                to={ROUTES.LOGIN}
+                className="mm3d-portal-link"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  color: '#7B6F62',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  textDecoration: 'none'
+                  gap: 6,
+                  textDecoration: 'none',
                 }}
               >
-                <ArrowLeft size={14} /> Back to Sign In
+                <ArrowLeft size={14} />
+                <span>Back to Sign In</span>
               </Link>
-            </div>
-          </form>
-        )}
-
-        <footer className="innopl-stage-footer" style={{ marginTop: '20px' }}>
-          <span>Mayur Mehta Design • Security & Identity</span>
-        </footer>
-      </main>
+            )}
+            <span style={{ fontSize: 12, color: '#4F463D', letterSpacing: '0.02em' }}>
+              Security &amp; Identity
+            </span>
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }

@@ -43,6 +43,7 @@ import { taskService } from '../../services/taskService';
 import { driveService } from '../../services/driveService';
 import { timeService } from '../../services/timeService';
 import { reportService } from '../../services/reportService';
+import { FullReportsExportsPanel } from './FullReportsExportsPanel';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { formatBytes } from '../../utils/formatBytes';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -1412,6 +1413,8 @@ export function ReportsPage() {
           </div>
         )}
       </Modal>
+
+      {/* <FullReportsExportsPanel /> */}
     </div>
   );
 }

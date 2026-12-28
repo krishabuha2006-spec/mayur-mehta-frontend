@@ -1,522 +1,521 @@
-/* ==========================================================================
-   LoginPage.css - Unified Architectural Sign In Hub
-   Signature Parametric CAD Backdrop + Refined Ivory Studio Card
-   ========================================================================== */
+/* =========================================================================
+   MAYUR MEHTA Design — Luxury 3D Interior Architecture Login UI
+   Palette: #F6F2EC | #FFFFFF | #EAE3D9 | #D8CFC3 | #8B725E | #B89A74 | #292521 | #777067
+   ========================================================================= */
 
-.innopl-auth-viewport {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow-y: auto;
+.mm3d-auth-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #F6F2EC;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
-  background-color: #FAF8F5;
-  font-family: var(--font-family-base, "Plus Jakarta Sans", "Inter", -apple-system, sans-serif);
-  -webkit-font-smoothing: antialiased;
-  box-sizing: border-box;
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
 }
 
-/* Crisp Studio Office Architectural Background */
-.innopl-auth-bg-layer {
+/* Full-screen preserved marble & wood studio interior */
+.mm3d-auth-bg {
   position: fixed;
   inset: 0;
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  filter: brightness(1.04) contrast(1.02) saturate(1.02);
+  z-index: 0;
+}
+
+/* Very subtle warm dark-beige scrim only for right-side contrast */
+.mm3d-auth-overlay {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(90deg,
+      rgba(41, 37, 33, 0.04) 0%,
+      rgba(41, 37, 33, 0.08) 52%,
+      rgba(41, 37, 33, 0.22) 100%);
   z-index: 1;
   pointer-events: none;
 }
 
-/* Soft Warm Vignette Overlay for Card Legibility Without Washing Out Photo */
-.innopl-auth-overlay {
-  position: fixed;
-  inset: 0;
-  background: radial-gradient(circle at 50% 48%,
-      rgba(250, 248, 245, 0.24) 0%,
-      rgba(244, 240, 232, 0.36) 55%,
-      rgba(30, 26, 23, 0.32) 100%);
-  z-index: 2;
-  pointer-events: none;
-}
-
-/* Centered Single-Page Frosted Ivory Auth Card */
-.innopl-auth-card {
+/* Layout stage: positions the tall glass card on the right so wall logo stays 100% visible */
+.mm3d-auth-stage {
   position: relative;
-  z-index: 10;
+  z-index: 2;
   width: 100%;
-  max-width: 440px;
-  padding: 38px 34px 28px;
-  background: rgba(255, 254, 252, 0.88);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 20px;
+  max-width: 1440px;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 28px clamp(28px, 11vw, 175px) 28px 28px;
+  perspective: 1400px;
+}
+
+/* Tall Floating Luxury Glass Card matching reference Image 2 */
+.mm3d-auth-card {
+  position: relative;
+  width: min(468px, 100%);
+  padding: 36px 44px 34px;
+  border-radius: 24px;
+  background: linear-gradient(
+    155deg,
+    rgba(242, 236, 228, 0.38) 0%,
+    rgba(226, 218, 208, 0.28) 50%,
+    rgba(214, 205, 195, 0.32) 100%
+  );
+  backdrop-filter: blur(12px) saturate(94%) brightness(1.03);
+  -webkit-backdrop-filter: blur(12px) saturate(94%) brightness(1.03);
+  border: 1px solid rgba(255, 255, 255, 0.58);
   box-shadow:
-    0 24px 60px -12px rgba(20, 16, 12, 0.28),
-    0 4px 18px -4px rgba(30, 26, 23, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  animation: cardFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.22),
+    0 26px 60px -18px rgba(41, 33, 25, 0.28),
+    0 8px 20px -8px rgba(41, 33, 25, 0.14);
+  transform: none;
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
 }
 
-@keyframes cardFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.innopl-logo-container {
+.mm3d-logo-block {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
-  width: 100%;
+  margin-bottom: 20px;
 }
 
-.innopl-heading-block {
+.mm3d-top-divider {
+  width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  margin-bottom: 26px;
+}
+
+.mm3d-auth-card:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 30px 66px -18px rgba(41, 33, 25, 0.34),
+    0 12px 26px -10px rgba(41, 33, 25, 0.18);
+}
+
+/* No corner specular streak lines */
+.mm3d-card-sheen {
+  display: none;
+}
+
+/* Heading block — Classic Serif */
+.mm3d-heading {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 26px;
 }
 
-.innopl-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 500;
-  color: #2E2925;
-  letter-spacing: -0.01em;
+.mm3d-title {
+  margin: 0 !important;
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif !important;
+  font-size: 42px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.015em !important;
+  color: #26211D !important;
+  line-height: 1.08 !important;
 }
 
-.innopl-subtitle {
-  margin: 6px 0 0;
+.mm3d-subtitle {
+  margin: 8px 0 0 !important;
+  font-family: "Plus Jakarta Sans", "Raleway", sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
+  color: #3F372F !important;
+  letter-spacing: 0.01em !important;
+}
+
+/* Alerts */
+.mm3d-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 12px;
   font-size: 12.5px;
-  color: #7B6F62;
   line-height: 1.45;
+  margin-bottom: 16px;
 }
 
-.innopl-portal-links-row {
-  margin-top: 18px;
+.mm3d-alert.is-success {
+  background: rgba(215, 240, 226, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(20, 94, 54, 0.18);
+  color: #145E36;
+}
+
+.mm3d-alert.is-error {
+  background: rgba(255, 220, 216, 0.88);
+  border: 1px solid rgba(181, 72, 58, 0.24);
+  color: #912018;
+}
+
+.mm3d-submode-bar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12.5px;
-  color: #7B6F62;
-}
-
-.innopl-portal-links-label {
-  color: #8C8277;
-  font-weight: 500;
-}
-
-.innopl-dot-sep {
-  color: #C7BEB0;
-  user-select: none;
-}
-
-/* Client Code / Email Sub-mode Toggle */
-.innopl-submode-bar {
-  width: 100%;
-  display: flex;
   justify-content: space-between;
-  align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
-  padding: 8px 12px;
-  background-color: #FAF8F5;
-  border: 1px solid #E8E3DB;
+  padding: 9px 12px;
   border-radius: 10px;
+  background: rgba(234, 227, 217, 0.65);
+  border: 1px solid rgba(216, 207, 195, 0.8);
   font-size: 12px;
-  color: #7B6F62;
-  box-sizing: border-box;
+  color: #777067;
+  margin-bottom: 16px;
 }
 
-.innopl-inline-link-btn {
+.mm3d-link-btn {
   border: none;
   background: transparent;
   padding: 0;
-  color: #7B6F62;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
+  color: #8B725E;
   cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.mm3d-link-btn:hover {
+  color: #292521;
   text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
-.innopl-inline-link-btn:hover {
-  color: #655A4E;
-}
-
-/* Alert Banners */
-.innopl-alert {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 13px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  margin-bottom: 14px;
-  box-sizing: border-box;
-  line-height: 1.45;
-}
-
-.innopl-alert.error {
-  background: #FDF1F0;
-  border: 1px solid #E8C7B7;
-  color: #8C3710;
-  font-weight: 500;
-}
-
-.innopl-alert.success {
-  background: #EDF8F2;
-  border: 1px solid #BCE3CE;
-  color: #18794E;
-  font-weight: 500;
-}
-
-/* Form Fields */
-.innopl-form {
-  width: 100%;
+/* Form fields */
+.mm3d-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.innopl-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.innopl-field-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #4A4036;
-  padding-left: 2px;
-}
-
-.innopl-field-row {
+.mm3d-field-wrap {
   position: relative;
-  width: 100%;
   display: flex;
   align-items: center;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: none !important;
+  overflow: hidden;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-/* Clean Light Inputs matching Archezy tactile border + Mayur Mehta Warm Theme */
-.innopl-input,
-.innopl-field-row input[type="text"],
-.innopl-field-row input[type="email"],
-.innopl-field-row input[type="password"] {
-  width: 100%;
-  height: 46px !important;
-  background-color: #F6F4F0;
-  border: 1px solid #DFD7CA;
-  border-bottom: 1.5px solid #B7AFA6;
-  border-radius: 8px;
-  padding: 0 15px !important;
-  font-family: var(--font-family-base);
-  font-size: 13.5px !important;
-  font-weight: 500;
-  color: #1E1A17;
-  outline: none;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
-  box-sizing: border-box;
+.mm3d-field-wrap:focus-within,
+.mm3d-field-wrap:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: none !important;
 }
 
-.innopl-input.has-toggle,
-.innopl-input.is-code {
-  padding-right: 42px !important;
+.mm3d-field-wrap.has-error {
+  border-color: #B5483A;
+  box-shadow: 0 0 0 3px rgba(181, 72, 58, 0.14);
 }
 
-.innopl-input:-webkit-autofill,
-.innopl-input:-webkit-autofill:hover,
-.innopl-input:-webkit-autofill:focus,
-.innopl-input:-webkit-autofill:active {
-  -webkit-text-fill-color: #1E1A17 !important;
-  -webkit-box-shadow: 0 0 0px 1000px #F6F4F0 inset !important;
-  box-shadow: 0 0 0px 1000px #F6F4F0 inset !important;
-  transition: background-color 5000s ease-in-out 0s;
-}
-
-.innopl-input:hover:not(:disabled) {
-  border-color: #B7AFA6;
-  background-color: #FFFEFC;
-}
-
-.innopl-input:focus {
-  background-color: #FFFEFC;
-  border-color: #7B6F62;
-  border-bottom-color: #7B6F62;
-  box-shadow: 0 0 0 3px rgba(123, 111, 98, 0.16);
-}
-
-.innopl-input.is-code {
-  text-transform: uppercase;
-  font-family: monospace;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
-.innopl-input.is-otp {
-  text-align: center;
-  font-family: monospace;
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  font-size: 18px !important;
-  padding: 0 15px !important;
-}
-
-.innopl-input::placeholder {
-  color: #9E9286;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-.innopl-field-row.has-error .innopl-input {
-  border-color: #8C3710;
-  background-color: #FFFEFC;
-}
-
-.innopl-error-text {
-  font-size: 11.5px;
-  color: #8C3710;
-  font-weight: 500;
-  text-align: left;
-  padding-left: 2px;
-}
-
-.innopl-caps-warning {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: #8C3710;
-  font-weight: 600;
-  padding: 6px 10px;
-  background: #FDF4EE;
-  border-radius: 7px;
-  border: 1px solid #E8C7B7;
-}
-
-.innopl-field-icon {
+.mm3d-field-ic-left {
   position: absolute;
-  right: 13px;
-  color: #7B6F62;
-  display: flex;
+  left: 15px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: #1F1B17;
   pointer-events: none;
 }
 
-.innopl-field-icon-btn {
+.mm3d-field-ic-right {
   position: absolute;
   right: 10px;
-  color: #7B6F62;
-  display: flex;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #1F1B17;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: none;
-  padding: 6px;
   cursor: pointer;
-  border-radius: 6px;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
-.innopl-field-icon-btn:hover {
-  color: #1E1A17;
-  background-color: #F4F0E8;
+.mm3d-field-ic-right:hover {
+  opacity: 0.72;
 }
 
-/* Primary Submit Button — Signature Architectural Taupe (#7B6F62) */
-.innopl-submit-btn {
-  width: 100%;
-  height: 46px;
-  background-color: #7B6F62;
-  border: none;
-  border-radius: 10px;
-  font-family: var(--font-family-base);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #FFFFFF;
-  cursor: pointer;
+.mm3d-input,
+.mm3d-input:hover,
+.mm3d-input:focus,
+.mm3d-input:active {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 16px 0 44px !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #26211D !important;
+  text-shadow: none;
+  font-family: "Plus Jakarta Sans", "Raleway", sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.005em;
+}
+
+.mm3d-input.has-right-ic {
+  padding-right: 46px !important;
+}
+
+.mm3d-input.is-code {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600 !important;
+}
+
+.mm3d-input::placeholder {
+  color: #544B42 !important;
+  font-weight: 400 !important;
+}
+
+/* Override Chrome autofill so inputs stay 100% transparent champagne glass (never white/blue) */
+.mm3d-input:-webkit-autofill,
+.mm3d-input:-webkit-autofill:hover,
+.mm3d-input:-webkit-autofill:focus,
+.mm3d-input:-webkit-autofill:active {
+  -webkit-text-fill-color: #26211D !important;
+  -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
+  box-shadow: 0 0 0 1000px transparent inset !important;
+  background-color: transparent !important;
+  transition: background-color 999999s ease-in-out 0s;
+}
+
+.mm3d-err-text {
+  margin-top: -8px;
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #B5483A;
+}
+
+.mm3d-caps-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -6px;
+  font-size: 12px;
+  color: #8C3710;
+}
+
+/* Remember me + Forgot password */
+.mm3d-aux-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 6px;
+}
+
+.mm3d-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #292521;
+  text-shadow: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mm3d-check-native {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.mm3d-check-box {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.25px solid rgba(255, 255, 255, 0.85);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.mm3d-check-box.is-checked {
+  background: #6F5D4E;
+  border-color: #6F5D4E;
+}
+
+.mm3d-forgot-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: #292521;
+  text-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: opacity 0.15s ease;
+}
+
+.mm3d-forgot-link:hover {
+  opacity: 0.72;
+}
+
+/* Exact Image 2 matte espresso-taupe Sign In button */
+.mm3d-submit-btn {
+  width: 100%;
+  height: 48px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 12px;
+  background: #6F5D4E;
+  color: #FFFFFF;
+  font-family: "Plus Jakarta Sans", "Raleway", sans-serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
-  box-shadow: 0 6px 18px rgba(123, 111, 98, 0.28);
-  margin-top: 2px;
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 0.18s ease, background 0.18s ease;
 }
 
-.innopl-submit-btn:hover:not(:disabled) {
-  background-color: #655A4E;
+.mm3d-submit-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(101, 90, 78, 0.34);
+  background: #615043;
 }
 
-.innopl-submit-btn:active:not(:disabled) {
-  transform: translateY(0);
+.mm3d-submit-btn:active:not(:disabled) {
+  transform: translateY(0px);
 }
 
-.innopl-submit-btn:disabled {
-  opacity: 0.68;
+.mm3d-submit-btn:disabled {
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
-.innopl-btn-spinner {
+.mm3d-spinner {
   width: 18px;
   height: 18px;
+  border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.35);
   border-top-color: #FFFFFF;
-  border-radius: 50%;
-  animation: innoplSpin 0.8s linear infinite;
+  animation: mm3dSpin 0.7s linear infinite;
 }
 
-@keyframes innoplSpin {
+@keyframes mm3dSpin {
   to {
     transform: rotate(360deg);
   }
 }
 
-/* Aux Row */
-.innopl-aux-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px;
-  font-size: 12.5px;
-  width: 100%;
-  box-sizing: border-box;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.innopl-remember-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.innopl-checkbox-input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-
-.innopl-checkbox-box {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  border: 1.5px solid #B7AFA6;
-  background-color: #FFFEFC;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #FFFFFF;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-}
-
-.innopl-checkbox-box.is-checked {
-  background-color: #7B6F62;
-  border-color: #7B6F62;
-}
-
-.innopl-remember-label {
-  color: #4A443E;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.innopl-forgot-link {
-  color: #7B6F62;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.innopl-forgot-link:hover {
-  color: #655A4E;
-  text-decoration: underline;
-}
-
-.innopl-bottom-links {
-  width: 100%;
-  margin-top: 20px;
+/* Bottom user type options: Client Sign In | Vendor Sign In */
+.mm3d-footer {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(216, 207, 195, 0.7);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
 }
 
-.innopl-portal-links-row {
-  display: flex;
+.mm3d-signup-row {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: #4A443E;
-}
-
-.innopl-account-prompt {
-  font-size: 13px;
-  color: #4A443E;
-  text-align: center;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: 6px;
-  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #777067;
 }
 
-.innopl-account-prompt a,
-.innopl-inline-link-btn {
+.mm3d-portal-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.mm3d-portal-link {
   border: none;
   background: transparent;
-  padding: 0;
-  color: #7B6F62;
+  padding: 4px 2px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  color: #292521;
+  text-shadow: none;
   cursor: pointer;
-  text-decoration: none;
+  transition: opacity 0.15s ease;
 }
 
-.innopl-account-prompt a:hover,
-.innopl-inline-link-btn:hover {
-  color: #655A4E;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.mm3d-portal-link:hover {
+  opacity: 0.7;
 }
 
+.mm3d-pipe {
+  color: rgba(41, 37, 33, 0.35);
+  font-size: 13px;
+  user-select: none;
+}
+
+/* Tablet */
+@media (max-width: 1024px) {
+  .mm3d-auth-stage {
+    justify-content: center;
+    padding: 32px 24px;
+  }
+
+  .mm3d-auth-overlay {
+    background: rgba(41, 37, 33, 0.22);
+  }
+
+  .mm3d-auth-card {
+    transform: none;
+  }
+
+  .mm3d-auth-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Mobile */
 @media (max-width: 480px) {
-  .innopl-auth-card {
-    padding: 28px 20px 22px;
+  .mm3d-auth-stage {
+    padding: 20px 14px;
+  }
+
+  .mm3d-auth-card {
+    padding: 34px 24px 28px;
+    border-radius: 20px;
+  }
+
+  .mm3d-title {
+    font-size: 27px;
+  }
+
+  .mm3d-field-wrap,
+  .mm3d-submit-btn {
+    height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .mm3d-auth-card,
+  .mm3d-submit-btn {
+    transition: none !important;
+    transform: none !important;
   }
 }

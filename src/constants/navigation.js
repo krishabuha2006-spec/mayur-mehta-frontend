@@ -22,6 +22,9 @@ export const APP_NAVIGATION = [
       { id: 'nav-2-3', label: 'Photos', route: `${ROUTES.PROJECTS}?view=photos` }
     ]
   },
+  // Newly integrated module pages kept hidden from sidebar for now (services & routes stay active):
+  // nav-site-mgmt (/site-management), nav-meetings (/meetings), nav-leads (/leads),
+  // nav-finance (/finance), nav-hr (/hr-payroll), nav-integrations (/integrations)
   {
     id: 'nav-4',
     label: 'Pending Request',

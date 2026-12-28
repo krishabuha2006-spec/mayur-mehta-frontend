@@ -490,7 +490,7 @@ export const rfqService = {
    * POST /vendor-portal/partners/{partnerId}/codes - Generate single-use 8-char Vendor Connect Code
    */
   generateVendorConnectCode: async (partnerId, data = {}) => {
-    const res = await apiClient.post(`/vendor-portal/partners/${partnerId}/codes`, data);
+    const res = await apiClient.post(`/vendor-portal/partners/${encodeURIComponent(partnerId)}/codes`, data);
     return unwrapPayload(res);
   },
 
@@ -498,7 +498,7 @@ export const rfqService = {
    * GET /vendor-portal/partners/{partnerId}/codes - List connect codes issued for a Partner
    */
   getVendorConnectCodes: async (partnerId, params = {}) => {
-    const res = await apiClient.get(`/vendor-portal/partners/${partnerId}/codes`, { params });
+    const res = await apiClient.get(`/vendor-portal/partners/${encodeURIComponent(partnerId)}/codes`, { params });
     return unwrapList(res, ['codes', 'links', 'items']);
   },
 
@@ -506,7 +506,7 @@ export const rfqService = {
    * DELETE /vendor-portal/partners/{partnerId}/codes/{codeId} - Revoke unused vendor connect code
    */
   revokeVendorConnectCode: async (partnerId, codeId) => {
-    const res = await apiClient.delete(`/vendor-portal/partners/${partnerId}/codes/${codeId}`);
+    const res = await apiClient.delete(`/vendor-portal/partners/${encodeURIComponent(partnerId)}/codes/${encodeURIComponent(codeId)}`);
     return unwrapPayload(res);
   },
 
@@ -514,7 +514,7 @@ export const rfqService = {
    * POST /vendor-portal/links/{linkId}/revoke - Revoke an active VendorLink immediately blocking vendor portal access
    */
   revokeVendorLink: async (linkId, data = {}) => {
-    const res = await apiClient.post(`/vendor-portal/links/${linkId}/revoke`, data);
+    const res = await apiClient.post(`/vendor-portal/links/${encodeURIComponent(linkId)}/revoke`, data);
     return unwrapPayload(res);
   }
 };

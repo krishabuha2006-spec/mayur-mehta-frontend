@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
 import {
+  User,
+  Lock,
   Eye,
   EyeOff,
   AlertCircle,
   CheckCircle2,
   Check,
   ShieldAlert,
-  KeyRound
+  KeyRound,
+  ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { clientPortalService } from '../../services/clientPortalService';
 import { vendorPortalService } from '../../services/vendorPortalService';
-import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
 import { ROUTES } from '../../constants/routes';
 import { isValidEmail } from '../../utils/validators';
 import { extractErrorMessage } from '../../utils/errorHandler';
@@ -20,16 +22,22 @@ import './LoginPage.css';
 
 const ROLE_CONFIG = {
   team: {
-    title: 'Sign In',
-    emailPlaceholder: 'Enter studio email'
+    heading: 'Welcome Back',
+    subtitle: 'Sign in to continue to your account.',
+    emailPlaceholder: 'Email Address',
+    buttonLabel: 'Sign In'
   },
   client: {
-    title: 'Client Sign In',
-    emailPlaceholder: 'Enter client email'
+    heading: 'Client Sign In',
+    subtitle: 'Access your design studio project portal.',
+    emailPlaceholder: 'Client Email Address',
+    buttonLabel: 'Sign In'
   },
   vendor: {
-    title: 'Vendor Sign In',
-    emailPlaceholder: 'Enter vendor email'
+    heading: 'Vendor Sign In',
+    subtitle: 'Manage RFQs, quotes, and work orders.',
+    emailPlaceholder: 'Vendor Email Address',
+    buttonLabel: 'Sign In'
   }
 };
 
@@ -58,7 +66,9 @@ export function LoginPage() {
 
   const from = location.state?.from?.pathname || ROUTES.DASHBOARD;
   const isExpired = searchParams.get('expired') === '1';
-  const stateMessage = location.state?.message || (isExpired ? 'Your session has expired. Please sign in again.' : null);
+  const stateMessage =
+    location.state?.message ||
+    (isExpired ? 'Your session has expired. Please sign in again.' : null);
 
   const handleSelectRole = (role) => {
     setLoginRole(role);
@@ -131,234 +141,252 @@ export function LoginPage() {
   const roleMeta = ROLE_CONFIG[loginRole];
 
   return (
-    <div className="innopl-auth-viewport">
+    <div className="mm3d-auth-viewport">
+      {/* Full-screen preserved luxury interior architecture background */}
       <div
-        className="innopl-auth-bg-layer"
-        style={{ backgroundImage: `url('/images/mayur_studio_office.jpg')` }}
+        className="mm3d-auth-bg"
+        style={{ backgroundImage: `url('/images/mayur_studio_login_bg.jpg')` }}
         aria-hidden="true"
       />
-      <div className="innopl-auth-overlay" aria-hidden="true" />
+      <div className="mm3d-auth-overlay" aria-hidden="true" />
 
-      <main className="innopl-auth-card">
-        <div className="innopl-logo-container" title="Mayur Mehta Design">
-          <MayurMehtaLogo variant="primary" size="md" color="taupe" />
-        </div>
+      <div className="mm3d-auth-stage">
+        <main className="mm3d-auth-card" aria-label={roleMeta.heading}>
+          <header className="mm3d-heading">
+            <h1 className="mm3d-title">{roleMeta.heading}</h1>
+            <p className="mm3d-subtitle">{roleMeta.subtitle}</p>
+          </header>
 
-        <div className="innopl-heading-block">
-          <h1 className="innopl-title">{roleMeta.title}</h1>
-        </div>
-
-        {/* Client Quick Switch: Email Login vs Connect Code */}
-        {loginRole === 'client' && (
-          <div className="innopl-submode-bar">
-            <span>{clientConnectMode ? 'Have a Client Email Login?' : 'Have a Studio Connect Code?'}</span>
-            <button
-              type="button"
-              className="innopl-inline-link-btn"
-              onClick={() => {
-                setClientConnectMode((prev) => !prev);
-                setFieldErrors({});
-                setServerError('');
-              }}
-            >
-              {clientConnectMode ? 'Sign In with Email' : 'Use Connect Code'}
-            </button>
-          </div>
-        )}
-
-        {stateMessage && (
-          <div className="innopl-alert success" role="status">
-            <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: '1px' }} />
-            <span>{stateMessage}</span>
-          </div>
-        )}
-
-        {serverError && (
-          <div className="innopl-alert error" role="alert">
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>{serverError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="innopl-form" noValidate>
-          {loginRole === 'client' && clientConnectMode ? (
-            <>
-              <div className={`innopl-field-row ${fieldErrors.connectCode ? 'has-error' : ''}`}>
-                <input
-                  type="text"
-                  placeholder="Enter connect code"
-                  value={connectCode}
-                  onChange={(e) => {
-                    setConnectCode(e.target.value.toUpperCase());
-                    if (fieldErrors.connectCode) setFieldErrors((p) => ({ ...p, connectCode: '' }));
-                  }}
-                  maxLength={14}
-                  className="innopl-input is-code"
-                  disabled={loading}
-                  autoFocus
-                />
-                <span className="innopl-field-icon" aria-hidden="true">
-                  <KeyRound size={17} />
-                </span>
-              </div>
-              {fieldErrors.connectCode && <span className="innopl-error-text">{fieldErrors.connectCode}</span>}
-              <button type="submit" disabled={loading} className="innopl-submit-btn">
-                {loading ? <span className="innopl-btn-spinner" aria-hidden="true" /> : <span>Access Project</span>}
+          {loginRole === 'client' && (
+            <div className="mm3d-submode-bar">
+              <span>{clientConnectMode ? 'Have a Client Email?' : 'Have a Studio Connect Code?'}</span>
+              <button
+                type="button"
+                className="mm3d-link-btn"
+                onClick={() => {
+                  setClientConnectMode((prev) => !prev);
+                  setFieldErrors({});
+                  setServerError('');
+                }}
+              >
+                {clientConnectMode ? 'Sign In with Email' : 'Use Connect Code'}
               </button>
-            </>
-          ) : (
-            <>
-              <div className={`innopl-field-row ${fieldErrors.email ? 'has-error' : ''}`}>
-                <input
-                  id="login-email-input"
-                  type="email"
-                  name="email"
-                  placeholder={roleMeta.emailPlaceholder}
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
-                  }}
-                  className="innopl-input"
-                  autoComplete="email"
-                  disabled={loading}
-                  autoFocus
-                />
-              </div>
-              {fieldErrors.email && <span className="innopl-error-text">{fieldErrors.email}</span>}
+            </div>
+          )}
 
-              <div className={`innopl-field-row ${fieldErrors.password ? 'has-error' : ''}`}>
-                <input
-                  id="login-password-input"
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  placeholder="Enter Password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
-                  }}
-                  onKeyUp={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
-                  onKeyDown={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
-                  className="innopl-input has-toggle"
-                  autoComplete="current-password"
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="innopl-field-icon-btn"
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+          {stateMessage && (
+            <div className="mm3d-alert is-success" role="status">
+              <CheckCircle2 size={16} />
+              <span>{stateMessage}</span>
+            </div>
+          )}
+
+          {serverError && (
+            <div className="mm3d-alert is-error" role="alert">
+              <AlertCircle size={16} />
+              <span>{serverError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mm3d-form" noValidate>
+            {loginRole === 'client' && clientConnectMode ? (
+              <>
+                <div className={`mm3d-field-wrap ${fieldErrors.connectCode ? 'has-error' : ''}`}>
+                  <span className="mm3d-field-ic-left" aria-hidden="true">
+                    <KeyRound size={17} strokeWidth={1.7} />
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Enter Connect Code"
+                    value={connectCode}
+                    onChange={(e) => {
+                      setConnectCode(e.target.value.toUpperCase());
+                      if (fieldErrors.connectCode) setFieldErrors((p) => ({ ...p, connectCode: '' }));
+                    }}
+                    maxLength={14}
+                    className="mm3d-input is-code"
+                    disabled={loading}
+                    autoFocus
+                  />
+                </div>
+                {fieldErrors.connectCode && <span className="mm3d-err-text">{fieldErrors.connectCode}</span>}
+                <button type="submit" disabled={loading} className="mm3d-submit-btn">
+                  {loading ? (
+                    <span className="mm3d-spinner" aria-hidden="true" />
+                  ) : (
+                    <>
+                      <span>Access Project</span>
+                      <ArrowRight size={16} strokeWidth={1.8} />
+                    </>
+                  )}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className={`mm3d-field-wrap ${fieldErrors.email ? 'has-error' : ''}`}>
+                  <span className="mm3d-field-ic-left" aria-hidden="true">
+                    <User size={17} strokeWidth={1.7} />
+                  </span>
+                  <input
+                    id="login-email-input"
+                    type="email"
+                    name="email"
+                    placeholder={roleMeta.emailPlaceholder}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+                    }}
+                    className="mm3d-input"
+                    autoComplete="email"
+                    aria-label="Email Address"
+                    disabled={loading}
+                    autoFocus
+                  />
+                </div>
+                {fieldErrors.email && <span className="mm3d-err-text">{fieldErrors.email}</span>}
+
+                <div className={`mm3d-field-wrap ${fieldErrors.password ? 'has-error' : ''}`}>
+                  <span className="mm3d-field-ic-left" aria-hidden="true">
+                    <Lock size={17} strokeWidth={1.7} />
+                  </span>
+                  <input
+                    id="login-password-input"
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
+                    }}
+                    onKeyUp={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
+                    onKeyDown={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
+                    className="mm3d-input has-right-ic"
+                    autoComplete="current-password"
+                    aria-label="Password"
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="mm3d-field-ic-right"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={17} strokeWidth={1.7} /> : <Eye size={17} strokeWidth={1.7} />}
+                  </button>
+                </div>
+
+                {capsLockActive && (
+                  <div className="mm3d-caps-warn" role="alert">
+                    <ShieldAlert size={14} />
+                    <span>Caps Lock is ON</span>
+                  </div>
+                )}
+                {fieldErrors.password && <span className="mm3d-err-text">{fieldErrors.password}</span>}
+
+                <div className="mm3d-aux-row">
+                  {loginRole === 'team' ? (
+                    <label htmlFor="login-remember-me" className="mm3d-remember">
+                      <input
+                        id="login-remember-me"
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="mm3d-check-native"
+                      />
+                      <span className={`mm3d-check-box ${rememberMe ? 'is-checked' : ''}`} aria-hidden="true">
+                        {rememberMe && <Check size={11} strokeWidth={3} />}
+                      </span>
+                      <span>Remember Me</span>
+                    </label>
+                  ) : (
+                    <span />
+                  )}
+
+                  {loginRole === 'team' && (
+                    <Link to={ROUTES.FORGOT_PASSWORD} className="mm3d-forgot-link">
+                      Forgot Password?
+                    </Link>
+                  )}
+                  {loginRole === 'client' && (
+                    <Link to={`${ROUTES.PORTAL}?view=FORGOT_PW`} className="mm3d-forgot-link">
+                      Forgot Password?
+                    </Link>
+                  )}
+                  {loginRole === 'vendor' && (
+                    <Link to={`${ROUTES.VENDOR_PORTAL}?view=FORGOT`} className="mm3d-forgot-link">
+                      Forgot Password?
+                    </Link>
+                  )}
+                </div>
+
+                <button id="login-submit-btn" type="submit" disabled={loading} className="mm3d-submit-btn">
+                  {loading ? (
+                    <span className="mm3d-spinner" aria-hidden="true" />
+                  ) : (
+                    <>
+                      <span>{roleMeta.buttonLabel}</span>
+                      <ArrowRight size={16} strokeWidth={1.8} />
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+          </form>
+
+          <footer className="mm3d-footer">
+            {loginRole === 'team' && (
+              <div className="mm3d-portal-row">
+                <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('client')}>
+                  Client Sign In
+                </button>
+                <span className="mm3d-pipe" aria-hidden="true">|</span>
+                <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('vendor')}>
+                  Vendor Sign In
                 </button>
               </div>
-              {capsLockActive && (
-                <div className="innopl-caps-warning" role="alert">
-                  <ShieldAlert size={14} />
-                  <span>Caps Lock is ON</span>
+            )}
+
+            {loginRole === 'client' && (
+              <>
+                <div className="mm3d-signup-row">
+                  <span>Don&apos;t have an account?</span>
+                  <Link to={`${ROUTES.PORTAL}?view=REGISTER`} className="mm3d-forgot-link">Sign Up</Link>
                 </div>
-              )}
-              {fieldErrors.password && <span className="innopl-error-text">{fieldErrors.password}</span>}
+                <div className="mm3d-portal-row">
+                  <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('team')}>
+                    Studio Sign In
+                  </button>
+                  <span className="mm3d-pipe" aria-hidden="true">|</span>
+                  <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('vendor')}>
+                    Vendor Sign In
+                  </button>
+                </div>
+              </>
+            )}
 
-              <div className="innopl-aux-row">
-                {loginRole === 'team' ? (
-                  <label htmlFor="login-remember-me" className="innopl-remember-toggle">
-                    <input
-                      id="login-remember-me"
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="innopl-checkbox-input"
-                    />
-                    <span className={`innopl-checkbox-box ${rememberMe ? 'is-checked' : ''}`} aria-hidden="true">
-                      {rememberMe && <Check size={11} strokeWidth={3} />}
-                    </span>
-                    <span className="innopl-remember-label">Remember me</span>
-                  </label>
-                ) : (
-                  <span />
-                )}
-
-                {loginRole === 'team' && (
-                  <Link to={ROUTES.FORGOT_PASSWORD} className="innopl-forgot-link">
-                    Forgot password?
-                  </Link>
-                )}
-                {loginRole === 'client' && (
-                  <Link to={`${ROUTES.PORTAL}?view=FORGOT_PW`} className="innopl-forgot-link">
-                    Forgot password?
-                  </Link>
-                )}
-                {loginRole === 'vendor' && (
-                  <Link to={`${ROUTES.VENDOR_PORTAL}?view=FORGOT`} className="innopl-forgot-link">
-                    Forgot password?
-                  </Link>
-                )}
-              </div>
-
-              <button id="login-submit-btn" type="submit" disabled={loading} className="innopl-submit-btn">
-                {loading ? <span className="innopl-btn-spinner" aria-hidden="true" /> : <span>Login</span>}
-              </button>
-            </>
-          )}
-        </form>
-
-        {/* Clean Archezy-style bottom portal / signup links (No Admin link included) */}
-        {loginRole === 'team' && (
-          <div className="innopl-bottom-links">
-            <div className="innopl-portal-links-row">
-              <span>Client / Vendor</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('client')}>
-                Client Sign In
-              </button>
-              <span className="innopl-dot-sep">•</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('vendor')}>
-                Vendor Sign In
-              </button>
-            </div>
-          </div>
-        )}
-
-        {loginRole === 'client' && (
-          <div className="innopl-bottom-links">
-            <div className="innopl-account-prompt">
-              <span>Don&apos;t have an account?</span>
-              <Link to={`${ROUTES.PORTAL}?view=REGISTER`}>Sign Up</Link>
-            </div>
-            <div className="innopl-portal-links-row">
-              <span>Studio / Vendor</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('team')}>
-                Studio Sign In
-              </button>
-              <span className="innopl-dot-sep">•</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('vendor')}>
-                Vendor Sign In
-              </button>
-            </div>
-          </div>
-        )}
-
-        {loginRole === 'vendor' && (
-          <div className="innopl-bottom-links">
-            <div className="innopl-account-prompt">
-              <span>Don&apos;t have an account?</span>
-              <Link to={`${ROUTES.VENDOR_PORTAL}?view=REGISTER`}>Sign Up</Link>
-            </div>
-            <div className="innopl-portal-links-row">
-              <span>Studio / Client</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('team')}>
-                Studio Sign In
-              </button>
-              <span className="innopl-dot-sep">•</span>
-              <button type="button" className="innopl-inline-link-btn" onClick={() => handleSelectRole('client')}>
-                Client Sign In
-              </button>
-            </div>
-          </div>
-        )}
-      </main>
+            {loginRole === 'vendor' && (
+              <>
+                <div className="mm3d-signup-row">
+                  <span>Don&apos;t have an account?</span>
+                  <Link to={`${ROUTES.VENDOR_PORTAL}?view=REGISTER`} className="mm3d-forgot-link">Sign Up</Link>
+                </div>
+                <div className="mm3d-portal-row">
+                  <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('team')}>
+                    Studio Sign In
+                  </button>
+                  <span className="mm3d-pipe" aria-hidden="true">|</span>
+                  <button type="button" className="mm3d-portal-link" onClick={() => handleSelectRole('client')}>
+                    Client Sign In
+                  </button>
+                </div>
+              </>
+            )}
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }

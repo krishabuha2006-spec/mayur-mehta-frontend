@@ -18,6 +18,7 @@ export const jarvisService = {
     message,
     mode = 'agent',
     language = 'en-IN',
+    input_mode = 'text',
     history = [],
     context,
     sessionId,
@@ -26,20 +27,34 @@ export const jarvisService = {
     selectedOption,
     guided = true
   } = {}) => {
-    const body = {
+    const normalizedInputMode = input_mode === 'voice' ? 'voice' : 'text';
+    const baseBody = {
       message: String(message || '').trim(),
       mode,
       language,
       history: Array.isArray(history) ? history.slice(-6) : [],
       guided
     };
-    if (context && typeof context === 'object') body.context = context;
-    if (sessionId) body.sessionId = sessionId;
-    if (draftId) body.draftId = draftId;
-    if (conversationId) body.conversationId = conversationId;
-    if (selectedOption && typeof selectedOption === 'object') body.selectedOption = selectedOption;
-    const res = await apiClient.post('/jarvis/chat', body, { timeout: 25000 });
-    return unwrap(res);
+    if (context && typeof context === 'object') baseBody.context = context;
+    if (sessionId) baseBody.sessionId = sessionId;
+    if (draftId) baseBody.draftId = draftId;
+    if (conversationId) baseBody.conversationId = conversationId;
+    if (selectedOption && typeof selectedOption === 'object') baseBody.selectedOption = selectedOption;
+
+    try {
+      const res = await apiClient.post(
+        '/jarvis/chat',
+        { ...baseBody, input_mode: normalizedInputMode },
+        { timeout: 25000 }
+      );
+      return unwrap(res);
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status !== 400 && status !== 422) throw err;
+      // Fallback if live backend schema strictly rejects unknown `input_mode` key
+      const res = await apiClient.post('/jarvis/chat', baseBody, { timeout: 25000 });
+      return unwrap(res);
+    }
   },
 
   /**
@@ -193,14 +208,34 @@ export const jarvisService = {
     return unwrap(await apiClient.post('/jarvis/speech/transcribe', body, { silent: true, timeout: 25000 }));
   },
 
-  synthesizeSpeech: async ({ text, language = 'en-IN' } = {}) =>
-    unwrap(
+  synthesizeSpeech: async ({ text, language = 'en-IN', speed = 1, gender } = {}) => {
+    const clean = String(text || '').trim().slice(0, 1000);
+    const normalizedSpeed = Number(speed) || 1;
+    const normalizedGender = gender === 'male' || gender === 'female' ? gender : '';
+    const basePayload = { text: clean, language, speed: normalizedSpeed };
+    if (normalizedGender) {
+      try {
+        return unwrap(
+          await apiClient.post(
+            '/jarvis/speech/synthesize',
+            { ...basePayload, gender: normalizedGender },
+            { silent: true, timeout: 25000 }
+          )
+        );
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status !== 400 && status !== 422) throw err;
+        // Fallback if backend schema strictly rejects unknown `gender` key
+      }
+    }
+    return unwrap(
       await apiClient.post(
         '/jarvis/speech/synthesize',
-        { text: String(text || '').trim().slice(0, 1000), language },
+        basePayload,
         { silent: true, timeout: 25000 }
       )
-    ),
+    );
+  },
 
   /**
    * 16–17. Approval Inbox & Decision.

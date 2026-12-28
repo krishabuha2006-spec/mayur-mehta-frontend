@@ -59,12 +59,17 @@ import './VoiceAssistantWidget.css';
 
 const MAX_CHARS = 3000;
 const LANG_CACHE_KEY = 'mm_jarvis_lang';
+const VOICE_GENDER_CACHE_KEY = 'mm_jarvis_voice_gender';
+const VOICE_GENDER_OPTIONS = [
+  { key: 'auto', label: 'Auto' },
+  { key: 'male', label: 'Male' },
+  { key: 'female', label: 'Female' }
+];
 
 const LANG_OPTIONS = [
   { code: 'en-IN', label: 'EN', voiceCode: 'en-IN', placeholder: 'Ask Mayur Mehta AI anything...' },
   { code: 'gu-IN', label: 'GU', voiceCode: 'gu-IN', placeholder: 'ગુજરાતી અથવા English માં લખો...' },
-  { code: 'hi-IN', label: 'HI', voiceCode: 'hi-IN', placeholder: 'हिंदी या English में लिखें...' },
-  { code: 'hinglish', label: 'Hinglish', voiceCode: 'en-IN', placeholder: 'Hinglish / Gujlish mein likhein...' }
+  { code: 'hi-IN', label: 'HI', voiceCode: 'hi-IN', placeholder: 'हिंदी या English में लिखें...' }
 ];
 
 function sanitizeAssistantBranding(text) {
@@ -315,6 +320,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [customInstructions, setCustomInstructions] = useState('');
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [historyThreads, setHistoryThreads] = useState([]);
+  const [isRefreshingHistory, setIsRefreshingHistory] = useState(false);
   const [pinnedIds, setPinnedIds] = useState([]);
   const [renamedMap, setRenamedMap] = useState({});
   const [deletedIds, setDeletedIds] = useState([]);
@@ -370,6 +376,14 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     } catch { }
     return 'en-IN';
   });
+  const [voiceGender, setVoiceGender] = useState(() => {
+    try {
+      const saved = localStorage.getItem(VOICE_GENDER_CACHE_KEY);
+      if (saved === 'auto' || saved === 'male' || saved === 'female') return saved;
+    } catch { }
+    return 'auto';
+  });
+  const detectedSpeakerGenderRef = useRef('');
   const [voiceConsent, setVoiceConsent] = useState(true);
   const [rateLimitSec, setRateLimitSec] = useState(0);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -525,9 +539,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     }
     // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only)
     if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
-      speakText(cleanText, lang);
+      const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
+      speakText(cleanText, lang, 1, activeGender);
     }
-  }, [pushMessage, upsertThreadMessage, ttsEnabled, lang]);
+  }, [pushMessage, upsertThreadMessage, ttsEnabled, lang, voiceGender]);
 
   const handleNavigateFromWidget = useCallback((to) => {
     if (to) navigate(to);
@@ -565,6 +580,11 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       if (langPref?.value && LANG_OPTIONS.some((o) => o.code === String(langPref.value))) {
         setLang(String(langPref.value));
         try { localStorage.setItem(LANG_CACHE_KEY, String(langPref.value)); } catch { }
+      }
+      const vgPref = list.find((m) => (m.key || m.name) === 'voiceGender');
+      if (vgPref?.value && ['auto', 'male', 'female'].includes(String(vgPref.value))) {
+        setVoiceGender(String(vgPref.value));
+        try { localStorage.setItem(VOICE_GENDER_CACHE_KEY, String(vgPref.value)); } catch { }
       }
       const consentPref = list.find((m) => (m.key || m.name) === 'voiceConsent');
       if (consentPref !== undefined) {
@@ -662,6 +682,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         message: clean,
         mode: 'agent',
         language: lang,
+        input_mode: lastInputWasVoiceRef.current ? 'voice' : 'text',
         history,
         sessionId: threadId,
         draftId: opts.draftId || activeDraftId || undefined,
@@ -961,7 +982,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     lang: (LANG_OPTIONS.find((o) => o.code === lang)?.voiceCode) || 'en-IN',
     useSarvam: false,
     user,
-    onFinalTranscript: async (transcript) => {
+    onFinalTranscript: async (transcript, meta) => {
+      if (meta?.detectedGender === 'male' || meta?.detectedGender === 'female') {
+        detectedSpeakerGenderRef.current = meta.detectedGender;
+      }
       let finalText = String(transcript || '').trim();
       if (!finalText) return;
       try {
@@ -1043,10 +1067,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       return items;
     };
 
-    fetchHistory().then((items) => {
+    return fetchHistory().then((items) => {
       if (!Array.isArray(items) || !items.length) {
         setHistoryThreads([]);
-        return;
+        return 0;
       }
       // Deduplicate by _id/id if pages overlapped
       const seenIds = new Set();
@@ -1134,8 +1158,37 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         .reverse();
 
       setHistoryThreads(cleaned);
-    }).catch(() => { });
+      return cleaned.length;
+    }).catch(() => 0);
   }, []);
+
+  const handleRefreshPanel = useCallback(async () => {
+    if (isRefreshingHistory) return;
+    setIsRefreshingHistory(true);
+    setMenuThreadId('');
+    setConfirmDeleteId('');
+    const startedAt = Date.now();
+    try {
+      refreshGovernanceData();
+      const tasks = [refreshHistoryThreads()];
+      if (typeof jarvisService.listDrafts === 'function') {
+        tasks.push(
+          jarvisService.listDrafts()
+            .then((list) => {
+              if (Array.isArray(list)) setParkedDrafts(list);
+            })
+            .catch(() => { })
+        );
+      }
+      await Promise.allSettled(tasks);
+    } finally {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise((resolve) => setTimeout(resolve, 450 - elapsed));
+      }
+      setIsRefreshingHistory(false);
+    }
+  }, [isRefreshingHistory, refreshGovernanceData, refreshHistoryThreads]);
 
   const handleTogglePin = useCallback((threadId, e) => {
     if (e) e.stopPropagation();
@@ -1550,11 +1603,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
               setNavNotice('');
               setIsOpen(true);
             }}
-            title="Open Studio Agent"
-            aria-label="Open Studio Agent"
+            title="Open AI Voice Assistant"
+            aria-label="Open AI Voice Assistant"
           >
-            <HairlineMark size={16} />
-            <span className="va-fab-label">Studio Agent</span>
+            <span className="va-fab-icon-badge" aria-hidden="true">
+              <Mic size={14} strokeWidth={2} />
+            </span>
+            <span className="va-fab-label">AI Voice Assistant</span>
+            <span className="va-fab-wave" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
           </button>
         </div>
       )}
@@ -2400,13 +2460,12 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                 </button>
                 <button
                   type="button"
-                  className="sa-ed-icon-btn"
-                  title="Refresh"
+                  className={`sa-ed-icon-btn ${isRefreshingHistory ? 'is-spinning' : ''}`}
+                  title={isRefreshingHistory ? 'Refreshing…' : 'Refresh conversations & status'}
                   aria-label="Refresh history and status"
-                  onClick={() => {
-                    refreshGovernanceData();
-                    refreshHistoryThreads();
-                  }}
+                  aria-busy={isRefreshingHistory}
+                  disabled={isRefreshingHistory}
+                  onClick={handleRefreshPanel}
                 >
                   <RotateCcw size={13} />
                 </button>
@@ -2710,6 +2769,22 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                           setLang(opt.code);
                           try { localStorage.setItem(LANG_CACHE_KEY, opt.code); } catch { }
                           jarvisService.savePreference('language', opt.code).catch(() => { });
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="sa-lang-row" role="group" aria-label="Reply voice gender" style={{ marginTop: 6 }}>
+                    {VOICE_GENDER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className={voiceGender === opt.key ? 'is-active' : ''}
+                        onClick={() => {
+                          setVoiceGender(opt.key);
+                          try { localStorage.setItem(VOICE_GENDER_CACHE_KEY, opt.key); } catch { }
+                          jarvisService.savePreference('voiceGender', opt.key).catch(() => { });
                         }}
                       >
                         {opt.label}
