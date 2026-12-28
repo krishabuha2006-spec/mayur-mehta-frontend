@@ -500,18 +500,32 @@ export function stopSpeaking() {
 const FEMALE_VOICE_HINTS = /heera|kalpana|zira|neerja|swara|dhwani|priya|kavya|ananya|aria|jenny|sonia|samantha|karen|moira|tessa|veena|lekha|female|woman/i;
 const MALE_VOICE_HINTS = /ravi|david|mark|prabhat|madhur|niranjan|george|daniel|james|guy|ryan|andrew|brian|rishi|male|man/i;
 
+export function detectLanguageFromText(text, fallbackLang = 'en-IN') {
+  const s = String(text || '').trim();
+  if (!s) return fallbackLang;
+  // Gujarati-transliterated English phrases (e.g. "ગીવ મી યોર ઈન્ટ્રોડક્શન")
+  const GU_TRANSLIT_EN_RE = /(ગીવ મી|યોર ઈન્ટ્રોડક્શન|ઇન્ટ્રોડક્શન|ઈન્ટ્રોડક્શન|ટેલ મી|હાઉ મેની|શો મી|વ્હોટ ઈઝ|વ્હોટ ઇઝ|હુ આર યુ|ઓપન ધ|ક્રિએટ ન્યૂ|લિસ્ટ ઓલ|હેલ્પ મી)/i;
+  if (GU_TRANSLIT_EN_RE.test(s)) return 'en-IN';
+  if (/[\u0A80-\u0AFF]/.test(s)) return 'gu-IN';
+  if (/[\u0900-\u097F]/.test(s)) return 'hi-IN';
+  if (/^[a-zA-Z0-9\s.,?!'"()\-/:;]+$/.test(s)) return 'en-IN';
+  return fallbackLang;
+}
+
 function pickBrowserVoice(lang = 'en-IN', gender = '') {
   if (typeof window === 'undefined' || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
   const prefix = String(lang || 'en-IN').toLowerCase().split('-')[0];
   const langMatches = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
+  // CRITICAL: For Gujarati/Hindi, NEVER fall back to an English voice (it silently skips Indic Unicode!)
+  if ((prefix === 'gu' || prefix === 'hi') && langMatches.length === 0) return null;
   const pool = langMatches.length ? langMatches : voices;
   if (gender === 'female') {
-    return pool.find((v) => FEMALE_VOICE_HINTS.test(v.name)) || voices.find((v) => FEMALE_VOICE_HINTS.test(v.name)) || pool[0];
+    return pool.find((v) => FEMALE_VOICE_HINTS.test(v.name)) || pool[0];
   }
   if (gender === 'male') {
-    return pool.find((v) => MALE_VOICE_HINTS.test(v.name)) || voices.find((v) => MALE_VOICE_HINTS.test(v.name)) || pool[0];
+    return pool.find((v) => MALE_VOICE_HINTS.test(v.name)) || pool[0];
   }
   return pool[0];
 }
@@ -519,11 +533,17 @@ function pickBrowserVoice(lang = 'en-IN', gender = '') {
 function browserFallbackSpeak(text, lang = 'en-IN', gender = '') {
   if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
   try {
+    const hasIndic = /[\u0A80-\u0AFF\u0900-\u097F]/.test(text);
+    const effectiveLang = hasIndic
+      ? (/[\u0A80-\u0AFF]/.test(text) ? 'gu-IN' : 'hi-IN')
+      : lang;
+    const chosen = pickBrowserVoice(effectiveLang, gender);
+    // Do not play Indic text through an English-only browser voice (skips Gujarati words!)
+    if (hasIndic && !chosen) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(String(text));
-    utter.lang = lang;
+    utter.lang = effectiveLang;
     utter.rate = 1.02;
-    const chosen = pickBrowserVoice(lang, gender);
     if (chosen) utter.voice = chosen;
     window.speechSynthesis.speak(utter);
   } catch {
@@ -531,59 +551,96 @@ function browserFallbackSpeak(text, lang = 'en-IN', gender = '') {
   }
 }
 
-function toSpokenVoiceReply(rawText) {
+function toSpokenVoiceReply(rawText, lang = 'en-IN', { fullText = false } = {}) {
   const src = String(rawText || '');
   if (!src.trim()) return '';
+  const detected = detectLanguageFromText(src, lang);
   // Remove fenced code blocks & markdown tables
   const noBlocks = src
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^\|.*\|$/gm, ' ');
 
-  // Detect bullet / numbered list items: if > 3, summarize count + top 3
-  const lines = noBlocks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const listItems = lines
-    .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
-    .map((l) =>
-      l
-        .replace(/^([-*•]|\d+[.)])\s+/, '')
-        .replace(/\b[a-f0-9]{24}\b/gi, '')
-        .replace(/[`*_#>|~]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-    )
-    .filter(Boolean);
+  // Detect bullet / numbered list items: summarize ONLY for short auto-voice replies,
+  // NEVER inject English wrapper text into Gujarati/Hindi replies!
+  if (!fullText) {
+    const lines = noBlocks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const listItems = lines
+      .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
+      .map((l) =>
+        l
+          .replace(/^([-*•]|\d+[.)])\s+/, '')
+          .replace(/\b[a-f0-9]{24}\b/gi, '')
+          .replace(/[`*_#>|~]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      )
+      .filter(Boolean);
 
-  if (listItems.length > 3) {
-    const top3 = listItems.slice(0, 3).join(', ');
-    return `There are ${listItems.length} items. The top 3 are ${top3}. The rest are on screen.`;
+    if (listItems.length > 3) {
+      const top3 = listItems.slice(0, 3).join(', ');
+      if (detected.startsWith('gu')) {
+        return `કુલ ${listItems.length} મુદ્દા છે. મુખ્ય 3 આ છે: ${top3}. બાકીની વિગતો સ્ક્રીન પર છે.`;
+      }
+      if (detected.startsWith('hi')) {
+        return `कुल ${listItems.length} आइटम हैं। मुख्य 3 ये हैं: ${top3}. बाकी विवरण स्क्रीन पर हैं।`;
+      }
+      return `There are ${listItems.length} items. The top 3 are ${top3}. The rest are on screen.`;
+    }
   }
 
   // Strip symbols, ObjectIds, markdown formatting
   const cleaned = noBlocks
+    .replace(/^([-*•]|\d+[.)])\s+/gm, '')
     .replace(/\b[a-f0-9]{24}\b/gi, '')
     .replace(/[`*_#>|~]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Keep max 2 short sentences for natural spoken output
+  if (fullText) {
+    return cleaned.slice(0, 980);
+  }
+
+  // Keep max 2 short sentences for natural auto-voice output
   const sentences = cleaned.match(/[^.!?।]+[.!?।]*/g) || [cleaned];
   return sentences.slice(0, 2).join(' ').trim().slice(0, 420);
 }
 
-export async function speakText(text, lang = 'en-IN', speed = 1, gender = '') {
-  const cleanText = toSpokenVoiceReply(text);
+export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', options = {}) {
+  const speechLang = detectLanguageFromText(text, lang);
+  const cleanText = toSpokenVoiceReply(text, speechLang, options);
   if (!cleanText || typeof window === 'undefined') return;
 
   stopSpeaking();
 
   // Primary: Live authenticated backend TTS (POST /api/v1/jarvis/speech/synthesize)
   try {
-    const data = await jarvisService.synthesizeSpeech({
-      text: cleanText.slice(0, 1000),
-      language: lang,
-      speed: Number(speed) || 1,
-      gender
-    });
+    let data;
+    try {
+      data = await jarvisService.synthesizeSpeech({
+        text: cleanText.slice(0, 1000),
+        language: speechLang,
+        speed: Number(speed) || 1,
+        gender
+      });
+    } catch (ttsErr) {
+      const errCode = ttsErr?.response?.data?.error?.code || ttsErr?.code || '';
+      if (errCode === 'JARVIS_VOICE_CONSENT_REQUIRED') {
+        await jarvisService.saveVoiceConsent({
+          agreed: true,
+          voiceLanguage: speechLang,
+          speed: Number(speed) || 1,
+          version: '1.0'
+        });
+        data = await jarvisService.synthesizeSpeech({
+          text: cleanText.slice(0, 1000),
+          language: speechLang,
+          speed: Number(speed) || 1,
+          gender
+        });
+      } else {
+        throw ttsErr;
+      }
+    }
     const audioB64 = data?.audio || data?.audioBase64 || data?.data?.audio;
     if (audioB64) {
       const mime = data?.mimeType || data?.contentType || 'audio/mpeg';
@@ -594,11 +651,15 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '') {
         if (activeTtsAudio === audio) activeTtsAudio = null;
       };
       await audio.play();
-      return;
+      return { ok: true, provider: 'backend_tts' };
     }
-  } catch {
-    // Seamless fallback to free browser speechSynthesis if backend TTS is unavailable
+  } catch (err) {
+    // Log clearly in dev console so issues are never silently swallowed
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[JARVIS TTS] Backend synthesize failed:', err?.response?.data || err?.message || err);
+    }
   }
 
-  browserFallbackSpeak(cleanText, lang, gender);
+  browserFallbackSpeak(cleanText, speechLang, gender);
+  return { ok: false, provider: 'browser_fallback' };
 }

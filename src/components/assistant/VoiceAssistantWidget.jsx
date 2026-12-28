@@ -44,7 +44,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { useVoiceRecognition, speakText, stopSpeaking } from '../../hooks/useVoiceRecognition';
+import { useVoiceRecognition, speakText, stopSpeaking, detectLanguageFromText } from '../../hooks/useVoiceRecognition';
 import { projectService } from '../../services/projectService';
 import { taskService } from '../../services/taskService';
 import { jarvisService } from '../../services/jarvisService';
@@ -72,12 +72,37 @@ const LANG_OPTIONS = [
   { code: 'hi-IN', label: 'HI', voiceCode: 'hi-IN', placeholder: 'हिंदी या English में लिखें...' }
 ];
 
-function sanitizeAssistantBranding(text) {
+const DELETED_CHATS_CACHE_KEY = 'mm_jarvis_deleted_chats';
+
+function polishGenericReplies(text, lang = 'en-IN') {
+  const s = String(text || '').trim();
+  const match = s.match(/^Found\s+(\d+)\s+matching\s+record\(s\)\.?$/i);
+  if (match) {
+    const count = Number(match[1]);
+    if (String(lang).startsWith('gu')) {
+      return count === 0
+        ? 'તમારી વિનંતી માટે કોઈ મળતો રેકોર્ડ મળ્યો નથી. કૃપા કરીને બીજું નામ કે ફિલ્ટર અજમાવો.'
+        : `તમારી વિનંતી માટે ${count} રેકોર્ડ મળ્યા છે. નીચે વિગતો જોઈ શકો છો.`;
+    }
+    if (String(lang).startsWith('hi')) {
+      return count === 0
+        ? 'आपके अनुरोध के लिए कोई मिलता-जुलता रिकॉर्ड नहीं मिला। कृपया दूसरा नाम या फ़िल्टर आज़माएँ।'
+        : `आपके अनुरोध के लिए ${count} रिकॉर्ड मिले हैं। नीचे विवरण देख सकते हैं।`;
+    }
+    return count === 0
+      ? 'No matching records were found for your request. Try a different name or filter.'
+      : `I found ${count} matching ${count === 1 ? 'record' : 'records'} for your request. You can review the details below.`;
+  }
+  return s;
+}
+
+function sanitizeAssistantBranding(text, lang = 'en-IN') {
   if (!text) return '';
-  return String(text)
+  const branded = String(text)
     .replace(/\bNexAlliance\s+JARVIS\b/gi, 'Mayur Mehta AI Voice Assistant')
     .replace(/\bNexAlliance\b/gi, 'Mayur Mehta')
     .replace(/\bJARVIS\b/gi, 'Mayur Mehta AI');
+  return polishGenericReplies(branded, lang);
 }
 
 const COMMAND_GUIDE = [
@@ -323,7 +348,15 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [isRefreshingHistory, setIsRefreshingHistory] = useState(false);
   const [pinnedIds, setPinnedIds] = useState([]);
   const [renamedMap, setRenamedMap] = useState({});
-  const [deletedIds, setDeletedIds] = useState([]);
+  const [deletedIds, setDeletedIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem(DELETED_CHATS_CACHE_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
   const [activeDraftId, setActiveDraftId] = useState('');
   const [parkedDrafts, setParkedDrafts] = useState([]);
   const [activeGuidedPayload, setActiveGuidedPayload] = useState(null);
@@ -526,7 +559,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   }, []);
 
   const reply = useCallback((text, extra = {}) => {
-    const cleanText = sanitizeAssistantBranding(text);
+    const cleanText = sanitizeAssistantBranding(text, lang);
     const msg = {
       id: extra.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       from: 'assistant',
@@ -629,7 +662,13 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       if (deletePref?.value) {
         try {
           const parsed = typeof deletePref.value === 'string' ? JSON.parse(deletePref.value) : deletePref.value;
-          if (Array.isArray(parsed)) setDeletedIds(parsed.map(String));
+          if (Array.isArray(parsed)) {
+            setDeletedIds((prev) => {
+              const merged = Array.from(new Set([...prev, ...parsed.map(String)]));
+              try { localStorage.setItem(DELETED_CHATS_CACHE_KEY, JSON.stringify(merged)); } catch { }
+              return merged;
+            });
+          }
         } catch { }
       }
     }).catch(() => { });
@@ -637,7 +676,12 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       if (Array.isArray(drafts)) setParkedDrafts(drafts);
     }).catch(() => { });
     jarvisService.getVoiceStatus().then((vs) => {
-      if (vs) setVoiceStatus(vs);
+      if (vs) {
+        setVoiceStatus(vs);
+        if (typeof vs.consentValid === 'boolean') {
+          setVoiceConsent(vs.consentValid);
+        }
+      }
     }).catch(() => { });
     jarvisService.verifyAudit().then(setAuditVerify).catch(() => { });
     jarvisService.getAudit({ page: 1, limit: 25, moduleKey: moduleKeyFilter }).then((a) => setJarvisAudit(a.events || [])).catch(() => { });
@@ -695,13 +739,15 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     scrollToBottom(true);
 
     try {
+      const detectedLang = detectLanguageFromText(clean, lang);
       const res = await jarvisService.chat({
         message: clean,
         mode: 'agent',
-        language: lang,
+        language: detectedLang,
         input_mode: lastInputWasVoiceRef.current ? 'voice' : 'text',
         history,
         sessionId: threadId,
+        conversationId: threadId,
         draftId: opts.draftId || activeDraftId || undefined,
         selectedOption: opts.selectedOption || undefined,
         guided: true
@@ -1078,9 +1124,33 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     }
   }, [reply, scrollToBottom, switchView]);
 
-  // Group server history into clean Conversations (by sessionId, 5-min idle gap, or fresh greeting)
+  // Load server Conversations first (GET /jarvis/conversations); fallback to grouped history
   const refreshHistoryThreads = useCallback(() => {
-    const fetchHistory = async () => {
+    const loadServerConversations = async () => {
+      try {
+        const list = await jarvisService.listConversations();
+        if (Array.isArray(list) && list.length > 0) {
+          const normalized = list
+            .map((c) => ({
+              id: String(c?._id || c?.id || ''),
+              sessionKey: String(c?._id || c?.id || ''),
+              title: String(c?.title || 'Conversation'),
+              pinned: Boolean(c?.pinned),
+              createdAt: c?.createdAt || null,
+              updatedAt: c?.updatedAt || c?.lastMessageAt || c?.createdAt || null,
+              messages: Array.isArray(c?.messages) ? c.messages : [],
+              messageCount: Number(c?.messageCount ?? (Array.isArray(c?.messages) ? c.messages.length : 0))
+            }))
+            .filter((c) => c.id);
+          if (normalized.length > 0) {
+            setHistoryThreads(normalized);
+            return normalized.length;
+          }
+        }
+      } catch {
+        // Fallback to /jarvis/history grouping below
+      }
+
       const first = await jarvisService.getHistory({ page: 1, limit: 200 });
       let items = Array.isArray(first?.items) ? [...first.items] : [];
       if (items.length >= 200) {
@@ -1093,10 +1163,6 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
           // keep page 1 results
         }
       }
-      return items;
-    };
-
-    return fetchHistory().then((items) => {
       if (!Array.isArray(items) || !items.length) {
         setHistoryThreads([]);
         return 0;
@@ -1118,7 +1184,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         return ta - tb;
       });
 
-      const SESSION_GAP_MS = 5 * 60 * 1000;
+      const SESSION_GAP_MS = 15 * 60 * 1000;
       const GREETING_RE = /^(hi+|hey+|hello+|hy+|yo+|namaste|good\s*(morning|afternoon|evening|night)|kem\s*cho)[!.?,\s]*$/i;
       const groups = [];
       let current = null;
@@ -1130,18 +1196,11 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         if (!text) continue;
         const from = row?.role === 'user' ? 'user' : 'assistant';
         const ts = row?.createdAt ? new Date(row.createdAt).getTime() : 0;
-        const rowSession = row?.sessionId || row?.conversationId || row?.threadId || '';
-        const isFreshGreeting =
-          from === 'user' &&
-          GREETING_RE.test(text) &&
-          current &&
-          current.messages.length >= 2;
-
+        const rowSession = row?.conversationId || row?.sessionId || row?.threadId || '';
         const shouldStartNew =
           !current ||
-          (rowSession && current.sessionKey && rowSession !== current.sessionKey) ||
-          (!rowSession && ts && lastTs && Math.abs(ts - lastTs) > SESSION_GAP_MS) ||
-          (!rowSession && isFreshGreeting);
+          (rowSession && current.sessionKey && rowSession !== current.sessionKey && (!ts || !lastTs || Math.abs(ts - lastTs) > SESSION_GAP_MS)) ||
+          (!rowSession && ts && lastTs && Math.abs(ts - lastTs) > SESSION_GAP_MS);
 
         if (shouldStartNew) {
           current = {
@@ -1188,7 +1247,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
       setHistoryThreads(cleaned);
       return cleaned.length;
-    }).catch(() => 0);
+    };
+
+    return loadServerConversations().catch(() => 0);
   }, []);
 
   const handleRefreshPanel = useCallback(async () => {
@@ -1301,8 +1362,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const handleDeleteThread = useCallback((threadId, e) => {
     if (e) e.stopPropagation();
     jarvisService.deleteConversation(threadId).catch(() => { });
+    setHistoryThreads((prev) => prev.filter((t) => t.id !== threadId));
     setDeletedIds((prev) => {
       const next = prev.includes(threadId) ? prev : [...prev, threadId];
+      try { localStorage.setItem(DELETED_CHATS_CACHE_KEY, JSON.stringify(next)); } catch { }
       jarvisService.savePreference('deletedChats', JSON.stringify(next)).catch(() => { });
       return next;
     });
@@ -1338,16 +1401,40 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     };
   }, [menuThreadId]);
 
-  const handleOpenThread = useCallback((thread) => {
-    const msgs = Array.isArray(thread.messages) && thread.messages.length > 0
-      ? thread.messages
-      : [{ id: `${thread.id}_u`, from: 'user', text: thread.title }];
+  const handleOpenThread = useCallback(async (thread) => {
+    activeThreadIdRef.current = thread.id;
     setActiveThreadId(thread.id);
-    setMessages(msgs);
     setPendingOp(null);
     switchView('chat');
+    if (Array.isArray(thread.messages) && thread.messages.length > 0) {
+      setMessages(thread.messages);
+      scrollToBottom(true);
+      return;
+    }
+    try {
+      const serverMsgs = await jarvisService.getConversationMessages(thread.id);
+      if (Array.isArray(serverMsgs) && serverMsgs.length > 0) {
+        const mapped = serverMsgs.map((row, idx) => {
+          const from = row?.role === 'user' ? 'user' : 'assistant';
+          const rawText = String(row?.content || row?.text || row?.message || '').trim();
+          return {
+            id: String(row?._id || row?.id || `${thread.id}_m_${idx}`),
+            from,
+            text: from === 'assistant' ? sanitizeAssistantBranding(rawText, lang) : rawText,
+            tool: row?.tool,
+            moduleKey: row?.moduleKey
+          };
+        });
+        setMessages(mapped);
+        scrollToBottom(true);
+        return;
+      }
+    } catch {
+      // Fallback to thread title
+    }
+    setMessages([{ id: `${thread.id}_u`, from: 'user', text: thread.title }]);
     scrollToBottom(true);
-  }, [scrollToBottom, switchView]);
+  }, [lang, scrollToBottom, switchView]);
 
   // Refresh governance, status & sidebar history threads when opened (keeps center hero clean!)
   useEffect(() => {
@@ -2168,6 +2255,15 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       onFeedback={handleJarvisFeedback}
                       feedbackValue={jarvisFeedbackMap[m.id]}
                       showFeedback={true}
+                      onSpeak={async (msg) => {
+                        const textToSpeak = String(msg?.text || msg?.reply || '').trim();
+                        if (!textToSpeak) return;
+                        const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
+                        const res = await speakText(textToSpeak, detectLanguageFromText(textToSpeak, lang), 1, activeGender, { fullText: true });
+                        if (res?.ok && !voiceConsent) {
+                          setVoiceConsent(true);
+                        }
+                      }}
                     />
                   ))}
 

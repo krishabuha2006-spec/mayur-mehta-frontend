@@ -6,7 +6,8 @@ import {
   ThumbsDown,
   ChevronLeft,
   ChevronRight,
-  Download
+  Download,
+  Volume2
 } from 'lucide-react';
 import { JarvisAnalyticsCard } from './JarvisAnalyticsCard';
 import { JarvisDiagramCard } from './JarvisDiagramCard';
@@ -32,7 +33,8 @@ export function JarvisMessageRenderer({
   onDrawingUploaded,
   onFeedback,
   feedbackValue,
-  showFeedback
+  showFeedback,
+  onSpeak
 }) {
   const m = message;
   const [page, setPage] = useState(1);
@@ -228,6 +230,28 @@ export function JarvisMessageRenderer({
       {m.from === 'assistant' && showFeedback && (
         <div style={{ marginTop: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              aria-label="Play voice reply"
+              title="Play reply voice (ElevenLabs TTS test)"
+              onClick={() => onSpeak?.(m)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                border: '1px solid #E8E3DB',
+                borderRadius: 6,
+                background: '#FAF8F5',
+                cursor: 'pointer',
+                color: '#7B6F62',
+                padding: '2px 7px',
+                fontSize: 11,
+                fontWeight: 600
+              }}
+            >
+              <Volume2 size={12} />
+              <span>Play</span>
+            </button>
             <button
               type="button"
               aria-label="Helpful"
