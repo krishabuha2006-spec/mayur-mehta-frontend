@@ -956,6 +956,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     if (!lastUndo) return;
     setBusy(true);
     try {
+      const opId = lastUndo.operationId || lastUndo.id;
+      if (opId) {
+        try {
+          await jarvisService.undoOperation(opId);
+          logActivity('undo', 'COMPLETE', lastUndo.title || opId);
+          reply(`Undid changes to "${lastUndo.title || 'record'}".`);
+          setLastUndo(null);
+          return;
+        } catch {
+          // Fall back to direct record rollback if server undo is unavailable
+        }
+      }
       const entity = String(lastUndo.entity || '').toLowerCase();
       if (entity === 'project') {
         if (lastUndo.previous?.status) await projectService.updateProjectStatus(lastUndo.recordId, { status: lastUndo.previous.status });
@@ -1457,7 +1469,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     const next = !voiceConsent;
     setVoiceConsent(next);
     try {
-      await jarvisService.saveVoiceConsent({ granted: next, version: '1.0' });
+      await jarvisService.saveVoiceConsent({ agreed: next, voiceLanguage: lang, speed: 1, version: '1.0' });
       jarvisService.savePreference('voiceConsent', next ? 'true' : 'false').catch(() => { });
       logActivity('privacy.voiceConsent', 'COMPLETE', next ? 'Enabled' : 'Disabled');
       reply(next ? 'Voice consent enabled.' : 'Voice consent disabled — microphone input is paused.');
@@ -1555,7 +1567,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     setPrivacyAccepted(true);
     setVoiceConsent(true);
     try { localStorage.setItem('mm_voice_privacy_ok', '1'); } catch { }
-    jarvisService.saveVoiceConsent({ granted: true, version: '1.0' }).catch(() => { });
+    jarvisService.saveVoiceConsent({ agreed: true, voiceLanguage: lang, speed: 1, version: '1.0' }).catch(() => { });
   };
 
   const handleSubmit = (e) => {

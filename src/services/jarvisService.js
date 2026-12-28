@@ -58,6 +58,12 @@ export const jarvisService = {
   },
 
   /**
+   * 1b. POST /jarvis/plan — Build a multi-step execution plan for complex goals.
+   */
+  planTask: async (message) =>
+    unwrap(await apiClient.post('/jarvis/plan', { message: String(message || '').trim() }, { timeout: 25000 })),
+
+  /**
    * 2. POST /jarvis/operations/:id/confirm — Confirm (with edited params / typedConfirm) or reject pending write.
    */
   confirmOperation: async ({ id, decision = 'CONFIRM', params, typedConfirm, idempotencyKey }) => {
@@ -109,6 +115,11 @@ export const jarvisService = {
    * 3. GET /jarvis/operations/:id — Get one operation's status.
    */
   getOperation: async (id) => unwrap(await apiClient.get(`/jarvis/operations/${encodeURIComponent(id)}`, { silent: true })),
+
+  /**
+   * 3b. POST /jarvis/operations/:id/undo — Undo a completed reversible operation.
+   */
+  undoOperation: async (id) => unwrap(await apiClient.post(`/jarvis/operations/${encodeURIComponent(id)}/undo`, {})),
 
   /**
    * Direct Drawing Upload helper used by <JarvisUploadFormCard />.
@@ -195,8 +206,17 @@ export const jarvisService = {
   getVoiceStatus: async () =>
     unwrap(await apiClient.get('/jarvis/voice/status', { silent: true })),
 
-  saveVoiceConsent: async ({ granted, version = '1.0' } = {}) =>
-    unwrap(await apiClient.put('/jarvis/voice/consent', { granted: Boolean(granted), version })),
+  saveVoiceConsent: async ({ agreed, granted, voiceLanguage = 'en-IN', speed = 1, version = '1.0' } = {}) => {
+    const isAgreed = agreed !== undefined ? Boolean(agreed) : Boolean(granted);
+    return unwrap(
+      await apiClient.put('/jarvis/voice/consent', {
+        agreed: isAgreed,
+        voiceLanguage,
+        speed: Number(speed) || 1,
+        version
+      })
+    );
+  },
 
   transcribeSpeech: async ({ text, audioBlob, audioFile, audioBase64, mimeType = 'audio/webm', language = 'en-IN' } = {}) => {
     const fileOrBlob = audioFile || audioBlob;

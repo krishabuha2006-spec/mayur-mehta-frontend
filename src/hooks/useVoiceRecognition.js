@@ -55,8 +55,8 @@ function resolveGenderFromPitches(samples) {
 
 /**
  * Dual-engine Voice Hook:
- *   1. Primary: MediaRecorder -> agent-backend -> Sarvam AI Saaras v4 STT (bypasses Chrome no-speech bug!)
- *   2. Fallback: Browser Web Speech API (en-IN / gu-IN) when backend is offline
+ *   1. Primary: MediaRecorder -> live backend POST /jarvis/speech/transcribe
+ *   2. Fallback: Browser Web Speech API (en-IN / gu-IN / hi-IN)
  */
 export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarvam = false, onTranscribe, user } = {}) {
   const [isListening, setIsListening] = useState(false);
@@ -473,8 +473,8 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
 }
 
 /**
- * Server-side ElevenLabs Multilingual v2 TTS (via /api/assistant/tts proxy — zero API key in browser!).
- * Automatically falls back to free browser speechSynthesis if agent-backend is offline or fails.
+ * Live backend TTS (POST /api/v1/jarvis/speech/synthesize — zero API key in browser).
+ * Automatically falls back to free browser speechSynthesis if backend TTS is unavailable.
  */
 let activeTtsAudio = null;
 
