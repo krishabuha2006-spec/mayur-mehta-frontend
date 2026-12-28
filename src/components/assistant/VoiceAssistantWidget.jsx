@@ -77,15 +77,46 @@ const DELETED_CHATS_CACHE_KEY = 'mm_jarvis_deleted_chats';
 
 function polishGenericReplies(text, lang = 'en-IN') {
   const s = String(text || '').trim();
+  const isGu = String(lang).startsWith('gu');
+  const isHi = String(lang).startsWith('hi');
+
+  if (/^I can help with projects,\s*tasks,\s*drawing uploads,\s*approvals/i.test(s)) {
+    if (isGu) {
+      return 'હું તમને પ્રોજેક્ટ્સ, ટાસ્ક્સ, ડ્રોઇંગ અપલોડ, અપ્રૂવલ્સ, ટીમ યુઝર્સ, લીડ્સ, ક્લાયન્ટ્સ, એનાલિટિક્સ ચાર્ટ્સ અને વર્કફ્લો/ER ડાયાગ્રામ્સમાં મદદ કરી શકું છું. તમે પૂછી શકો છો: "બધા પ્રોજેક્ટ્સ બતાવો", "નવો ટાસ્ક બનાવો", "ડ્રોઇંગ અપલોડ કરો", અથવા "પ્રોજેક્ટ સમરી આપો".';
+    }
+    if (isHi) {
+      return 'मैं आपकी प्रोजेक्ट्स, टास्क, ड्राइंग अपलोड, अप्रूवल्स, टीम यूज़र्स, लीड्स, क्लाइंट्स, एनालिटिक्स चार्ट और वर्कफ़्लो/ER डायग्राम में मदद कर सकता हूँ। आप पूछ सकते हैं: "सभी प्रोजेक्ट्स दिखाओ", "नया टास्क बनाओ", या "प्रोजेक्ट समरी दो"।';
+    }
+  }
+
+  const noMatch = s.match(/^No accessible (project|task|drawing|client|user|record) matched\s+"?([^".]+)"?\.?$/i);
+  if (noMatch) {
+    const entity = noMatch[1].toLowerCase();
+    const query = noMatch[2];
+    if (isGu) {
+      const entityGu = { project: 'પ્રોજેક્ટ', task: 'ટાસ્ક', drawing: 'ડ્રોઇંગ', client: 'ક્લાયન્ટ', user: 'યુઝર', record: 'રેકોર્ડ' }[entity] || 'રેકોર્ડ';
+      return `"${query}" નામનો કોઈ ${entityGu} મળ્યો નથી. કૃપા કરીને નામ તપાસીને ફરી પ્રયાસ કરો.`;
+    }
+    if (isHi) {
+      const entityHi = { project: 'प्रोजेक्ट', task: 'टास्क', drawing: 'ड्राइंग', client: 'क्लाइंट', user: 'यूज़र', record: 'रिकॉर्ड' }[entity] || 'रिकॉर्ड';
+      return `"${query}" नाम का कोई ${entityHi} नहीं मिला। कृपया नाम जांचकर फिर से प्रयास करें।`;
+    }
+  }
+
+  if (/^Sensitive details are shown on screen\.?$/i.test(s)) {
+    if (isGu) return 'સંવેદનશીલ વિગતો સુરક્ષાના કારણોસર ફક્ત સ્ક્રીન પર દર્શાવવામાં આવી છે.';
+    if (isHi) return 'संवेदनशील विवरण सुरक्षा कारणों से केवल स्क्रीन पर दिखाया गया है।';
+  }
+
   const match = s.match(/^Found\s+(\d+)\s+matching\s+record\(s\)\.?$/i);
   if (match) {
     const count = Number(match[1]);
-    if (String(lang).startsWith('gu')) {
+    if (isGu) {
       return count === 0
         ? 'તમારી વિનંતી માટે કોઈ મળતો રેકોર્ડ મળ્યો નથી. કૃપા કરીને બીજું નામ કે ફિલ્ટર અજમાવો.'
         : `તમારી વિનંતી માટે ${count} રેકોર્ડ મળ્યા છે. નીચે વિગતો જોઈ શકો છો.`;
     }
-    if (String(lang).startsWith('hi')) {
+    if (isHi) {
       return count === 0
         ? 'आपके अनुरोध के लिए कोई मिलता-जुलता रिकॉर्ड नहीं मिला। कृपया दूसरा नाम या फ़िल्टर आज़माएँ।'
         : `आपके अनुरोध के लिए ${count} रिकॉर्ड मिले हैं। नीचे विवरण देख सकते हैं।`;
@@ -431,6 +462,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [voiceStatus, setVoiceStatus] = useState(null);
   const lastInputWasVoiceRef = useRef(false);
+  const lastQueryLangRef = useRef('en-IN');
   const [privacyAccepted, setPrivacyAccepted] = useState(() => {
     try {
       return localStorage.getItem('mm_voice_privacy_ok') === '1';
@@ -562,7 +594,8 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   }, []);
 
   const reply = useCallback((text, extra = {}) => {
-    const cleanText = sanitizeAssistantBranding(text, lang);
+    const targetLang = extra.lang || lastQueryLangRef.current || lang;
+    const cleanText = sanitizeAssistantBranding(text, targetLang);
     const msg = {
       id: extra.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       from: 'assistant',
@@ -576,7 +609,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only)
     if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
       const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
-      speakText(cleanText, detectLanguageFromText(cleanText, lang), 1, activeGender, { fullText: true });
+      speakText(cleanText, detectLanguageFromText(cleanText, targetLang), 1, activeGender, { fullText: true });
     }
   }, [pushMessage, upsertThreadMessage, ttsEnabled, lang, voiceGender]);
 
@@ -743,6 +776,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
     try {
       const detectedLang = detectLanguageFromText(clean, lang);
+      lastQueryLangRef.current = detectedLang;
       const isServerConvId = /^[a-f0-9]{24}$/i.test(String(threadId || ''));
       const res = await jarvisService.chat({
         message: clean,
@@ -1096,16 +1130,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       if (meta?.detectedGender === 'male' || meta?.detectedGender === 'female') {
         detectedSpeakerGenderRef.current = meta.detectedGender;
       }
-      let finalText = String(transcript || '').trim();
-      if (!finalText) return;
-      try {
-        const res = await jarvisService.transcribeSpeech({ text: finalText, language: lang });
-        if (res?.text || res?.transcript) {
-          finalText = String(res.text || res.transcript).trim();
-        }
-      } catch {
-        // non-fatal fallback to browser transcript
-      }
+      const finalText = String(transcript || '').trim();
       if (!finalText) return;
       // Avoid duplicate sends if a request is already in flight or rate-limited
       if (busyRef.current || rateLimitSecRef.current > 0) {
@@ -1113,7 +1138,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         inputRef.current?.focus();
         return;
       }
-      // Auto-send spoken query straight to the AI agent with voice reply enabled
+      // Send spoken transcript IMMEDIATELY to AI agent (skip redundant transcribe round-trip!)
       await executeCommandRef.current?.(finalText, { fromVoice: true });
     }
   });

@@ -394,7 +394,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
           } catch {
             // ignore
           }
-        }, 2200);
+        }, 1100);
       }
     };
 
@@ -500,14 +500,38 @@ export function stopSpeaking() {
 const FEMALE_VOICE_HINTS = /heera|kalpana|zira|neerja|swara|dhwani|priya|kavya|ananya|aria|jenny|sonia|samantha|karen|moira|tessa|veena|lekha|female|woman/i;
 const MALE_VOICE_HINTS = /ravi|david|mark|prabhat|madhur|niranjan|george|daniel|james|guy|ryan|andrew|brian|rishi|male|man/i;
 
+const NEUTRAL_SHORT_RE = /^(yes|no|ok|okay|yep|nope|ha|haan|haa|na|nahi|nahin|done|cancel|stop|skip|sure|fine|thanks|thank you|[\d.,\s₹/-]+)$/i;
+const GU_TRANSLIT_EN_RE = /(ગીવ મી|યોર ઈન્ટ્રોડક્શન|ઇન્ટ્રોડક્શન|ઈન્ટ્રોડક્શન|ટેલ મી|હાઉ મેની|શો મી|વ્હોટ ઈઝ|વ્હોટ ઇઝ|હુ આર યુ|ઓપન ધ|ક્રિએટ ન્યૂ|લિસ્ટ ઓલ|હેલ્પ મી)/i;
+const ROMAN_GU_RE = /\b(mane|aapo|aapi|batavo|batao|ketla|ketli|che|chhe|nathi|karo|kari|karvu|joiye|badha|badhi|mari|tamari|kem|shu|kya|kyare|kyu|pachi|sarkhu|nava|navu|muko|kaho|samjavo|dekhad|dekhado|banavo|banavvu|apvu|aavshe|thase)\b/i;
+const ROMAN_HI_RE = /\b(mujhe|dikhao|batao|kitne|kitni|hai|hain|nahi|karo|karna|chahiye|sabhi|meri|tumhari|kaise|kya|kahan|kab|kaun|banao|banana|milta|mili|mile)\b/i;
+
 export function detectLanguageFromText(text, fallbackLang = 'en-IN') {
   const s = String(text || '').trim();
   if (!s) return fallbackLang;
+
+  // Rule 5: Keep previous language for "yes", "no", "ok", numbers, or short confirmations
+  if (NEUTRAL_SHORT_RE.test(s)) return fallbackLang;
+
   // Gujarati-transliterated English phrases (e.g. "ગીવ મી યોર ઈન્ટ્રોડક્શન")
-  const GU_TRANSLIT_EN_RE = /(ગીવ મી|યોર ઈન્ટ્રોડક્શન|ઇન્ટ્રોડક્શન|ઈન્ટ્રોડક્શન|ટેલ મી|હાઉ મેની|શો મી|વ્હોટ ઈઝ|વ્હોટ ઇઝ|હુ આર યુ|ઓપન ધ|ક્રિએટ ન્યૂ|લિસ્ટ ઓલ|હેલ્પ મી)/i;
   if (GU_TRANSLIT_EN_RE.test(s)) return 'en-IN';
-  if (/[\u0A80-\u0AFF]/.test(s)) return 'gu-IN';
-  if (/[\u0900-\u097F]/.test(s)) return 'hi-IN';
+
+  // Rule 4: Mixed script — pick main sentence language (keep English project/software terms)
+  const guCount = (s.match(/[\u0A80-\u0AFF]/g) || []).length;
+  const hiCount = (s.match(/[\u0900-\u097F]/g) || []).length;
+  const enWords = (s.match(/[a-zA-Z]+/g) || []).length;
+  if (guCount > 0 && guCount >= hiCount) return 'gu-IN';
+  if (hiCount > 0 && hiCount > guCount) return 'hi-IN';
+
+  // Rule 3: Gujarati/Hindi typed in English letters
+  if (ROMAN_GU_RE.test(s)) return 'gu-IN';
+  if (ROMAN_HI_RE.test(s)) return 'hi-IN';
+
+  // Rule 5: Single-word bare name (e.g. "Meet", "Krisha", "Demo") -> keep previous language
+  if (enWords === 1 && s.split(/\s+/).length === 1 && !/^(hi|hello|hey|help|projects|tasks|drawings|approvals|dashboard|reports|team|billing|settings)$/i.test(s)) {
+    return fallbackLang;
+  }
+
+  // Rule 2: Standard English sentence
   if (/^[a-zA-Z0-9\s.,?!'"()\-/:;]+$/.test(s)) return 'en-IN';
   return fallbackLang;
 }
