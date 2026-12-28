@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Mic,
@@ -368,6 +369,8 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [activeThreadId, setActiveThreadId] = useState('');
   const activeThreadIdRef = useRef('');
   const [activityLog, setActivityLog] = useState([]);
+  const [confirmDeleteHistoryOpen, setConfirmDeleteHistoryOpen] = useState(false);
+  const [deletingHistory, setDeletingHistory] = useState(false);
 
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
@@ -1598,17 +1601,29 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     }
   };
 
-  const handleDeleteServerHistory = async () => {
-    if (!window.confirm('Permanently delete your entire JARVIS server-side chat history?')) return;
+  const handleDeleteServerHistory = () => {
+    setConfirmDeleteHistoryOpen(true);
+  };
+
+  const confirmDeleteServerHistory = async () => {
+    if (deletingHistory) return;
+    setDeletingHistory(true);
     try {
       await jarvisService.clearHistory();
       setMessages([]);
+      setHistoryThreads([]);
+      activeThreadIdRef.current = '';
+      setActiveThreadId('');
       setPendingOp(null);
       setLastUndo(null);
+      setConfirmDeleteHistoryOpen(false);
       logActivity('jarvis.history', 'COMPLETE', 'Deleted all');
       reply('Your server-side chat history has been deleted.');
     } catch (err) {
+      setConfirmDeleteHistoryOpen(false);
       reply(extractErrorMessage(err, 'Could not delete chat history.'), { tone: 'error' });
+    } finally {
+      setDeletingHistory(false);
     }
   };
 
@@ -3110,6 +3125,61 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
             )}
           </aside>
         </section>
+      )}
+
+      {confirmDeleteHistoryOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="sa-confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sa-confirm-del-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingHistory) {
+              setConfirmDeleteHistoryOpen(false);
+            }
+          }}
+        >
+          <div className="sa-confirm-modal">
+            <button
+              type="button"
+              className="sa-confirm-close"
+              aria-label="Close dialog"
+              disabled={deletingHistory}
+              onClick={() => setConfirmDeleteHistoryOpen(false)}
+            >
+              <X size={16} />
+            </button>
+            <div className="sa-confirm-icon" aria-hidden="true">
+              <Trash2 size={20} strokeWidth={1.75} />
+            </div>
+            <h3 id="sa-confirm-del-title" className="sa-confirm-title">
+              Delete all chat history?
+            </h3>
+            <p className="sa-confirm-desc">
+              All saved conversations will be permanently removed.<br />
+              This action cannot be undone.
+            </p>
+            <div className="sa-confirm-actions">
+              <button
+                type="button"
+                className="sa-confirm-btn is-cancel"
+                disabled={deletingHistory}
+                onClick={() => setConfirmDeleteHistoryOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="sa-confirm-btn is-danger"
+                disabled={deletingHistory}
+                onClick={confirmDeleteServerHistory}
+              >
+                {deletingHistory ? 'Deleting…' : 'Delete History'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
