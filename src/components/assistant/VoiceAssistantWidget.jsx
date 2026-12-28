@@ -573,7 +573,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only)
     if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
       const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
-      speakText(cleanText, lang, 1, activeGender);
+      speakText(cleanText, detectLanguageFromText(cleanText, lang), 1, activeGender, { fullText: true });
     }
   }, [pushMessage, upsertThreadMessage, ttsEnabled, lang, voiceGender]);
 
@@ -740,6 +740,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
     try {
       const detectedLang = detectLanguageFromText(clean, lang);
+      const isServerConvId = /^[a-f0-9]{24}$/i.test(String(threadId || ''));
       const res = await jarvisService.chat({
         message: clean,
         mode: 'agent',
@@ -747,11 +748,42 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         input_mode: lastInputWasVoiceRef.current ? 'voice' : 'text',
         history,
         sessionId: threadId,
-        conversationId: threadId,
+        conversationId: isServerConvId ? threadId : undefined,
         draftId: opts.draftId || activeDraftId || undefined,
         selectedOption: opts.selectedOption || undefined,
         guided: true
       });
+      // CRITICAL: Sync the real MongoDB conversationId returned by backend so all follow-up
+      // voice & text turns stay in the SAME chat until user explicitly clicks "+ New chat"!
+      const serverConvId = res?.conversationId ? String(res.conversationId) : '';
+      if (serverConvId && serverConvId !== threadId) {
+        const oldThreadId = threadId;
+        threadId = serverConvId;
+        activeThreadIdRef.current = serverConvId;
+        setActiveThreadId(serverConvId);
+        setHistoryThreads((prev) => {
+          const oldIdx = prev.findIndex((t) => t.id === oldThreadId);
+          if (oldIdx < 0) return prev;
+          const oldThread = prev[oldIdx];
+          const existingIdx = prev.findIndex((t) => t.id === serverConvId);
+          const migrated = {
+            ...oldThread,
+            id: serverConvId,
+            sessionKey: serverConvId,
+            title: oldThread.title || res?.conversationTitle || 'New chat'
+          };
+          if (existingIdx >= 0) {
+            const existing = prev[existingIdx];
+            const merged = {
+              ...existing,
+              messages: [...(existing.messages || []), ...(oldThread.messages || [])],
+              updatedAt: migrated.updatedAt || existing.updatedAt
+            };
+            return [merged, ...prev.filter((_, i) => i !== oldIdx && i !== existingIdx)];
+          }
+          return prev.map((t, i) => (i === oldIdx ? migrated : t));
+        });
+      }
       setJarvisStatus('online');
       if (res?.unfinishedDraft && (res.unfinishedDraft.id || res.unfinishedDraft._id)) {
         const ud = res.unfinishedDraft;

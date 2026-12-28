@@ -588,11 +588,12 @@ function toSpokenVoiceReply(rawText, lang = 'en-IN', { fullText = false } = {}) 
     }
   }
 
-  // Strip symbols, ObjectIds, markdown formatting
+  // Strip symbols, ObjectIds, markdown formatting, and collapse blank lines so speech NEVER stops at paragraph breaks
   const cleaned = noBlocks
     .replace(/^([-*•]|\d+[.)])\s+/gm, '')
     .replace(/\b[a-f0-9]{24}\b/gi, '')
     .replace(/[`*_#>|~]+/g, ' ')
+    .replace(/\r?\n+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
