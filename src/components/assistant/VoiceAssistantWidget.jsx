@@ -574,6 +574,23 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     jarvisService.getModules().then(setJarvisModules).catch(() => { });
     jarvisService.getApprovals().then(setJarvisApprovals).catch(() => { });
     jarvisService.getUsage().then(setJarvisUsage).catch(() => { });
+    jarvisService.getPreferences().then((prefs) => {
+      if (!prefs || typeof prefs !== 'object') return;
+      if (prefs.language && LANG_OPTIONS.some((o) => o.code === String(prefs.language))) {
+        setLang(String(prefs.language));
+        try { localStorage.setItem(LANG_CACHE_KEY, String(prefs.language)); } catch { }
+      }
+      if (prefs.voiceGender && ['auto', 'male', 'female'].includes(String(prefs.voiceGender))) {
+        setVoiceGender(String(prefs.voiceGender));
+        try { localStorage.setItem(VOICE_GENDER_CACHE_KEY, String(prefs.voiceGender)); } catch { }
+      }
+      if (typeof prefs.instructions === 'string') {
+        setCustomInstructions(prefs.instructions);
+      }
+      if (typeof prefs.voiceEnabled === 'boolean') {
+        setTtsEnabled(prefs.voiceEnabled);
+      }
+    }).catch(() => { });
     jarvisService.getMemory().then((list) => {
       setJarvisMemory(list);
       const langPref = list.find((m) => (m.key || m.name) === 'language');
@@ -1193,7 +1210,9 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const handleTogglePin = useCallback((threadId, e) => {
     if (e) e.stopPropagation();
     setPinnedIds((prev) => {
-      const next = prev.includes(threadId) ? prev.filter((id) => id !== threadId) : [threadId, ...prev];
+      const nextPinned = !prev.includes(threadId);
+      const next = nextPinned ? [threadId, ...prev] : prev.filter((id) => id !== threadId);
+      jarvisService.updateConversation(threadId, { pinned: nextPinned }).catch(() => { });
       jarvisService.savePreference('pinnedChats', JSON.stringify(next)).catch(() => { });
       return next;
     });
@@ -1211,8 +1230,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const handleSaveRename = useCallback((threadId) => {
     const trimmed = renameDraft.trim();
     if (trimmed) {
+      const safeTitle = trimmed.slice(0, 60);
+      jarvisService.updateConversation(threadId, { title: safeTitle }).catch(() => { });
       setRenamedMap((prev) => {
-        const next = { ...prev, [threadId]: trimmed.slice(0, 60) };
+        const next = { ...prev, [threadId]: safeTitle };
         jarvisService.savePreference('renamedChats', JSON.stringify(next)).catch(() => { });
         return next;
       });
@@ -1221,10 +1242,27 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     setRenameDraft('');
   }, [renameDraft]);
 
-  const handleExportThread = useCallback((thread, e) => {
+  const handleExportThread = useCallback(async (thread, e) => {
     if (e) e.stopPropagation();
     setMenuThreadId('');
     const displayTitle = String(renamedMap[thread.id] || thread.title || 'Conversation');
+    const slug = displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chat';
+    const stamp = new Date().toISOString().slice(0, 10);
+    // Prefer server-side PII-masked export if conversation exists on server
+    try {
+      const serverBlob = await jarvisService.exportConversation(thread.id, 'md');
+      if (serverBlob && serverBlob.size > 0) {
+        const url = URL.createObjectURL(serverBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${slug}-${stamp}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+    } catch {
+      // Fallback to client-side Markdown export
+    }
     const lines = [
       `# ${displayTitle}`,
       `Exported: ${new Date().toLocaleString()}`,
@@ -1243,8 +1281,6 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const slug = displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chat';
-    const stamp = new Date().toISOString().slice(0, 10);
     a.download = `${slug}-${stamp}.md`;
     a.click();
     URL.revokeObjectURL(url);
@@ -1252,6 +1288,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
   const handleDeleteThread = useCallback((threadId, e) => {
     if (e) e.stopPropagation();
+    jarvisService.deleteConversation(threadId).catch(() => { });
     setDeletedIds((prev) => {
       const next = prev.includes(threadId) ? prev : [...prev, threadId];
       jarvisService.savePreference('deletedChats', JSON.stringify(next)).catch(() => { });
@@ -1420,7 +1457,8 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     const next = !voiceConsent;
     setVoiceConsent(next);
     try {
-      await jarvisService.savePreference('voiceConsent', next ? 'true' : 'false');
+      await jarvisService.saveVoiceConsent({ granted: next, version: '1.0' });
+      jarvisService.savePreference('voiceConsent', next ? 'true' : 'false').catch(() => { });
       logActivity('privacy.voiceConsent', 'COMPLETE', next ? 'Enabled' : 'Disabled');
       reply(next ? 'Voice consent enabled.' : 'Voice consent disabled — microphone input is paused.');
     } catch (err) {
@@ -1493,10 +1531,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
 
   const handleSaveInstructions = async () => {
     setSavingInstructions(true);
+    const trimmed = customInstructions.trim();
     try {
-      await jarvisService.savePreference('instructions', customInstructions.trim());
+      await Promise.allSettled([
+        jarvisService.savePreferences({
+          language: lang,
+          instructions: trimmed,
+          voiceGender
+        }),
+        jarvisService.savePreference('instructions', trimmed)
+      ]);
       logActivity('jarvis.memory', 'COMPLETE', 'Saved instructions');
-      reply('Agent instructions saved to your memory.');
+      reply('Agent instructions saved to your preferences.');
       refreshGovernanceData();
     } catch (err) {
       reply(extractErrorMessage(err, 'Could not save instructions.'), { tone: 'error' });
@@ -2414,11 +2460,21 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                   className="sa-ed-icon-btn"
                   title="New chat"
                   aria-label="Start new chat"
-                  onClick={() => {
-                    setActiveThreadId('');
+                  onClick={async () => {
                     switchView('chat');
                     handleClearChat();
                     setRightPanelTab('agent');
+                    try {
+                      const created = await jarvisService.createConversation({});
+                      const newId = String(created?._id || created?.id || created?.conversationId || '');
+                      if (newId) {
+                        activeThreadIdRef.current = newId;
+                        setActiveThreadId(newId);
+                        refreshHistoryThreads();
+                      }
+                    } catch {
+                      // Safe local fallback
+                    }
                     window.requestAnimationFrame(() => inputRef.current?.focus());
                   }}
                 >
@@ -2430,8 +2486,22 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                   title={messages.length > 0 ? 'Export chat (.md)' : 'No messages to export'}
                   aria-label="Export current chat"
                   disabled={messages.length === 0}
-                  onClick={() => {
-                    if (messages.length === 0) return;
+                  onClick={async () => {
+                    if (messages.length === 0) {
+                      try {
+                        const allBlob = await jarvisService.exportAllConversations();
+                        if (allBlob && allBlob.size > 0) {
+                          const url = URL.createObjectURL(allBlob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          const stamp = new Date().toISOString().slice(0, 10);
+                          a.download = `mayur-mehta-all-conversations-${stamp}.md`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }
+                      } catch { }
+                      return;
+                    }
                     const lines = [
                       '# Mayur Mehta AI Voice Assistant — Chat Export',
                       `Exported: ${new Date().toLocaleString()}`,

@@ -198,7 +198,21 @@ export const jarvisService = {
   saveVoiceConsent: async ({ granted, version = '1.0' } = {}) =>
     unwrap(await apiClient.put('/jarvis/voice/consent', { granted: Boolean(granted), version })),
 
-  transcribeSpeech: async ({ text, audioBase64, mimeType = 'audio/webm', language = 'en-IN' } = {}) => {
+  transcribeSpeech: async ({ text, audioBlob, audioFile, audioBase64, mimeType = 'audio/webm', language = 'en-IN' } = {}) => {
+    const fileOrBlob = audioFile || audioBlob;
+    if (fileOrBlob && typeof FormData !== 'undefined') {
+      const fd = new FormData();
+      const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('mp4') ? 'm4a' : 'webm';
+      fd.append('audio', fileOrBlob, fileOrBlob.name || `speech.${ext}`);
+      fd.append('language', language);
+      return unwrap(
+        await apiClient.post('/jarvis/speech/transcribe', fd, {
+          headers: { 'Content-Type': undefined },
+          silent: true,
+          timeout: 25000
+        })
+      );
+    }
     const body = { language };
     if (text) body.text = text;
     if (audioBase64) {
@@ -280,7 +294,46 @@ export const jarvisService = {
     unwrap(await apiClient.delete('/jarvis/history')),
 
   /**
-   * 24–25. Role-Tool Policy Grid (Screen S-10, hash-chained audit).
+   * 24–30. Server-Side Conversations API (pinned first, owner-only, PII-masked exports).
+   */
+  listConversations: async (params = {}) => {
+    const data = unwrap(await apiClient.get('/jarvis/conversations', { params, silent: true }));
+    return Array.isArray(data) ? data : data?.conversations || data?.items || [];
+  },
+  createConversation: async (data = {}) =>
+    unwrap(await apiClient.post('/jarvis/conversations', data, { silent: true })),
+  exportAllConversations: async () => {
+    const res = await apiClient.get('/jarvis/conversations/export', { responseType: 'blob', silent: true });
+    return res instanceof Blob ? res : new Blob([res?.data ?? res], { type: 'text/markdown;charset=utf-8' });
+  },
+  getConversationMessages: async (id, params = {}) => {
+    const data = unwrap(await apiClient.get(`/jarvis/conversations/${encodeURIComponent(id)}/messages`, { params, silent: true }));
+    return Array.isArray(data) ? data : data?.messages || data?.items || [];
+  },
+  updateConversation: async (id, patch = {}) =>
+    unwrap(await apiClient.patch(`/jarvis/conversations/${encodeURIComponent(id)}`, patch, { silent: true })),
+  deleteConversation: async (id) =>
+    unwrap(await apiClient.delete(`/jarvis/conversations/${encodeURIComponent(id)}`, { silent: true })),
+  exportConversation: async (id, format = 'md') => {
+    const res = await apiClient.get(`/jarvis/conversations/${encodeURIComponent(id)}/export`, {
+      params: { format },
+      responseType: format === 'json' ? 'json' : 'blob',
+      silent: true
+    });
+    if (format === 'json') return unwrap(res);
+    return res instanceof Blob ? res : new Blob([res?.data ?? res], { type: 'text/markdown;charset=utf-8' });
+  },
+
+  /**
+   * 31–32. JARVIS Settings Panel Preferences (sanitized, PII-masked).
+   */
+  getPreferences: async () =>
+    unwrap(await apiClient.get('/jarvis/preferences', { silent: true })),
+  savePreferences: async (prefs = {}) =>
+    unwrap(await apiClient.put('/jarvis/preferences', prefs, { silent: true })),
+
+  /**
+   * 33–34. Role-Tool Policy Grid (Screen S-10, hash-chained audit).
    */
   getRolePolicies: async () =>
     unwrap(await apiClient.get('/jarvis/role-policies', { silent: true })),
