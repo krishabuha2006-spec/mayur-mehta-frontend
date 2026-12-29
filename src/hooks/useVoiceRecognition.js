@@ -80,6 +80,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
   const finalBufferRef = useRef('');
   const interimBufferRef = useRef('');
   const deliveredRef = useRef(false);
+  const manualStopRef = useRef(false);
   const modeRef = useRef('browser'); // 'sarvam' | 'browser'
   const onFinalRef = useRef(onFinalTranscript);
   const isSupported = Boolean(hasMediaRecorder || SpeechRecognitionAPI);
@@ -125,11 +126,52 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       .trim();
     if (combined && !deliveredRef.current && typeof onFinalRef.current === 'function') {
       deliveredRef.current = true;
-      onFinalRef.current(combined);
+      onFinalRef.current(combined, { sttProvider: 'browser' });
     }
   }, []);
 
+  const abortListeningSilently = useCallback(() => {
+    manualStopRef.current = true;
+    if (silenceTimerRef.current) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    finalBufferRef.current = '';
+    interimBufferRef.current = '';
+    deliveredRef.current = true;
+    try {
+      recognitionRef.current?.abort();
+    } catch {
+      // ignore
+    }
+    if (modeRef.current === 'sarvam' && mediaRecorderRef.current) {
+      try {
+        mediaRecorderRef.current.onstop = null;
+        if (mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // ignore
+      }
+      chunksRef.current = [];
+      stopTracks();
+    }
+    setIsListening(false);
+    setInterimTranscript('');
+    clearTimers();
+  }, [clearTimers, stopTracks]);
+
+  useEffect(() => {
+    activeAbortListeningFn = abortListeningSilently;
+    return () => {
+      if (activeAbortListeningFn === abortListeningSilently) {
+        activeAbortListeningFn = null;
+      }
+    };
+  }, [abortListeningSilently]);
+
   const stopListening = useCallback(() => {
+    manualStopRef.current = true;
     if (silenceTimerRef.current) {
       window.clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
@@ -257,21 +299,31 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
           const res = await onTranscribe({
             audioBase64,
             mimeType: baseMime,
-            language: lang,
+            language: 'unknown',
             user
           });
           const text = String(res?.transcript || '').trim();
+          const detectedLanguage = String(res?.language || '').trim();
+          const normalizedDetected = detectedLanguage && detectedLanguage !== 'unknown' ? detectedLanguage : '';
           const speakerGender = resolveGenderFromPitches(pitchSamplesRef.current);
           if (speakerGender) setDetectedGender(speakerGender);
+          console.info(
+            `[JARVIS STT] Using provider: ${res?.provider || 'sarvam'} (auto-detect, detected=${normalizedDetected || 'none'})`
+          );
           if (text && typeof onFinalRef.current === 'function') {
-            onFinalRef.current(text, { detectedGender: speakerGender });
+            onFinalRef.current(text, {
+              detectedGender: speakerGender,
+              detectedLanguage: normalizedDetected || undefined,
+              sttProvider: res?.provider || 'sarvam'
+            });
           } else {
             setError(
-              `Could not hear clear speech from "${micName}" (peak ${Math.round(peak * 100)}%, lang ${lang}). Try speaking clearly or toggle EN/GU.`
+              `Could not hear clear speech from "${micName}" (peak ${Math.round(peak * 100)}%). Try speaking clearly.`
             );
           }
         } catch (err) {
-          setError(err?.message || 'Voice transcription failed. Please try again or type below.');
+          console.warn('[JARVIS STT] Sarvam transcription failed, falling back to browser Web Speech API:', err?.message || err);
+          setError(err?.message || 'Sarvam STT unavailable. Next tap will use browser speech recognition.');
         } finally {
           setIsTranscribing(false);
         }
@@ -283,17 +335,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       setElapsedSec(0);
       clearTimers();
       timerRef.current = window.setInterval(() => {
-        setElapsedSec((prev) => {
-          if (prev >= 14) {
-            try {
-              if (recorder.state !== 'inactive') recorder.stop();
-            } catch {
-              // ignore
-            }
-            return 15;
-          }
-          return prev + 1;
-        });
+        setElapsedSec((prev) => prev + 1);
       }, 1000);
       return true;
     } catch (err) {
@@ -314,8 +356,14 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
   const startListening = useCallback(() => {
     setError('');
 
-    // Prefer Sarvam AI STT when backend is online & MediaRecorder is available
+    if (isTtsPlaying) {
+      console.info('[JARVIS VOICE] Mic start blocked during TTS playback');
+      return false;
+    }
+
+    // Prefer Sarvam AI STT (auto language detection) when configured & MediaRecorder is available
     if (useSarvam && hasMediaRecorder) {
+      console.info('[JARVIS STT] Using provider: sarvam (auto-detect)');
       startSarvamRecording();
       return true;
     }
@@ -325,6 +373,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       return false;
     }
 
+    console.info(`[JARVIS STT] Using provider: browser (lang=${lang})`);
     modeRef.current = 'browser';
     try {
       if (recognitionRef.current) {
@@ -337,6 +386,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
     finalBufferRef.current = '';
     interimBufferRef.current = '';
     deliveredRef.current = false;
+    manualStopRef.current = false;
 
     const recognition = new SpeechRecognitionAPI();
     recognition.lang = lang;
@@ -346,22 +396,12 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
 
     recognition.onstart = () => {
       setIsListening(true);
-      setInterimTranscript('');
-      setElapsedSec(0);
-      clearTimers();
-      timerRef.current = window.setInterval(() => {
-        setElapsedSec((prev) => {
-          if (prev >= 29) {
-            try {
-              recognition.stop();
-            } catch {
-              // ignore
-            }
-            return 30;
-          }
-          return prev + 1;
-        });
-      }, 1000);
+      if (!timerRef.current) {
+        setElapsedSec(0);
+        timerRef.current = window.setInterval(() => {
+          setElapsedSec((prev) => prev + 1);
+        }, 1000);
+      }
     };
 
     recognition.onresult = (event) => {
@@ -383,44 +423,48 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
         .replace(/\s+/g, ' ')
         .trim();
       setInterimTranscript(liveText);
-
-      if (silenceTimerRef.current) {
-        window.clearTimeout(silenceTimerRef.current);
-      }
-      if (liveText) {
-        silenceTimerRef.current = window.setTimeout(() => {
-          try {
-            recognition.stop();
-          } catch {
-            // ignore
-          }
-        }, 1100);
-      }
     };
 
     recognition.onerror = (event) => {
       const code = event?.error;
+      // Ignore silent pause timeout when user hasn't stopped mic yet (auto-restarts in onend)
+      if (code === 'no-speech' && !manualStopRef.current && !isTtsPlaying) {
+        return;
+      }
       if (code === 'not-allowed' || code === 'service-not-allowed') {
+        manualStopRef.current = true;
         setError('Microphone permission denied. Click lock icon in browser address bar → Allow Microphone.');
       } else if (code === 'audio-capture') {
+        manualStopRef.current = true;
         setError('No microphone found. Enable a mic device in Windows Sound settings.');
       } else if (code === 'no-speech') {
-        const hasText = Boolean(`${finalBufferRef.current}${interimBufferRef.current}`.trim());
-        if (!hasText) {
-          setError('No speech detected. Check your active mic input or type below.');
-        }
+        setError('No speech detected. Check your active mic input or type below.');
       } else if (code === 'network') {
+        manualStopRef.current = true;
         setError('Browser speech service unavailable right now. Check internet or type below.');
       } else if (code !== 'aborted') {
+        manualStopRef.current = true;
         setError('Could not recognize speech. Please try again or type below.');
       }
-      flushTranscript();
+      // Never send partial/interim transcripts on silence or recognition errors
+      finalBufferRef.current = '';
+      interimBufferRef.current = '';
+      deliveredRef.current = true;
       setIsListening(false);
       setInterimTranscript('');
       clearTimers();
     };
 
     recognition.onend = () => {
+      // Keep mic open until the user explicitly clicks Stop / Cancel / Send (and never during TTS!)
+      if (!manualStopRef.current && !isTtsPlaying) {
+        try {
+          recognition.start();
+          return;
+        } catch {
+          // fall through to clean stop if browser blocks restart
+        }
+      }
       flushTranscript();
       setIsListening(false);
       setInterimTranscript('');
@@ -468,7 +512,8 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
     error,
     setError,
     startListening,
-    stopListening
+    stopListening,
+    cancelListening: abortListeningSilently
   };
 }
 
@@ -477,8 +522,24 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
  * Automatically falls back to free browser speechSynthesis if backend TTS is unavailable.
  */
 let activeTtsAudio = null;
+let activeTtsRafId = null;
+let isTtsPlaying = false;
+let activeAbortListeningFn = null;
+
+function cancelTtsRaf() {
+  if (activeTtsRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(activeTtsRafId);
+    activeTtsRafId = null;
+  }
+}
+
+export function isTtsCurrentlyPlaying() {
+  return isTtsPlaying;
+}
 
 export function stopSpeaking() {
+  isTtsPlaying = false;
+  cancelTtsRaf();
   try {
     if (activeTtsAudio) {
       activeTtsAudio.pause();
@@ -554,8 +615,11 @@ function pickBrowserVoice(lang = 'en-IN', gender = '') {
   return pool[0];
 }
 
-function browserFallbackSpeak(text, lang = 'en-IN', gender = '') {
-  if (typeof window === 'undefined' || !window.speechSynthesis || !text) return;
+function browserFallbackSpeak(text, lang = 'en-IN', gender = '', onEnded) {
+  if (typeof window === 'undefined' || !window.speechSynthesis || !text) {
+    onEnded?.();
+    return;
+  }
   try {
     const hasIndic = /[\u0A80-\u0AFF\u0900-\u097F]/.test(text);
     const effectiveLang = hasIndic
@@ -563,15 +627,20 @@ function browserFallbackSpeak(text, lang = 'en-IN', gender = '') {
       : lang;
     const chosen = pickBrowserVoice(effectiveLang, gender);
     // Do not play Indic text through an English-only browser voice (skips Gujarati words!)
-    if (hasIndic && !chosen) return;
+    if (hasIndic && !chosen) {
+      onEnded?.();
+      return;
+    }
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(String(text));
     utter.lang = effectiveLang;
     utter.rate = 1.02;
     if (chosen) utter.voice = chosen;
+    utter.onend = () => onEnded?.();
+    utter.onerror = () => onEnded?.();
     window.speechSynthesis.speak(utter);
   } catch {
-    // non-fatal
+    onEnded?.();
   }
 }
 
@@ -633,9 +702,25 @@ function toSpokenVoiceReply(rawText, lang = 'en-IN', { fullText = false } = {}) 
 export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', options = {}) {
   const speechLang = detectLanguageFromText(text, lang);
   const cleanText = toSpokenVoiceReply(text, speechLang, options);
-  if (!cleanText || typeof window === 'undefined') return;
+  if (!cleanText || typeof window === 'undefined') {
+    options?.onEnded?.();
+    return { ok: false, provider: 'none' };
+  }
 
+  // Stop any active speech recognition BEFORE TTS starts so the mic never captures agent speech
   stopSpeaking();
+  isTtsPlaying = true;
+  try {
+    activeAbortListeningFn?.();
+  } catch {
+    // ignore
+  }
+
+  const finishPlayback = () => {
+    cancelTtsRaf();
+    isTtsPlaying = false;
+    options?.onEnded?.();
+  };
 
   // Primary: Live authenticated backend TTS (POST /api/v1/jarvis/speech/synthesize)
   try {
@@ -672,8 +757,36 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', op
       const src = String(audioB64).startsWith('data:') ? audioB64 : `data:${mime};base64,${audioB64}`;
       const audio = new Audio(src);
       activeTtsAudio = audio;
+      let startedNotified = false;
+      const startProgressLoop = () => {
+        if (activeTtsAudio !== audio) return;
+        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        if (!startedNotified) {
+          startedNotified = true;
+          options?.onStart?.({ durationSec: duration });
+        }
+        const tick = () => {
+          if (activeTtsAudio !== audio || audio.paused || audio.ended) return;
+          const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+          if (dur > 0) {
+            const ratio = Math.min(1, Math.max(0, audio.currentTime / dur));
+            options?.onProgress?.(ratio);
+          }
+          activeTtsRafId = window.requestAnimationFrame(tick);
+        };
+        cancelTtsRaf();
+        activeTtsRafId = window.requestAnimationFrame(tick);
+      };
+      audio.onplaying = startProgressLoop;
       audio.onended = () => {
         if (activeTtsAudio === audio) activeTtsAudio = null;
+        options?.onProgress?.(1);
+        finishPlayback();
+      };
+      audio.onerror = () => {
+        if (activeTtsAudio === audio) activeTtsAudio = null;
+        options?.onFallback?.();
+        finishPlayback();
       };
       await audio.play();
       return { ok: true, provider: 'backend_tts' };
@@ -685,6 +798,8 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', op
     }
   }
 
-  browserFallbackSpeak(cleanText, speechLang, gender);
+  // Fallback has no reliable duration -> notify caller to reveal full text immediately
+  options?.onFallback?.();
+  browserFallbackSpeak(cleanText, speechLang, gender, finishPlayback);
   return { ok: false, provider: 'browser_fallback' };
 }

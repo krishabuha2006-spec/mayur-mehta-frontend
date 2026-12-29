@@ -7,7 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Volume2
+  Volume2,
+  Square
 } from 'lucide-react';
 import { JarvisAnalyticsCard } from './JarvisAnalyticsCard';
 import { JarvisDiagramCard } from './JarvisDiagramCard';
@@ -34,7 +35,9 @@ export function JarvisMessageRenderer({
   onFeedback,
   feedbackValue,
   showFeedback,
-  onSpeak
+  onSpeak,
+  isSpeaking = false,
+  onStopSpeaking
 }) {
   const m = message;
   const [page, setPage] = useState(1);
@@ -68,7 +71,30 @@ export function JarvisMessageRenderer({
 
   return (
     <div className={`va-msg is-${m.from} ${m.tone ? `tone-${m.tone}` : ''}`}>
-      {m.from === 'assistant' ? renderRichText(m.text) : <p className="va-msg-text">{m.text}</p>}
+      {m.from === 'assistant' ? (
+        m.isTyping ? (
+          <p className="va-msg-text">
+            {m.text}
+            <span
+              aria-hidden="true"
+              style={{
+                display: 'inline-block',
+                width: 2,
+                height: '1em',
+                marginLeft: 2,
+                verticalAlign: '-0.12em',
+                background: '#8B725E',
+                borderRadius: 1,
+                opacity: 0.85
+              }}
+            />
+          </p>
+        ) : (
+          renderRichText(m.text)
+        )
+      ) : (
+        <p className="va-msg-text">{m.text}</p>
+      )}
 
       {m.kind === 'upload_form' && m.uploadPayload && (
         <JarvisUploadFormCard payload={m.uploadPayload} onUploaded={onDrawingUploaded} />
@@ -233,24 +259,48 @@ export function JarvisMessageRenderer({
             <button
               type="button"
               aria-label="Play voice reply"
-              title="Play reply voice (ElevenLabs TTS test)"
+              title="Play reply voice"
               onClick={() => onSpeak?.(m)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 4,
-                border: '1px solid #E8E3DB',
+                border: isSpeaking ? '1px solid #8B725E' : '1px solid #E8E3DB',
                 borderRadius: 6,
-                background: '#FAF8F5',
+                background: isSpeaking ? '#F2ECE4' : '#FAF8F5',
                 cursor: 'pointer',
-                color: '#7B6F62',
-                padding: '2px 7px',
+                color: isSpeaking ? '#5C4A3A' : '#7B6F62',
+                padding: '2px 8px',
                 fontSize: 11,
                 fontWeight: 600
               }}
             >
               <Volume2 size={12} />
               <span>Play</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Stop voice reply"
+              title="Stop speaking"
+              onClick={() => onStopSpeaking?.()}
+              disabled={!isSpeaking}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                border: isSpeaking ? '1px solid #9A4137' : '1px solid #E8E3DB',
+                borderRadius: 6,
+                background: isSpeaking ? '#FBF1EF' : '#FAF8F5',
+                cursor: isSpeaking ? 'pointer' : 'not-allowed',
+                color: isSpeaking ? '#9A4137' : '#A99F94',
+                opacity: isSpeaking ? 1 : 0.65,
+                padding: '2px 8px',
+                fontSize: 11,
+                fontWeight: 600
+              }}
+            >
+              <Square size={10} fill="currentColor" />
+              <span>Stop</span>
             </button>
             <button
               type="button"

@@ -402,6 +402,14 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const [activityLog, setActivityLog] = useState([]);
   const [confirmDeleteHistoryOpen, setConfirmDeleteHistoryOpen] = useState(false);
   const [deletingHistory, setDeletingHistory] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const [typedReveal, setTypedReveal] = useState(null); // { id, text } — voice replies only
+
+  const handleStopSpeaking = useCallback(() => {
+    stopSpeaking();
+    setSpeakingMsgId(null);
+    setTypedReveal(null);
+  }, []);
 
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
@@ -606,10 +614,31 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     if (activeThreadIdRef.current) {
       upsertThreadMessage(activeThreadIdRef.current, msg);
     }
-    // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only)
+    // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only, instant full text)
     if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
       const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
-      speakText(cleanText, detectLanguageFromText(cleanText, targetLang), 1, activeGender, { fullText: true });
+      const units = Array.from(cleanText);
+      const revealId = msg.id;
+      setSpeakingMsgId(revealId);
+      setTypedReveal({ id: revealId, text: '' });
+      speakText(cleanText, detectLanguageFromText(cleanText, targetLang), 1, activeGender, {
+        fullText: true,
+        onStart: () => {
+          setTypedReveal((cur) => (cur?.id === revealId ? { id: revealId, text: units.slice(0, 1).join('') } : cur));
+        },
+        onProgress: (ratio) => {
+          const count = Math.min(units.length, Math.max(1, Math.ceil(units.length * ratio)));
+          setTypedReveal((cur) => (cur?.id === revealId ? { id: revealId, text: units.slice(0, count).join('') } : cur));
+        },
+        onFallback: () => {
+          // If TTS fails or uses browser fallback, reveal full text immediately
+          setTypedReveal((cur) => (cur?.id === revealId ? null : cur));
+        },
+        onEnded: () => {
+          setSpeakingMsgId((cur) => (cur === revealId ? null : cur));
+          setTypedReveal((cur) => (cur?.id === revealId ? null : cur));
+        }
+      });
     }
   }, [pushMessage, upsertThreadMessage, ttsEnabled, lang, voiceGender]);
 
@@ -775,7 +804,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     scrollToBottom(true);
 
     try {
-      const detectedLang = detectLanguageFromText(clean, lang);
+      const detectedLang = opts.detectedLanguage || detectLanguageFromText(clean, lang);
       lastQueryLangRef.current = detectedLang;
       const isServerConvId = /^[a-f0-9]{24}$/i.test(String(threadId || ''));
       const res = await jarvisService.chat({
@@ -1121,10 +1150,12 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     error: micError,
     setError: setMicError,
     startListening,
-    stopListening
+    stopListening,
+    cancelListening
   } = useVoiceRecognition({
     lang: (LANG_OPTIONS.find((o) => o.code === lang)?.voiceCode) || 'en-IN',
-    useSarvam: false,
+    useSarvam: Boolean(voiceStatus?.providers?.sarvamConfigured),
+    onTranscribe: jarvisService.transcribeSpeech,
     user,
     onFinalTranscript: async (transcript, meta) => {
       if (meta?.detectedGender === 'male' || meta?.detectedGender === 'female') {
@@ -1132,14 +1163,20 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       }
       const finalText = String(transcript || '').trim();
       if (!finalText) return;
+      console.info(
+        `[JARVIS STT] Delivered transcript via ${meta?.sttProvider || 'browser'} (detectedLanguage=${meta?.detectedLanguage || 'auto'})`
+      );
       // Avoid duplicate sends if a request is already in flight or rate-limited
       if (busyRef.current || rateLimitSecRef.current > 0) {
         setInputText(finalText);
         inputRef.current?.focus();
         return;
       }
-      // Send spoken transcript IMMEDIATELY to AI agent (skip redundant transcribe round-trip!)
-      await executeCommandRef.current?.(finalText, { fromVoice: true });
+      // Send spoken transcript IMMEDIATELY to AI agent with detected language (passed to chat + TTS)
+      await executeCommandRef.current?.(finalText, {
+        fromVoice: true,
+        detectedLanguage: meta?.detectedLanguage
+      });
     }
   });
 
@@ -1748,6 +1785,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       stopListening();
       return;
     }
+    // If a voice reply is currently playing/typing, stop audio & show full text immediately
+    if (speakingMsgId || typedReveal) {
+      handleStopSpeaking();
+    }
     if (!voiceConsent) {
       setMicError('Voice consent is OFF. Enable it in Activity → Privacy Settings to use the microphone.');
       return;
@@ -2315,7 +2356,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                   {messages.map((m) => (
                     <JarvisMessageRenderer
                       key={m.id}
-                      message={m}
+                      message={typedReveal && typedReveal.id === m.id ? { ...m, text: typedReveal.text, isTyping: true } : m}
                       renderRichText={(t) => <RichAgentMessage text={t} />}
                       onNavigate={handleNavigateFromWidget}
                       onRunCommand={executeCommand}
@@ -2331,11 +2372,17 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                         const textToSpeak = String(msg?.text || msg?.reply || '').trim();
                         if (!textToSpeak) return;
                         const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
-                        const res = await speakText(textToSpeak, detectLanguageFromText(textToSpeak, lang), 1, activeGender, { fullText: true });
+                        setSpeakingMsgId(msg.id);
+                        const res = await speakText(textToSpeak, detectLanguageFromText(textToSpeak, lang), 1, activeGender, {
+                          fullText: true,
+                          onEnded: () => setSpeakingMsgId((cur) => (cur === msg.id ? null : cur))
+                        });
                         if (res?.ok && !voiceConsent) {
                           setVoiceConsent(true);
                         }
                       }}
+                      isSpeaking={speakingMsgId === m.id}
+                      onStopSpeaking={handleStopSpeaking}
                     />
                   ))}
 
@@ -2505,8 +2552,65 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                 </div>
               )}
 
-              {/* Bottom Composer — Sleek reference pill bar with prominent bronze Mic & Send */}
+              {/* Bottom Composer — ChatGPT/Gemini style recording pill when mic is ON */}
               <form className="ac-composer" onSubmit={handleSubmit}>
+                {isListening ? (
+                  <div className="va-listen-pill" role="region" aria-label="Voice recording active">
+                    <button
+                      type="button"
+                      className="va-listen-circle is-stop"
+                      onClick={stopListening}
+                      title={`Stop recording (${elapsedSec}s)`}
+                      aria-label="Stop recording"
+                    >
+                      <span className="va-listen-square" aria-hidden="true" />
+                    </button>
+
+                    <div className="va-listen-meta" aria-hidden="true">
+                      <span className="va-listen-live-dot" />
+                      <span className="va-listen-timer">
+                        {Math.floor(elapsedSec / 60)}:{String(elapsedSec % 60).padStart(2, '0')}
+                      </span>
+                    </div>
+
+                    <div className="va-listen-track" aria-live="polite">
+                      {interimTranscript && interimTranscript !== 'Recording... click mic when done' ? (
+                        <span className="va-listen-preview">{interimTranscript}</span>
+                      ) : (
+                        <div className="va-listen-dots" aria-hidden="true">
+                          {Array.from({ length: 40 }).map((_, i) => (
+                            <span
+                              key={i}
+                              className="va-listen-dot"
+                              style={{ animationDelay: `${(i % 10) * 0.09}s` }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="va-listen-right">
+                      <button
+                        type="button"
+                        className="va-listen-circle is-cancel"
+                        onClick={cancelListening}
+                        title="Cancel recording"
+                        aria-label="Cancel recording"
+                      >
+                        <X size={16} strokeWidth={1.9} />
+                      </button>
+                      <button
+                        type="button"
+                        className="va-listen-circle is-send"
+                        onClick={stopListening}
+                        title="Stop and send"
+                        aria-label="Send voice message"
+                      >
+                        <ArrowUp size={16} strokeWidth={2.2} />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div className={`ac-composer-box va-ref-composer ${isListening ? 'is-listening' : ''}`}>
                   <button
                     type="button"
@@ -2610,6 +2714,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                     </div>
                   </div>
                 </div>
+                )}
               </form>
             </div>
           </div>

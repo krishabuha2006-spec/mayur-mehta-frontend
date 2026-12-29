@@ -7534,6 +7534,202 @@
   }
 }
 
+/* ChatGPT / Gemini style live voice recording pill bar */
+.va-listen-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 7px 10px;
+  background: #FFFEFC;
+  border: 1px solid #DFD5C7;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(41, 37, 33, 0.06), 0 0 0 3px rgba(139, 114, 94, 0.08);
+  animation: vaListenFadeIn 0.16s ease-out;
+}
+
+.va-listen-circle {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none !important;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.va-listen-circle:focus,
+.va-listen-circle:focus-visible {
+  outline: none !important;
+}
+
+.va-listen-circle:active {
+  transform: scale(0.94);
+}
+
+.va-listen-circle.is-stop {
+  background: #6F5D4E;
+  border: none;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(111, 93, 78, 0.28) !important;
+}
+
+.va-listen-circle.is-stop:hover {
+  background: #5B4C3F;
+}
+
+.va-listen-circle.is-cancel {
+  background: #F7F3ED;
+  border: 1px solid #E5DCD0;
+  color: #4A4138;
+}
+
+.va-listen-circle.is-cancel:hover {
+  background: #EDE6DC;
+  border-color: #D5C8B7;
+  color: #292521;
+}
+
+.va-listen-square {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+  background: #FFFFFF;
+  display: block;
+}
+
+.va-listen-circle.is-send {
+  background: #6F5D4E;
+  border: none;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(111, 93, 78, 0.26) !important;
+}
+
+.va-listen-circle.is-send:hover {
+  background: #5B4C3F;
+}
+
+.va-listen-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #F6F1EA;
+  border: 1px solid #E8DFD3;
+}
+
+.va-listen-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #A63F34;
+  animation: vaLiveDotPulse 1.2s ease-in-out infinite;
+}
+
+.va-listen-timer {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #4A4138;
+  letter-spacing: 0.01em;
+}
+
+.va-listen-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.va-listen-track {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 4px;
+}
+
+.va-listen-dots {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  gap: 4px;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+}
+
+.va-listen-dot {
+  flex: 0 0 3px;
+  width: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: #C9BFB2;
+  animation: vaListenPulse 1.15s ease-in-out infinite;
+}
+
+.va-listen-preview {
+  width: 100%;
+  font-size: 13.5px;
+  color: #2E2924;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes vaListenPulse {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scaleY(0.75);
+    background: #C9BFB2;
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(3.2);
+    background: #7A6655;
+  }
+}
+
+@keyframes vaLiveDotPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes vaListenFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va-listen-dot {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
 @keyframes saConfirmFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
