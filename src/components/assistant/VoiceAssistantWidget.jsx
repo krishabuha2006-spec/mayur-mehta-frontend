@@ -45,7 +45,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { useVoiceRecognition, speakText, stopSpeaking, detectLanguageFromText } from '../../hooks/useVoiceRecognition';
+import { useVoiceRecognition, speakText, stopSpeaking, unlockTtsAudio, detectLanguageFromText } from '../../hooks/useVoiceRecognition';
 import { projectService } from '../../services/projectService';
 import { taskService } from '../../services/taskService';
 import { jarvisService } from '../../services/jarvisService';
@@ -1781,6 +1781,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   };
 
   const handleMicClick = () => {
+    unlockTtsAudio();
     if (isListening) {
       stopListening();
       return;
@@ -2559,7 +2560,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                     <button
                       type="button"
                       className="va-listen-circle is-stop"
-                      onClick={stopListening}
+                      onClick={() => {
+                        unlockTtsAudio();
+                        stopListening();
+                      }}
                       title={`Stop recording (${elapsedSec}s)`}
                       aria-label="Stop recording"
                     >
@@ -2602,7 +2606,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       <button
                         type="button"
                         className="va-listen-circle is-send"
-                        onClick={stopListening}
+                        onClick={() => {
+                          unlockTtsAudio();
+                          stopListening();
+                        }}
                         title="Stop and send"
                         aria-label="Send voice message"
                       >

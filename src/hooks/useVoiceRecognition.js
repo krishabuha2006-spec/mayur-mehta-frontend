@@ -423,6 +423,23 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
         .replace(/\s+/g, ' ')
         .trim();
       setInterimTranscript(liveText);
+
+      // Smart auto-send: stay open indefinitely while silent BEFORE speaking,
+      // then auto-send 1.8s after the user finishes speaking a sentence!
+      if (silenceTimerRef.current) {
+        window.clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      if (liveText) {
+        silenceTimerRef.current = window.setTimeout(() => {
+          manualStopRef.current = true;
+          try {
+            recognition.stop();
+          } catch {
+            // ignore
+          }
+        }, 1800);
+      }
     };
 
     recognition.onerror = (event) => {
@@ -522,6 +539,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
  * Automatically falls back to free browser speechSynthesis if backend TTS is unavailable.
  */
 let activeTtsAudio = null;
+let sharedTtsAudio = null;
 let activeTtsRafId = null;
 let isTtsPlaying = false;
 let activeAbortListeningFn = null;
@@ -530,6 +548,28 @@ function cancelTtsRaf() {
   if (activeTtsRafId !== null && typeof window !== 'undefined') {
     window.cancelAnimationFrame(activeTtsRafId);
     activeTtsRafId = null;
+  }
+}
+
+/**
+ * Unlocks HTML5 Audio on a direct user click gesture (Mic / Stop / Send / Play)
+ * so Chrome never blocks async TTS playback after the chat API responds.
+ */
+export function unlockTtsAudio() {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!sharedTtsAudio) {
+      sharedTtsAudio = new Audio();
+      sharedTtsAudio.preload = 'auto';
+    }
+    if (sharedTtsAudio.paused && !sharedTtsAudio.src) {
+      // Tiny silent WAV data URI to satisfy browser autoplay gesture lock
+      sharedTtsAudio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+      const p = sharedTtsAudio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch {
+    // non-fatal
   }
 }
 
@@ -681,10 +721,11 @@ function toSpokenVoiceReply(rawText, lang = 'en-IN', { fullText = false } = {}) 
     }
   }
 
-  // Strip symbols, ObjectIds, markdown formatting, and collapse blank lines so speech NEVER stops at paragraph breaks
+  // Strip symbols, emojis, ObjectIds, markdown formatting, and collapse blank lines so speech NEVER stops at paragraph breaks
   const cleaned = noBlocks
     .replace(/^([-*•]|\d+[.)])\s+/gm, '')
     .replace(/\b[a-f0-9]{24}\b/gi, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
     .replace(/[`*_#>|~]+/g, ' ')
     .replace(/\r?\n+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -755,7 +796,12 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', op
     if (audioB64) {
       const mime = data?.mimeType || data?.contentType || 'audio/mpeg';
       const src = String(audioB64).startsWith('data:') ? audioB64 : `data:${mime};base64,${audioB64}`;
-      const audio = new Audio(src);
+      // Reuse the gesture-unlocked audio element whenever available so Chrome autoplay never blocks replies
+      const audio = sharedTtsAudio || new Audio();
+      sharedTtsAudio = audio;
+      audio.pause();
+      audio.src = src;
+      audio.currentTime = 0;
       activeTtsAudio = audio;
       let startedNotified = false;
       const startProgressLoop = () => {
@@ -788,6 +834,7 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', op
         options?.onFallback?.();
         finishPlayback();
       };
+      audio.load();
       await audio.play();
       return { ok: true, provider: 'backend_tts' };
     }
