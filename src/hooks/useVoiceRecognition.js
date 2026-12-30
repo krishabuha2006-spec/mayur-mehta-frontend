@@ -314,6 +314,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
             onFinalRef.current(text, {
               detectedGender: speakerGender,
               detectedLanguage: normalizedDetected || undefined,
+              confidence: typeof res?.confidence === 'number' ? res.confidence : null,
               sttProvider: res?.provider || 'sarvam'
             });
           } else {
@@ -839,6 +840,13 @@ export async function speakText(text, lang = 'en-IN', speed = 1, gender = '', op
       return { ok: true, provider: 'backend_tts' };
     }
   } catch (err) {
+    const errCode = err?.response?.data?.error?.code || err?.code || '';
+    if (errCode === 'JARVIS_VOICE_DISABLED') {
+      options?.onVoiceDisabled?.();
+      options?.onFallback?.();
+      finishPlayback();
+      return { ok: false, provider: 'disabled' };
+    }
     // Log clearly in dev console so issues are never silently swallowed
     if (typeof console !== 'undefined' && console.warn) {
       console.warn('[JARVIS TTS] Backend synthesize failed:', err?.response?.data || err?.message || err);

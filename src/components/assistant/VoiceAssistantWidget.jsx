@@ -602,7 +602,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   }, []);
 
   const reply = useCallback((text, extra = {}) => {
-    const targetLang = extra.lang || lastQueryLangRef.current || lang;
+    const targetLang = extra.detectedLanguage || extra.lang || lastQueryLangRef.current || lang;
     const cleanText = sanitizeAssistantBranding(text, targetLang);
     const msg = {
       id: extra.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -614,14 +614,28 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
     if (activeThreadIdRef.current) {
       upsertThreadMessage(activeThreadIdRef.current, msg);
     }
-    // Speak reply ONLY when the user asked via Mic (typed queries stay silent text-only, instant full text)
-    if (ttsEnabled && lastInputWasVoiceRef.current && cleanText) {
+    // Respect backend `speak` flag & speak ONLY when the user asked via Mic
+    const shouldSpeak = extra.speak !== false;
+    if (ttsEnabled && lastInputWasVoiceRef.current && shouldSpeak && cleanText) {
       const activeGender = voiceGender === 'auto' ? detectedSpeakerGenderRef.current : voiceGender;
+      const textForSpeech = String(extra.spokenText || cleanText).trim();
+      const ttsLang = extra.ttsLanguage || extra.detectedLanguage || detectLanguageFromText(textForSpeech, targetLang);
       const units = Array.from(cleanText);
       const revealId = msg.id;
+      const scheduleAutoListen = () => {
+        const hint = extra.listeningHint;
+        if (!hint || !lastInputWasVoiceRef.current || !ttsEnabled) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (hint.needsReadBack === undefined && extra.confirmMode === 'BUTTON_ONLY') return;
+        window.setTimeout(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          if (!isOpenRef.current || !voiceConsentRef.current || busyRef.current) return;
+          startListeningRef.current?.();
+        }, 300);
+      };
       setSpeakingMsgId(revealId);
       setTypedReveal({ id: revealId, text: '' });
-      speakText(cleanText, detectLanguageFromText(cleanText, targetLang), 1, activeGender, {
+      speakText(textForSpeech, ttsLang, 1, activeGender, {
         fullText: true,
         onStart: () => {
           setTypedReveal((cur) => (cur?.id === revealId ? { id: revealId, text: units.slice(0, 1).join('') } : cur));
@@ -630,6 +644,10 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
           const count = Math.min(units.length, Math.max(1, Math.ceil(units.length * ratio)));
           setTypedReveal((cur) => (cur?.id === revealId ? { id: revealId, text: units.slice(0, count).join('') } : cur));
         },
+        onVoiceDisabled: () => {
+          setMicError('Voice is paused by Admin. Text chat still works.');
+          setTypedReveal((cur) => (cur?.id === revealId ? null : cur));
+        },
         onFallback: () => {
           // If TTS fails or uses browser fallback, reveal full text immediately
           setTypedReveal((cur) => (cur?.id === revealId ? null : cur));
@@ -637,6 +655,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         onEnded: () => {
           setSpeakingMsgId((cur) => (cur === revealId ? null : cur));
           setTypedReveal((cur) => (cur?.id === revealId ? null : cur));
+          scheduleAutoListen();
         }
       });
     }
@@ -807,17 +826,24 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       const detectedLang = opts.detectedLanguage || detectLanguageFromText(clean, lang);
       lastQueryLangRef.current = detectedLang;
       const isServerConvId = /^[a-f0-9]{24}$/i.test(String(threadId || ''));
+      const voiceMeta = lastInputWasVoiceRef.current
+        ? {
+          voiceUsed: true,
+          sttConfidence: typeof opts.sttConfidence === 'number' ? opts.sttConfidence : null,
+          readBackDone: Boolean(opts.readBackDone)
+        }
+        : undefined;
       const res = await jarvisService.chat({
         message: clean,
         mode: 'agent',
-        language: detectedLang,
-        input_mode: lastInputWasVoiceRef.current ? 'voice' : 'text',
+        language: opts.detectedLanguage || (clean ? 'auto' : detectedLang),
         history,
         sessionId: threadId,
         conversationId: isServerConvId ? threadId : undefined,
         draftId: opts.draftId || activeDraftId || undefined,
         selectedOption: opts.selectedOption || undefined,
-        guided: true
+        guided: true,
+        voiceMeta
       });
       // CRITICAL: Sync the real MongoDB conversationId returned by backend so all follow-up
       // voice & text turns stay in the SAME chat until user explicitly clicks "+ New chat"!
@@ -861,8 +887,17 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
       const replyMeta = {
         id: res?.messageId,
         tool: res?.tool,
-        moduleKey: res?.moduleKey
+        moduleKey: res?.moduleKey,
+        speak: res?.speak,
+        spokenText: res?.spokenText,
+        detectedLanguage: res?.detectedLanguage,
+        ttsLanguage: res?.ttsLanguage,
+        listeningHint: res?.listeningHint,
+        confirmMode: res?.confirmMode
       };
+      if (res?.detectedLanguage) {
+        lastQueryLangRef.current = res.detectedLanguage;
+      }
       logActivity(
         res?.tool || 'jarvis',
         res?.source === 'gemini' ? 'AI' : res?.source === 'policy' ? 'BLOCKED' : 'OK',
@@ -1134,12 +1169,17 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
   const executeCommandRef = useRef(null);
   const busyRef = useRef(false);
   const rateLimitSecRef = useRef(0);
+  const isOpenRef = useRef(false);
+  const voiceConsentRef = useRef(true);
+  const startListeningRef = useRef(null);
 
   useEffect(() => {
     executeCommandRef.current = executeCommand;
     busyRef.current = busy;
     rateLimitSecRef.current = rateLimitSec;
-  }, [executeCommand, busy, rateLimitSec]);
+    isOpenRef.current = isOpen;
+    voiceConsentRef.current = voiceConsent;
+  }, [executeCommand, busy, rateLimitSec, isOpen, voiceConsent]);
 
   const {
     isSupported,
@@ -1172,13 +1212,18 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
         inputRef.current?.focus();
         return;
       }
-      // Send spoken transcript IMMEDIATELY to AI agent with detected language (passed to chat + TTS)
+      // Send spoken transcript IMMEDIATELY to AI agent with detected language & confidence (voiceMeta)
       await executeCommandRef.current?.(finalText, {
         fromVoice: true,
-        detectedLanguage: meta?.detectedLanguage
+        detectedLanguage: meta?.detectedLanguage,
+        sttConfidence: meta?.confidence
       });
     }
   });
+
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   // F-11: Immediately stop recording if tab/window loses visibility
   useEffect(() => {

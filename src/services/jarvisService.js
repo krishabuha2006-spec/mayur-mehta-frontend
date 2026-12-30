@@ -17,44 +17,32 @@ export const jarvisService = {
   chat: async ({
     message,
     mode = 'agent',
-    language = 'en-IN',
-    input_mode = 'text',
+    language = 'auto',
     history = [],
     context,
     sessionId,
     draftId,
     conversationId,
     selectedOption,
-    guided = true
+    guided = true,
+    voiceMeta
   } = {}) => {
-    const normalizedInputMode = input_mode === 'voice' ? 'voice' : 'text';
-    const baseBody = {
+    const payload = {
       message: String(message || '').trim(),
       mode,
-      language,
+      language: language || 'auto',
       history: Array.isArray(history) ? history.slice(-6) : [],
       guided
     };
-    if (context && typeof context === 'object') baseBody.context = context;
-    if (sessionId) baseBody.sessionId = sessionId;
-    if (draftId) baseBody.draftId = draftId;
-    if (conversationId) baseBody.conversationId = conversationId;
-    if (selectedOption && typeof selectedOption === 'object') baseBody.selectedOption = selectedOption;
+    if (context && typeof context === 'object') payload.context = context;
+    if (sessionId) payload.sessionId = sessionId;
+    if (draftId) payload.draftId = draftId;
+    if (conversationId) payload.conversationId = conversationId;
+    if (selectedOption && typeof selectedOption === 'object') payload.selectedOption = selectedOption;
+    if (voiceMeta && typeof voiceMeta === 'object') payload.voiceMeta = voiceMeta;
 
-    try {
-      const res = await apiClient.post(
-        '/jarvis/chat',
-        { ...baseBody, input_mode: normalizedInputMode },
-        { timeout: 25000 }
-      );
-      return unwrap(res);
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status !== 400 && status !== 422) throw err;
-      // Fallback if live backend schema strictly rejects unknown `input_mode` key
-      const res = await apiClient.post('/jarvis/chat', baseBody, { timeout: 25000 });
-      return unwrap(res);
-    }
+    const res = await apiClient.post('/jarvis/chat', payload, { timeout: 25000 });
+    return unwrap(res);
   },
 
   /**
@@ -242,30 +230,13 @@ export const jarvisService = {
     return unwrap(await apiClient.post('/jarvis/speech/transcribe', body, { silent: true, timeout: 25000 }));
   },
 
-  synthesizeSpeech: async ({ text, language = 'en-IN', speed = 1, gender } = {}) => {
+  synthesizeSpeech: async ({ text, language = 'en-IN', speed = 1 } = {}) => {
     const clean = String(text || '').trim().slice(0, 1000);
     const normalizedSpeed = Number(speed) || 1;
-    const normalizedGender = gender === 'male' || gender === 'female' ? gender : '';
-    const basePayload = { text: clean, language, speed: normalizedSpeed };
-    if (normalizedGender) {
-      try {
-        return unwrap(
-          await apiClient.post(
-            '/jarvis/speech/synthesize',
-            { ...basePayload, gender: normalizedGender },
-            { silent: true, timeout: 25000 }
-          )
-        );
-      } catch (err) {
-        const status = err?.response?.status;
-        if (status !== 400 && status !== 422) throw err;
-        // Fallback if backend schema strictly rejects unknown `gender` key
-      }
-    }
     return unwrap(
       await apiClient.post(
         '/jarvis/speech/synthesize',
-        basePayload,
+        { text: clean, language: language || 'en-IN', speed: normalizedSpeed },
         { silent: true, timeout: 25000 }
       )
     );
