@@ -24,7 +24,7 @@ export const APP_NAVIGATION = [
   },
   // Newly integrated module pages kept hidden from sidebar for now (services & routes stay active):
   // nav-site-mgmt (/site-management), nav-meetings (/meetings), nav-leads (/leads),
-  // nav-finance (/finance), nav-hr (/hr-payroll), nav-integrations (/integrations)
+  // nav-finance (/finance), nav-hr (/hr-payroll), nav-integrations (/integrations), nav-analytics (/analytics)
   {
     id: 'nav-4',
     label: 'Pending Request',

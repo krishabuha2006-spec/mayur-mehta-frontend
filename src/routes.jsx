@@ -44,6 +44,7 @@ const ChatPage = lazyNamed(() => import('./pages/chat/ChatPage'), 'ChatPage');
 const TeamPage = lazyNamed(() => import('./pages/team/TeamPage'), 'TeamPage');
 const BillingPage = lazyNamed(() => import('./pages/billing/BillingPage'), 'BillingPage');
 const ReportsPage = lazyNamed(() => import('./pages/reports/ReportsPage'), 'ReportsPage');
+const AnalyticsPage = lazyNamed(() => import('./pages/analytics/AnalyticsPage'), 'AnalyticsPage');
 const SupportTicketsPage = lazyNamed(() => import('./pages/support/SupportTicketsPage'), 'SupportTicketsPage');
 const SettingsPage = lazyNamed(() => import('./pages/settings/SettingsPage'), 'SettingsPage');
 const SuperAdminPage = lazyNamed(() => import('./pages/admin/SuperAdminPage'), 'SuperAdminPage');
@@ -146,6 +147,7 @@ export function AppRoutes() {
           }
         />
         <Route path={ROUTES.REPORTS} element={<ReportsPage />} />
+        <Route path={ROUTES.ANALYTICS} element={<AnalyticsPage />} />
         {/* <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} /> */}
         <Route path={ROUTES.SUPPORT} element={<SupportTicketsPage />} />
         <Route path={ROUTES.SETTINGS} element={<SettingsPage />} />

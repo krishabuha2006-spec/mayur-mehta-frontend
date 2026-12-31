@@ -25,6 +25,7 @@ export const ROUTES = {
   TEAM: '/team',
   BILLING: '/billing',
   REPORTS: '/reports',
+  ANALYTICS: '/analytics',
   KNOWLEDGE_BASE: '/knowledge-base',
   SUPPORT: '/support-tickets',
   SETTINGS: '/settings',
