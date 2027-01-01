@@ -1419,7 +1419,7 @@ export function SuperAdminBilling({ companies = [], onNotification }) {
               <textarea
                 id="pmt-notes"
                 className="form-textarea"
-                rows={2}
+                rows={3}
                 placeholder="Enter payment confirmation notes..."
                 value={paymentForm.notes}
                 onChange={(e) => setPaymentForm((prev) => ({ ...prev, notes: e.target.value }))}

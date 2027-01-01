@@ -8,6 +8,7 @@
   flex-direction: column;
   gap: 1.5rem;
   width: 100%;
+  margin-top: 0;
   margin-bottom: 1.75rem;
   animation: fadeInAnalytics 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -17,6 +18,7 @@
     opacity: 0;
     transform: translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -28,18 +30,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 1.5rem;
   flex-wrap: wrap;
-  padding: 0.25rem 0 0.5rem;
-  margin-top: -0.25rem;
+  padding: 2px 0 0;
+  margin: 0;
 }
 
 .analytics-sub-heading {
-  font-size: 0.84rem;
-  color: var(--text-muted, #7B6F63);
+  font-size: 0.875rem;
+  color: #756A5E;
   margin: 0;
   max-width: 720px;
-  line-height: 1.5;
+  line-height: 1.55;
+  font-weight: 400;
 }
 
 .analytics-controls-group {
@@ -74,9 +77,20 @@
 }
 
 @keyframes pulseDot {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(94, 122, 107, 0.5); }
-  70% { transform: scale(1.1); box-shadow: 0 0 0 6px rgba(94, 122, 107, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(94, 122, 107, 0); }
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(94, 122, 107, 0.5);
+  }
+
+  70% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 6px rgba(94, 122, 107, 0);
+  }
+
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(94, 122, 107, 0);
+  }
 }
 
 .telemetry-icon {
@@ -94,34 +108,47 @@
 
 /* Range Selector Pills */
 .analytics-range-selector {
-  display: flex;
-  background: #EFECE6;
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(107, 91, 75, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.88);
   padding: 3px;
-  border-radius: 8px;
+  border-radius: 11px;
   gap: 2px;
+  box-shadow:
+    0 2px 10px rgba(62, 50, 38, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82);
 }
 
 .range-pill-btn {
   border: none;
+  outline: none !important;
   background: transparent;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: #7B6F62;
-  border-radius: 6px;
+  padding: 0.38rem 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #6B5F53;
+  border-radius: 7px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.range-pill-btn:focus,
+.range-pill-btn:focus-visible {
+  outline: none !important;
 }
 
 .range-pill-btn:hover {
-  color: #1E1A17;
+  color: #292521;
 }
 
 .range-pill-btn.is-active {
   background: #FFFFFF;
-  color: #1E1A17;
-  font-weight: 700;
-  box-shadow: 0 1px 4px rgba(30, 26, 23, 0.08);
+  color: #292521;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(41, 37, 33, 0.08);
 }
 
 /* ==========================================================================
@@ -136,38 +163,57 @@
 }
 
 .vital-card {
-  background: #FFFFFF;
-  border: 1px solid rgba(183, 175, 166, 0.35);
-  border-radius: 14px;
-  padding: 1.15rem 1.25rem;
+  background: var(--glass-bg, linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(235, 226, 212, 0.22) 100%));
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid var(--glass-border, rgba(107, 91, 75, 0.16));
+  border-top: 1px solid var(--glass-rim-top, rgba(255, 255, 255, 0.94));
+  border-left: 1px solid var(--glass-rim-left, rgba(255, 255, 255, 0.82));
+  border-radius: 12px;
+  padding: 1.35rem 1.45rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 2px 6px rgba(30, 26, 23, 0.03);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: var(--glass-shadow, 0 4px 14px rgba(62, 50, 38, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.92));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease,
+    border-color 0.24s ease,
+    background 0.24s ease;
   position: relative;
   overflow: hidden;
 }
 
+.vital-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.42) 50%,
+      transparent 80%);
+  transform: translateX(-120%);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.vital-card:hover::after {
+  transform: translateX(120%);
+}
+
 .vital-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(123, 111, 98, 0.1);
-  border-color: rgba(123, 111, 98, 0.5);
+  transform: translateY(-3px);
+  background: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.68) 0%,
+      rgba(242, 235, 224, 0.38) 100%);
+  box-shadow:
+    0 12px 28px rgba(62, 50, 38, 0.085),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  border-color: rgba(107, 91, 75, 0.26);
 }
 
 .vital-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 3px;
+  display: none;
 }
-
-.vital-card-sage::before { background: linear-gradient(90deg, #5E7A6B, #829D8E); }
-.vital-card-taupe::before { background: linear-gradient(90deg, #7B6F62, #A89F95); }
-.vital-card-gold::before { background: linear-gradient(90deg, #C5A059, #DFC38D); }
-.vital-card-terracotta::before { background: linear-gradient(90deg, #A64B3E, #C8756A); }
 
 .vital-header {
   display: flex;
@@ -193,10 +239,25 @@
   justify-content: center;
 }
 
-.vital-icon-box.bg-sage { background: rgba(94, 122, 107, 0.12); color: #5E7A6B; }
-.vital-icon-box.bg-taupe { background: rgba(123, 111, 98, 0.12); color: #7B6F62; }
-.vital-icon-box.bg-gold { background: rgba(197, 160, 89, 0.15); color: #A0782C; }
-.vital-icon-box.bg-terracotta { background: rgba(166, 75, 62, 0.12); color: #A64B3E; }
+.vital-icon-box.bg-sage {
+  background: rgba(94, 122, 107, 0.12);
+  color: #5E7A6B;
+}
+
+.vital-icon-box.bg-taupe {
+  background: rgba(123, 111, 98, 0.12);
+  color: #7B6F62;
+}
+
+.vital-icon-box.bg-gold {
+  background: rgba(197, 160, 89, 0.15);
+  color: #A0782C;
+}
+
+.vital-icon-box.bg-terracotta {
+  background: rgba(166, 75, 62, 0.12);
+  color: #A64B3E;
+}
 
 .vital-val-row {
   display: flex;
@@ -207,11 +268,12 @@
 
 .vital-number {
   font-family: var(--font-family-base);
-  font-size: 1.85rem;
-  font-weight: 800;
-  color: #1E1A17;
-  letter-spacing: -0.02em;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #211C17;
+  letter-spacing: -0.025em;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .vital-sub-number {
@@ -260,8 +322,8 @@
 }
 
 .vital-caption {
-  font-size: 0.72rem;
-  color: #8C847A;
+  font-size: 0.75rem;
+  color: #83786C;
   font-weight: 500;
 }
 
@@ -277,15 +339,27 @@
 }
 
 .analytics-chart-panel {
-  background: #FFFFFF;
-  border: 1px solid rgba(183, 175, 166, 0.32);
-  border-radius: 16px;
-  padding: 1.35rem 1.45rem;
+  background: var(--glass-bg, linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(235, 226, 212, 0.22) 100%));
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid var(--glass-border, rgba(107, 91, 75, 0.16));
+  border-top: 1px solid var(--glass-rim-top, rgba(255, 255, 255, 0.94));
+  border-left: 1px solid var(--glass-rim-left, rgba(255, 255, 255, 0.82));
+  border-radius: 12px;
+  padding: 1.45rem 1.55rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 2px 10px rgba(30, 26, 23, 0.03);
+  box-shadow: var(--glass-shadow, 0 12px 32px rgba(62, 50, 38, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.92));
   position: relative;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.analytics-chart-panel:hover {
+  border-color: rgba(107, 91, 75, 0.25);
+  box-shadow:
+    0 12px 30px rgba(62, 50, 38, 0.075),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .chart-panel-header {
@@ -621,9 +695,11 @@
   .analytics-vitals-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
   .analytics-dual-charts-grid {
     grid-template-columns: 1fr;
   }
+
   .analytics-secondary-grid {
     grid-template-columns: 1fr;
   }
@@ -633,11 +709,203 @@
   .analytics-vitals-grid {
     grid-template-columns: 1fr;
   }
+
   .donut-content-row {
     flex-direction: column;
     align-items: center;
   }
+
   .donut-legend-column {
     width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Studio Frosted Glass Motion System (Matches Studio Admin / DashboardPage)
+   ========================================================================== */
+
+@keyframes analyticsCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes analyticsPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.analytics-header-row {
+  animation: analyticsPanelReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.vital-card {
+  animation: analyticsCardRise 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(1) {
+  animation-delay: 0.06s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(2) {
+  animation-delay: 0.13s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(4) {
+  animation-delay: 0.27s;
+}
+
+.vital-icon-box {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vital-card:hover .vital-icon-box {
+  transform: scale(1.09) rotate(-2deg);
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel {
+  animation: analyticsPanelReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel:nth-child(1) {
+  animation-delay: 0.24s;
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel:nth-child(2) {
+  animation-delay: 0.34s;
+}
+
+.analytics-secondary-grid .analytics-chart-panel {
+  animation: analyticsPanelReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-secondary-grid .analytics-chart-panel:nth-child(1) {
+  animation-delay: 0.4s;
+}
+
+.analytics-secondary-grid .analytics-chart-panel:nth-child(2) {
+  animation-delay: 0.48s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .analytics-header-row,
+  .vital-card,
+  .vital-card::after,
+  .analytics-chart-panel {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   Studio Frosted Glass Motion System (Matches Studio Admin / DashboardPage)
+   ========================================================================== */
+
+@keyframes analyticsCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes analyticsPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.analytics-header-row {
+  animation: analyticsPanelReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.vital-card {
+  animation: analyticsCardRise 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(1) {
+  animation-delay: 0.06s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(2) {
+  animation-delay: 0.13s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.analytics-vitals-grid .vital-card:nth-child(4) {
+  animation-delay: 0.27s;
+}
+
+.vital-icon-box {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vital-card:hover .vital-icon-box {
+  transform: scale(1.09) rotate(-2deg);
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel {
+  animation: analyticsPanelReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel:nth-child(1) {
+  animation-delay: 0.24s;
+}
+
+.analytics-dual-charts-grid .analytics-chart-panel:nth-child(2) {
+  animation-delay: 0.34s;
+}
+
+.analytics-secondary-grid .analytics-chart-panel {
+  animation: analyticsPanelReveal 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analytics-secondary-grid .analytics-chart-panel:nth-child(1) {
+  animation-delay: 0.4s;
+}
+
+.analytics-secondary-grid .analytics-chart-panel:nth-child(2) {
+  animation-delay: 0.48s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .analytics-header-row,
+  .vital-card,
+  .vital-card::after,
+  .analytics-chart-panel {
+    animation: none !important;
+    transition: none !important;
   }
 }

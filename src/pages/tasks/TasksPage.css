@@ -1953,3 +1953,44 @@ input[type="datetime-local"].task-widget-input:focus,
   border-color: #B89A74;
   color: #1E1A17;
 }
+
+/* ==========================================================================
+   Table Row Action Icon Buttons (View / Delete / Restore)
+   ========================================================================== */
+
+.td-action .row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(107, 91, 75, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.62);
+  color: #5C5248;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(62, 50, 38, 0.04);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+  outline: none;
+}
+
+.td-action .row-btn:hover {
+  background: #FFFFFF;
+  border-color: rgba(107, 91, 75, 0.3);
+  color: #1E1A17;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(62, 50, 38, 0.08);
+}
+
+.td-action .row-btn.danger-hover:hover {
+  background: #FEF2F2;
+  border-color: #F5C2C2;
+  color: #B5483A;
+}
+
+.td-action .row-btn:active {
+  transform: translateY(0);
+}
+

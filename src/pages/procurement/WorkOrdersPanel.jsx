@@ -364,31 +364,27 @@ export function WorkOrdersPanel({ projectId = null, projectsList = [], showToast
           <div className="rfq-form-grid">
             {!projectId && (
               <div className="rfq-input-group">
-                <label>Project *</label>
-                <select
-                  className="rfq-select"
+                <Select
+                  label="Project *"
+                  id="wo-create-project"
+                  placeholder="Select project..."
                   value={createForm.projectId}
                   onChange={(e) => setCreateForm((p) => ({ ...p, projectId: e.target.value }))}
+                  options={projectsList.map((p) => ({ value: getId(p), label: p.name || p.code }))}
                   required
-                >
-                  <option value="">Select project...</option>
-                  {projectsList.map((p) => <option key={getId(p)} value={getId(p)}>{p.name || p.code}</option>)}
-                </select>
+                />
               </div>
             )}
-            <div className="rfq-input-group">
-              <label>Vendor / Contractor Partner *</label>
-              <select
-                className="rfq-select"
+            <div className={`rfq-input-group ${projectId ? 'rfq-form-full' : ''}`}>
+              <Select
+                label="Vendor / Contractor Partner *"
+                id="wo-create-partner"
+                placeholder="Select ACVC Partner..."
                 value={createForm.partnerId}
                 onChange={(e) => setCreateForm((p) => ({ ...p, partnerId: e.target.value }))}
+                options={partners.map((pt) => ({ value: getId(pt), label: pt.companyName || pt.name }))}
                 required
-              >
-                <option value="">Select ACVC Partner...</option>
-                {partners.map((pt) => (
-                  <option key={getId(pt)} value={getId(pt)}>{pt.companyName || pt.name}</option>
-                ))}
-              </select>
+              />
             </div>
             <div className="rfq-input-group rfq-form-full">
               <label>Work Order Title *</label>

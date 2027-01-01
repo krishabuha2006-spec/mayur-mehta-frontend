@@ -187,17 +187,11 @@ export function SuperAdminEmailOutbox({ onNotification }) {
 
   return (
     <div className="admin-outbox-suite">
-      {/* SECTION 1: HEADER & REFRESH */}
+      {/* SECTION 1: SUBTITLE & REFRESH */}
       <div className="admin-outbox-header">
-        <div>
-          <h2 className="admin-outbox-title">
-            <Mail size={22} className="admin-outbox-title-icon" />
-            Transactional Email Outbox
-          </h2>
-          <p className="admin-outbox-subtitle">
-            Super Admin Outbox queue monitor, delivery audit log, metrics and manual recovery operations.
-          </p>
-        </div>
+        <p className="admin-outbox-subtitle">
+          Queue monitor, delivery audit log, metrics and manual recovery operations.
+        </p>
 
         <Button
           variant="secondary"
@@ -207,7 +201,7 @@ export function SuperAdminEmailOutbox({ onNotification }) {
             fetchOutbox(page);
           }}
           disabled={listLoading || statsLoading}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
         >
           <RefreshCw size={14} className={listLoading || statsLoading ? 'spin-icon' : ''} />
           <span>Refresh Data</span>
@@ -218,9 +212,9 @@ export function SuperAdminEmailOutbox({ onNotification }) {
       <div className="admin-outbox-metrics-grid">
         <div className="admin-outbox-stat-card">
           <div className="admin-outbox-stat-top">
-            <span className="admin-outbox-stat-label">Queued / Pending</span>
+            <span className="admin-outbox-stat-label">Queued</span>
             <div className="admin-outbox-stat-icon-wrap pending">
-              <Clock size={16} />
+              <Clock size={15} />
             </div>
           </div>
           <div className="admin-outbox-stat-value pending">
@@ -230,9 +224,9 @@ export function SuperAdminEmailOutbox({ onNotification }) {
 
         <div className="admin-outbox-stat-card">
           <div className="admin-outbox-stat-top">
-            <span className="admin-outbox-stat-label">In-Flight / Sending</span>
+            <span className="admin-outbox-stat-label">In-Flight</span>
             <div className="admin-outbox-stat-icon-wrap sending">
-              <RotateCw size={16} />
+              <RotateCw size={15} />
             </div>
           </div>
           <div className="admin-outbox-stat-value sending">
@@ -242,9 +236,9 @@ export function SuperAdminEmailOutbox({ onNotification }) {
 
         <div className="admin-outbox-stat-card">
           <div className="admin-outbox-stat-top">
-            <span className="admin-outbox-stat-label">Delivered / Sent</span>
+            <span className="admin-outbox-stat-label">Delivered</span>
             <div className="admin-outbox-stat-icon-wrap sent">
-              <CheckCircle2 size={16} />
+              <CheckCircle2 size={15} />
             </div>
           </div>
           <div className="admin-outbox-stat-value sent">
@@ -254,9 +248,9 @@ export function SuperAdminEmailOutbox({ onNotification }) {
 
         <div className="admin-outbox-stat-card">
           <div className="admin-outbox-stat-top">
-            <span className="admin-outbox-stat-label">Delivery Failed</span>
+            <span className="admin-outbox-stat-label">Failed</span>
             <div className="admin-outbox-stat-icon-wrap failed">
-              <AlertTriangle size={16} />
+              <AlertTriangle size={15} />
             </div>
           </div>
           <div className="admin-outbox-stat-value failed">
@@ -268,7 +262,7 @@ export function SuperAdminEmailOutbox({ onNotification }) {
           <div className="admin-outbox-stat-top">
             <span className="admin-outbox-stat-label">Cancelled</span>
             <div className="admin-outbox-stat-icon-wrap cancelled">
-              <Ban size={16} />
+              <Ban size={15} />
             </div>
           </div>
           <div className="admin-outbox-stat-value cancelled">
@@ -278,9 +272,9 @@ export function SuperAdminEmailOutbox({ onNotification }) {
 
         <div className="admin-outbox-stat-card">
           <div className="admin-outbox-stat-top">
-            <span className="admin-outbox-stat-label">24h Sent / Failed</span>
+            <span className="admin-outbox-stat-label">24h Sent / Fail</span>
             <div className="admin-outbox-stat-icon-wrap throughput">
-              <Send size={15} />
+              <Send size={14} />
             </div>
           </div>
           <div className="admin-outbox-stat-value throughput">

@@ -6644,7 +6644,16 @@
   border-radius: 9px;
   background: transparent;
   cursor: pointer;
+  outline: none !important;
+  box-shadow: none !important;
   transition: background 0.14s ease;
+}
+
+.sa-ed-row:focus,
+.sa-ed-row:focus-visible,
+.sa-ed-row:active {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .sa-ed-row::before {

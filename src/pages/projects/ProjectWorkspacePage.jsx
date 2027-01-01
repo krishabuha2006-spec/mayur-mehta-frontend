@@ -117,8 +117,8 @@ const formatTaskAssignees = (t, membersList = []) => {
 };
 
 const parseRegisterFromTask = (t) => {
-  const tags = Array.isArray(t?.tags) ? t.tags : [];
-  if (!tags.includes('REGISTER')) return null;
+  const tags = Array.isArray(t?.tags) ? t.tags.map((tg) => String(tg).trim().toLowerCase()) : [];
+  if (!tags.includes('register')) return null;
 
   const rawDesc = String(t?.description || '');
   const markerIdx = rawDesc.indexOf(REG_META_MARKER);
@@ -133,7 +133,7 @@ const parseRegisterFromTask = (t) => {
     }
   }
 
-  const tabTag = tags.find((tg) => tg.startsWith('TAB_'));
+  const tabTag = tags.find((tg) => tg.startsWith('tab_'));
   const tab = meta.tab || (tabTag ? tabTag.slice(4) : 'process_dwg');
   const revVal = meta.rev ?? '0';
 
@@ -385,7 +385,7 @@ export function ProjectWorkspacePage() {
   const loadWorkspace = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
-    const needTasks = ['dashboard', 'task', 'aom_mom', 'site', 'references', '3d'].includes(activeTab);
+    const needTasks = ['dashboard', 'task', 'aom_mom', 'site', 'materials', 'references', '3d'].includes(activeTab);
     const needMembers = ['dashboard', 'task', 'directory'].includes(activeTab);
     const needPartners = ['dashboard', 'directory'].includes(activeTab);
     const needDashboardWidgets = activeTab === 'dashboard';
@@ -397,7 +397,7 @@ export function ProjectWorkspacePage() {
         await Promise.allSettled([
           projectService.getProjectById(projectId),
           allProjects.length === 0 ? projectService.getProjects({ limit: 50 }) : Promise.resolve(null),
-          needTasks ? taskService.getProjectTasks(projectId, { limit: 200 }) : Promise.resolve(null),
+          needTasks ? taskService.getProjectTasks(projectId, { limit: 100 }) : Promise.resolve(null),
           needDashboardWidgets ? taskService.getProjectTasksSummary(projectId) : Promise.resolve(null),
           projectService.getProjectStages(projectId),
           needMembers ? projectService.getProjectMembers(projectId) : Promise.resolve(null),
@@ -423,14 +423,37 @@ export function ProjectWorkspacePage() {
       if (stagesRes.status === 'fulfilled') setStages(stagesList);
 
       if (needTasks && tasksRes.status === 'fulfilled' && tasksRes.value) {
-        const tList = Array.isArray(tasksRes.value) ? tasksRes.value : (tasksRes.value?.data || []);
-        const parsedRegs = [];
+        const rawList = Array.isArray(tasksRes.value)
+          ? tasksRes.value
+          : (tasksRes.value?.data || tasksRes.value?.items || []);
+        const registerRaw = [];
         const regularTasks = [];
-        tList.forEach((t) => {
-          const parsed = parseRegisterFromTask(t);
-          if (parsed) parsedRegs.push(parsed);
+        rawList.forEach((t) => {
+          const tags = Array.isArray(t?.tags) ? t.tags.map((tg) => String(tg).trim().toLowerCase()) : [];
+          if (tags.includes('register')) registerRaw.push(t);
           else regularTasks.push(t);
         });
+
+        // List endpoint omits `description`; hydrate REGISTER tasks so full metadata persists across tab switches
+        const hydratedRegisterTasks = await Promise.all(
+          registerRaw.map(async (t) => {
+            if (typeof t?.description === 'string' && t.description.includes(REG_META_MARKER)) {
+              return t;
+            }
+            const tid = t?._id || t?.id;
+            if (!tid) return t;
+            try {
+              const full = await taskService.getTaskById(tid);
+              return full ? { ...t, ...full } : t;
+            } catch {
+              return t;
+            }
+          })
+        );
+
+        const parsedRegs = hydratedRegisterTasks
+          .map((t) => parseRegisterFromTask(t))
+          .filter(Boolean);
 
         // One-time migration of any legacy localStorage register entries into MongoDB
         try {

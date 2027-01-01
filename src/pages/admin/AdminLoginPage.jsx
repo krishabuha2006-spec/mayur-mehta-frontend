@@ -1,17 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Shield, KeyRound, Mail, Lock, ArrowRight, RotateCw, AlertCircle, CheckCircle2, ChevronLeft, Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
+import {
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ShieldAlert,
+  KeyRound
+} from 'lucide-react';
 import { adminAuthService } from '../../services/adminAuthService';
 import { useAdminAuth } from '../../context/AdminAuthContext';
-import { MayurMehtaLogo } from '../../components/common/MayurMehtaLogo/MayurMehtaLogo';
 import { ROUTES } from '../../constants/routes';
 import { isValidEmail } from '../../utils/validators';
 import { extractErrorMessage } from '../../utils/errorHandler';
-import './AdminLoginPage.css';
+import '../auth/LoginPage.css';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { setAuthenticatedAdmin } = useAdminAuth();
 
   // Step 1: Credentials | Step 2: 2FA OTP
@@ -25,6 +36,7 @@ export function AdminLoginPage() {
   const [maskedEmail, setMaskedEmail] = useState('');
   const [cooldown, setCooldown] = useState(0);
 
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
@@ -33,6 +45,12 @@ export function AdminLoginPage() {
   const from = (stateFrom && !stateFrom.includes('password') && !stateFrom.includes('login'))
     ? stateFrom
     : ROUTES.ADMIN;
+
+  const isExpired = searchParams.get('expired') === '1';
+  const stateMessage =
+    successNotice ||
+    location.state?.message ||
+    (isExpired ? 'Your session has expired. Please sign in again.' : null);
 
   // Countdown timer for OTP resend cooldown
   useEffect(() => {
@@ -50,15 +68,18 @@ export function AdminLoginPage() {
     setServerError('');
     setSuccessNotice('');
 
+    const errs = {};
     const trimmed = email.trim();
-    if (!trimmed || !isValidEmail(trimmed)) {
-      setServerError('Please enter a valid administrator email address');
-      return;
+    if (!trimmed) {
+      errs.email = 'Administrator email is required';
+    } else if (!isValidEmail(trimmed)) {
+      errs.email = 'Please enter a valid administrator email address';
     }
     if (!password) {
-      setServerError('Please enter your administrator password');
-      return;
+      errs.password = 'Administrator password is required';
     }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
 
     setLoading(true);
     try {
@@ -92,9 +113,10 @@ export function AdminLoginPage() {
 
     const cleanOtp = otp.trim();
     if (cleanOtp.length !== 6 || !/^\d+$/.test(cleanOtp)) {
-      setServerError('Please enter a valid 6-digit numeric verification code');
+      setFieldErrors({ otp: 'Please enter a valid 6-digit numeric verification code' });
       return;
     }
+    setFieldErrors({});
 
     setLoading(true);
     try {
@@ -127,202 +149,211 @@ export function AdminLoginPage() {
   };
 
   return (
-    <div className="admin-auth-viewport">
-      {/* Background Architectural Layer */}
+    <div className="mm3d-auth-viewport">
+      {/* Full-screen preserved luxury interior architecture background */}
       <div
-        className="admin-auth-bg-layer"
-        style={{ backgroundImage: `url('/images/mayur_studio_office.jpg')` }}
+        className="mm3d-auth-bg"
+        style={{ backgroundImage: `url('/images/mayur_studio_login_bg.jpg')` }}
         aria-hidden="true"
       />
-      <div className="admin-auth-overlay" aria-hidden="true" />
+      <div className="mm3d-auth-overlay" aria-hidden="true" />
 
-      {/* Main Admin Card */}
-      <main className="admin-auth-card">
-        {/* Brand Header */}
-        <div className="admin-logo-row">
-          <MayurMehtaLogo variant="primary" size="lg" color="#7B6F62" />
-          <div className="admin-shield-badge">
-            <Shield size={14} />
-            <span>Platform Super Admin</span>
-          </div>
-        </div>
+      <div className="mm3d-auth-stage">
+        <main className="mm3d-auth-card" aria-label="Super Admin Sign In">
+          <header className="mm3d-heading">
+            <h1 className="mm3d-title">{step === 1 ? 'Super Admin' : 'Security Code'}</h1>
+            <p className="mm3d-subtitle">
+              {step === 1
+                ? 'Sign in to access the platform console.'
+                : `Enter the 6-digit code sent to ${maskedEmail}.`}
+            </p>
+          </header>
 
-        {/* Feedback Banners */}
-        {successNotice && (
-          <div className="admin-alert success" role="status">
-            <CheckCircle2 size={16} />
-            <span>{successNotice}</span>
-          </div>
-        )}
+          {stateMessage && (
+            <div className="mm3d-alert is-success" role="status">
+              <CheckCircle2 size={16} />
+              <span>{stateMessage}</span>
+            </div>
+          )}
 
-        {serverError && (
-          <div className="admin-alert error" role="alert">
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <div style={{ fontWeight: 600 }}>{serverError}</div>
-              <div style={{ marginTop: '6px', fontSize: '12px', opacity: 0.9 }}>
-                Looking to sign in as an Architecture Firm Owner or Team Member? Use{' '}
-                <Link to={ROUTES.LOGIN} style={{ color: '#DFC38D', fontWeight: 600, textDecoration: 'underline' }}>
-                  Studio Workspace Login →
-                </Link>
+          {serverError && (
+            <div className="mm3d-alert is-error" role="alert">
+              <AlertCircle size={16} />
+              <div>
+                <div>{serverError}</div>
+                {step === 1 && (
+                  <div style={{ marginTop: 4, fontSize: 12, opacity: 0.9 }}>
+                    Looking for Studio Workspace?{' '}
+                    <Link to={ROUTES.LOGIN} className="mm3d-forgot-link">
+                      Studio Sign In →
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STEP 1: Email & Password */}
-        {step === 1 ? (
-          <form onSubmit={handleStep1Submit} className="admin-form" noValidate>
-            <div className="admin-field-group">
-              <label htmlFor="admin-email">Administrator Email</label>
-              <div className="admin-input-wrapper">
-                <Mail size={16} className="admin-input-icon" />
+          {step === 1 ? (
+            <form onSubmit={handleStep1Submit} className="mm3d-form" noValidate>
+              <div className={`mm3d-field-wrap ${fieldErrors.email ? 'has-error' : ''}`}>
+                <span className="mm3d-field-ic-left" aria-hidden="true">
+                  <User size={17} strokeWidth={1.7} />
+                </span>
                 <input
                   id="admin-email"
                   type="email"
+                  name="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                  }}
+                  placeholder="Administrator Email"
+                  className="mm3d-input"
                   autoComplete="email"
+                  aria-label="Administrator Email"
+                  disabled={loading}
                   autoFocus
-                  required
                 />
               </div>
-            </div>
+              {fieldErrors.email && <span className="mm3d-err-text">{fieldErrors.email}</span>}
 
-            <div className="admin-field-group">
-              <div className="admin-label-split">
-                <label htmlFor="admin-password">Secure Password</label>
+              <div className={`mm3d-field-wrap ${fieldErrors.password ? 'has-error' : ''}`}>
+                <span className="mm3d-field-ic-left" aria-hidden="true">
+                  <Lock size={17} strokeWidth={1.7} />
+                </span>
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: '' }));
+                  }}
+                  onKeyUp={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
+                  onKeyDown={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
+                  placeholder="Password"
+                  className="mm3d-input has-right-ic"
+                  autoComplete="current-password"
+                  aria-label="Password"
+                  disabled={loading}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="mm3d-field-ic-right"
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={17} strokeWidth={1.7} /> : <Eye size={17} strokeWidth={1.7} />}
+                </button>
+              </div>
+
+              {capsLockActive && (
+                <div className="mm3d-caps-warn" role="alert">
+                  <ShieldAlert size={14} />
+                  <span>Caps Lock is ON</span>
+                </div>
+              )}
+              {fieldErrors.password && <span className="mm3d-err-text">{fieldErrors.password}</span>}
+
+              <div className="mm3d-aux-row">
+                <span />
                 <Link
                   to={ROUTES.ADMIN_FORGOT_PASSWORD}
                   state={{ email: email?.trim() }}
-                  className="admin-sublink"
-                  title="Reset your Super Admin password"
+                  className="mm3d-forgot-link"
                 >
                   Forgot Password?
                 </Link>
               </div>
-              <div className="admin-input-wrapper">
-                <Lock size={16} className="admin-input-icon" />
-                <input
-                  id="admin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyUp={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
-                  onKeyDown={(e) => setCapsLockActive(e.getModifierState('CapsLock'))}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  required
-                />
-                <button
-                  type="button"
-                  className="admin-password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-              {capsLockActive && (
-                <div className="admin-caps-warning" role="alert">
-                  <ShieldAlert size={13} />
-                  <span>Caps Lock is ON</span>
-                </div>
-              )}
-            </div>
 
-            <button type="submit" className="admin-btn-primary" disabled={loading}>
-              {loading ? (
-                <>
-                  <RotateCw size={16} className="spin-icon" />
-                  <span>Authenticating...</span>
-                </>
-              ) : (
-                <>
-                  <span>Sign In to Super Admin</span>
-                  <ArrowRight size={16} />
-                </>
-              )}
-            </button>
-          </form>
-        ) : (
-          /* STEP 2: 2FA OTP Challenge */
-          <form onSubmit={handleStep2Submit} className="admin-form" noValidate>
-            <div className="admin-otp-header">
-              <div className="admin-otp-badge">
-                <Lock size={12} />
-                <span>Two-Factor Authentication</span>
-              </div>
-              <h3>Security Code</h3>
-              <p>Sent to <strong>{maskedEmail}</strong></p>
-            </div>
-
-            <div className="admin-field-group">
-              <div className="admin-input-wrapper">
+              <button type="submit" disabled={loading} className="mm3d-submit-btn">
+                {loading ? (
+                  <span className="mm3d-spinner" aria-hidden="true" />
+                ) : (
+                  <>
+                    <span>Sign In</span>
+                    <ArrowRight size={16} strokeWidth={1.8} />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleStep2Submit} className="mm3d-form" noValidate>
+              <div className={`mm3d-field-wrap ${fieldErrors.otp ? 'has-error' : ''}`}>
+                <span className="mm3d-field-ic-left" aria-hidden="true">
+                  <KeyRound size={17} strokeWidth={1.7} />
+                </span>
                 <input
                   id="admin-otp"
                   type="text"
                   maxLength={6}
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => {
+                    setOtp(e.target.value.replace(/\D/g, ''));
+                    if (fieldErrors.otp) setFieldErrors((p) => ({ ...p, otp: '' }));
+                  }}
                   placeholder="Enter 6-digit code"
-                  className="admin-otp-input"
+                  className="mm3d-input is-code"
+                  disabled={loading}
                   autoFocus
-                  required
                 />
               </div>
-            </div>
+              {fieldErrors.otp && <span className="mm3d-err-text">{fieldErrors.otp}</span>}
 
-            <button type="submit" className="admin-btn-primary" disabled={loading || otp.length !== 6}>
-              {loading ? (
-                <>
-                  <RotateCw size={16} className="spin-icon" />
-                  <span>Verifying Code...</span>
-                </>
-              ) : (
-                <>
-                  <span>Confirm & Enter Console</span>
-                  <ArrowRight size={16} />
-                </>
-              )}
-            </button>
-
-            <div className="admin-otp-actions">
-              <button
-                type="button"
-                className="admin-btn-text"
-                onClick={handleResendOtp}
-                disabled={cooldown > 0 || loading}
-              >
-                {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+              <button type="submit" disabled={loading || otp.length !== 6} className="mm3d-submit-btn">
+                {loading ? (
+                  <span className="mm3d-spinner" aria-hidden="true" />
+                ) : (
+                  <>
+                    <span>Verify &amp; Continue</span>
+                    <ArrowRight size={16} strokeWidth={1.8} />
+                  </>
+                )}
               </button>
 
-              <button
-                type="button"
-                className="admin-btn-back"
-                onClick={() => {
-                  setStep(1);
-                  setOtp('');
-                  setServerError('');
-                  setSuccessNotice('');
-                }}
-              >
-                <ChevronLeft size={14} />
-                <span>Back to credentials</span>
-              </button>
-            </div>
-          </form>
-        )}
+              <div className="mm3d-aux-row" style={{ marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="mm3d-link-btn"
+                  onClick={() => {
+                    setStep(1);
+                    setOtp('');
+                    setFieldErrors({});
+                    setServerError('');
+                    setSuccessNotice('');
+                  }}
+                >
+                  <ChevronLeft size={14} style={{ verticalAlign: '-2px' }} /> Back
+                </button>
+                <button
+                  type="button"
+                  className="mm3d-forgot-link"
+                  style={{ background: 'none', border: 'none', cursor: cooldown > 0 ? 'default' : 'pointer', opacity: cooldown > 0 ? 0.6 : 1 }}
+                  onClick={handleResendOtp}
+                  disabled={cooldown > 0 || loading}
+                >
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+                </button>
+              </div>
+            </form>
+          )}
 
-        {/* Bottom Return to Tenant App */}
-        <div className="admin-auth-footer">
-          <Link to={ROUTES.LOGIN} className="admin-back-link">
-            ← Return to Unified Sign In
-          </Link>
-        </div>
-      </main>
+          <footer className="mm3d-footer">
+            <div className="mm3d-portal-row">
+              <Link to={ROUTES.LOGIN} className="mm3d-portal-link" style={{ textDecoration: 'none' }}>
+                Studio Sign In
+              </Link>
+              <span className="mm3d-pipe" aria-hidden="true">|</span>
+              <Link to={`${ROUTES.LOGIN}?role=client`} className="mm3d-portal-link" style={{ textDecoration: 'none' }}>
+                Client Sign In
+              </Link>
+            </div>
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }

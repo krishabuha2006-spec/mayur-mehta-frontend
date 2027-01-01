@@ -952,7 +952,7 @@ export function ClientPortalPage() {
             </div>
             <h1 className="portal-auth-title">Architectural Project Portal</h1>
             <p className="portal-auth-desc">
-              Enter the 10-character Connect Code provided by your design studio.
+              Sign in or create an account to generate your 10-character Connect Code and share it with your design studio to link your projects.
             </p>
 
             <form onSubmit={handleDirectCodeSubmit} className="portal-code-form">

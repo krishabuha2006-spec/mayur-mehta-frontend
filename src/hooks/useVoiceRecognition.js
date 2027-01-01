@@ -217,7 +217,22 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       micLabelRef.current = track?.label || 'microphone';
       modeRef.current = 'sarvam';
 
-      // Track live peak mic level so we can detect muted / wrong input devices
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      manualStopRef.current = false;
+
+      // Track live peak mic level + VAD auto-stop (stays open while silent before speaking,
+      // then auto-stops & auto-sends 1.6s after the user finishes speaking!)
+      let hasSpoken = false;
+      let lastSpeechAt = 0;
+      const startedAt = Date.now();
+      const SPEECH_THRESHOLD = 0.055;
+      const SILENCE_AUTO_STOP_MS = 1600;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
@@ -231,6 +246,7 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
           const data = new Uint8Array(analyser.fftSize);
           const floatData = new Float32Array(analyser.fftSize);
           const tick = () => {
+            if (manualStopRef.current || recorder.state === 'inactive') return;
             analyser.getByteTimeDomainData(data);
             let maxDev = 0;
             for (let i = 0; i < data.length; i += 1) {
@@ -238,12 +254,29 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
               if (dev > maxDev) maxDev = dev;
             }
             if (maxDev > peakLevelRef.current) peakLevelRef.current = maxDev;
+            if (maxDev > SPEECH_THRESHOLD) {
+              hasSpoken = true;
+              lastSpeechAt = Date.now();
+            }
             if (maxDev > 0.04 && pitchSamplesRef.current.length < 180) {
               if (typeof analyser.getFloatTimeDomainData === 'function') {
                 analyser.getFloatTimeDomainData(floatData);
                 const hz = estimatePitchHz(floatData, ctx.sampleRate || 44100);
                 if (hz >= 75 && hz <= 320) pitchSamplesRef.current.push(hz);
               }
+            }
+            if (
+              hasSpoken &&
+              Date.now() - startedAt >= 800 &&
+              Date.now() - lastSpeechAt >= SILENCE_AUTO_STOP_MS
+            ) {
+              manualStopRef.current = true;
+              try {
+                if (recorder.state !== 'inactive') recorder.stop();
+              } catch {
+                // ignore
+              }
+              return;
             }
             rafRef.current = window.requestAnimationFrame(tick);
           };
@@ -252,14 +285,6 @@ export function useVoiceRecognition({ lang = 'en-IN', onFinalTranscript, useSarv
       } catch {
         // non-fatal if Web Audio unavailable
       }
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);

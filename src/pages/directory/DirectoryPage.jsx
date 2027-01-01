@@ -178,6 +178,7 @@ export function DirectoryPage() {
   const [selectedPartnerDetail, setSelectedPartnerDetail] = useState(null);
   const [partnerDetailTab, setPartnerDetailTab] = useState('basic');
   const [vendorPortalCodes, setVendorPortalCodes] = useState([]);
+  const [latestVendorCode, setLatestVendorCode] = useState(null);
   const [vendorPortalLinks, setVendorPortalLinks] = useState([]);
   const [vendorPortalLoading, setVendorPortalLoading] = useState(false);
   const [partnerWorkOrders, setPartnerWorkOrders] = useState([]);
@@ -218,6 +219,7 @@ export function DirectoryPage() {
 
   useEffect(() => {
     const pid = selectedPartnerDetail?._id || selectedPartnerDetail?.id;
+    setLatestVendorCode(null);
     if (pid) {
       loadVendorPortalData(pid);
     } else {
@@ -233,9 +235,16 @@ export function DirectoryPage() {
     setVendorPortalLoading(true);
     try {
       const created = await rfqService.generateVendorConnectCode(pid, {});
-      const codeStr = created?.code || created?.connectCode || '';
-      if (codeStr && navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(codeStr).catch(() => { });
+      const codeStr = created?.code || created?.rawCode || created?.connectCode || '';
+      if (codeStr) {
+        setLatestVendorCode({
+          id: created?.id || created?._id || '',
+          code: codeStr,
+          expiresAt: created?.expiresAt || null
+        });
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(codeStr).catch(() => { });
+        }
       }
       showNotice(codeStr ? `Generated Vendor Connect Code ${codeStr} (copied).` : 'Vendor Connect Code generated.', 'success');
       await loadVendorPortalData(pid);
@@ -4191,6 +4200,33 @@ export function DirectoryPage() {
                     </Button>
                   </div>
 
+                  {latestVendorCode?.code && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 14px', background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '10px' }}>
+                      <div>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          New Connect Code (Save / Share Now)
+                        </div>
+                        <code style={{ display: 'inline-block', marginTop: '4px', fontSize: '18px', fontWeight: 700, letterSpacing: '0.12em', color: '#064E3B' }}>
+                          {latestVendorCode.code}
+                        </code>
+                        <div style={{ fontSize: '11.5px', color: '#047857', marginTop: '2px' }}>
+                          For security, this code is hashed in the database and cannot be viewed again after closing this dialog.
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={Copy}
+                        onClick={() => {
+                          if (navigator.clipboard?.writeText) navigator.clipboard.writeText(latestVendorCode.code);
+                          showNotice(`Copied ${latestVendorCode.code}`, 'success');
+                        }}
+                      >
+                        Copy Code
+                      </Button>
+                    </div>
+                  )}
+
                   <div>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#7B6F62', marginBottom: '6px', textTransform: 'uppercase' }}>
                       Issued Connect Codes ({vendorPortalCodes.length})
@@ -4205,13 +4241,15 @@ export function DirectoryPage() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {vendorPortalCodes.map((c, idx) => {
                           const cid = c._id || c.id;
-                          const codeVal = c.code || c.connectCode || '—';
+                          const matchedLatest = latestVendorCode && cid && String(latestVendorCode.id) === String(cid) ? latestVendorCode.code : '';
+                          const plainCode = c.code || c.rawCode || c.connectCode || matchedLatest || '';
+                          const codeVal = plainCode || 'Hidden (shown once)';
                           const status = String(c.status || (c.usedAt ? 'USED' : 'ACTIVE')).toUpperCase();
                           const linkId = c.linkId || c.vendorLinkId || (c.link?._id || c.link?.id);
                           return (
                             <div key={cid || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#FFFEFC', border: '1px solid #E5DFD5', borderRadius: '8px', flexWrap: 'wrap' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <code style={{ fontWeight: 700, fontSize: '14px', letterSpacing: '0.08em', background: '#F3EFE8', padding: '3px 8px', borderRadius: '6px' }}>{codeVal}</code>
+                                <code style={{ fontWeight: 700, fontSize: plainCode ? '14px' : '11.5px', letterSpacing: plainCode ? '0.08em' : '0', background: '#F3EFE8', color: plainCode ? '#1E1A17' : '#7B6F62', padding: '3px 8px', borderRadius: '6px' }}>{codeVal}</code>
                                 <span style={{ fontSize: '12px', color: status === 'ACTIVE' || status === 'UNUSED' ? '#18794E' : '#7B6F62', fontWeight: 600 }}>
                                   {status}
                                 </span>
@@ -4222,17 +4260,19 @@ export function DirectoryPage() {
                                 )}
                               </div>
                               <div style={{ display: 'flex', gap: '6px' }}>
-                                <button
-                                  type="button"
-                                  className="action-btn-subtle"
-                                  title="Copy code"
-                                  onClick={() => {
-                                    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(codeVal);
-                                    showNotice(`Copied ${codeVal}`, 'success');
-                                  }}
-                                >
-                                  <Copy size={13} />
-                                </button>
+                                {plainCode && (
+                                  <button
+                                    type="button"
+                                    className="action-btn-subtle"
+                                    title="Copy code"
+                                    onClick={() => {
+                                      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(plainCode);
+                                      showNotice(`Copied ${plainCode}`, 'success');
+                                    }}
+                                  >
+                                    <Copy size={13} />
+                                  </button>
+                                )}
                                 {status !== 'USED' && status !== 'REVOKED' && cid && (
                                   <Button size="sm" variant="secondary" onClick={() => handleRevokeVendorCode(cid)}>
                                     Revoke Code

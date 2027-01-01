@@ -77,7 +77,7 @@ export function TaskGanttView({
       await taskAdvancedService.shiftTaskDates(shiftTaskId, {
         days: Number(shiftDays),
         cascade: Boolean(shiftCascade),
-        skipWeekends: Boolean(shiftSkipWeekends)
+        skipNonWorkingDays: Boolean(shiftSkipWeekends)
       });
       setShiftModalOpen(false);
       await fetchGantt();

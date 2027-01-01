@@ -85,12 +85,17 @@ export const taskAdvancedService = {
   },
 
   /**
-   * POST /tasks/:id/shift - Shift task dates with cascade & weekend skip
+   * POST /tasks/:id/shift - Shift task dates with cascade & non-working day skip
    * @param {string} taskId
-   * @param {Object} options - { days, cascade, skipWeekends, expectedDepVersion }
+   * @param {Object} options - { days, cascade, skipNonWorkingDays }
    */
   shiftTaskDates: async (taskId, options = {}) => {
-    const res = await apiClient.post(`/tasks/${taskId}/shift`, options);
+    const payload = {
+      days: Number(options.days),
+      cascade: Boolean(options.cascade),
+      skipNonWorkingDays: Boolean(options.skipNonWorkingDays ?? options.skipWeekends ?? true)
+    };
+    const res = await apiClient.post(`/tasks/${taskId}/shift`, payload);
     return unwrap(res);
   },
 

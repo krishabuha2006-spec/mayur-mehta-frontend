@@ -807,11 +807,11 @@ export function SuperAdminPage() {
               rawDate: l.createdAt ? new Date(l.createdAt) : new Date(),
               timestamp: l.createdAt
                 ? new Date(l.createdAt).toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })
                 : 'Recently'
             };
           });
@@ -1344,8 +1344,8 @@ export function SuperAdminPage() {
       statusFilter === 'all'
         ? true
         : statusFilter === 'trash'
-        ? c.status === 'deleted'
-        : c.status === statusFilter;
+          ? c.status === 'deleted'
+          : c.status === statusFilter;
 
     const matchesSearch =
       c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1730,1079 +1730,1079 @@ export function SuperAdminPage() {
 
               {/* TAB 1: TENANTS & COMPANIES */}
               {activeTab === 'tenants' && (
-            <>
-              {/* STEP 1: Overview KPI Metrics Grid */}
-              <div className="admin-step-section">
-                <div className="admin-metrics-grid">
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-wrap bg-taupe">
-                      <Building2 size={20} />
-                    </div>
-                    <div className="kpi-info">
-                      <span className="kpi-label">TOTAL COMPANIES</span>
-                      <span className="kpi-value">{totalTenants}</span>
-                      <span className="kpi-subtext">{activeTenants} active firms</span>
-                    </div>
-                  </div>
-
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-wrap bg-green">
-                      <Users size={20} />
-                    </div>
-                    <div className="kpi-info">
-                      <span className="kpi-label">ACTIVE FIRMS</span>
-                      <span className="kpi-value">{activeTenants}</span>
-                      <span className="kpi-subtext">Operating normally</span>
-                    </div>
-                  </div>
-
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-wrap bg-copper">
-                      <CreditCard size={20} />
-                    </div>
-                    <div className="kpi-info">
-                      <span className="kpi-label">TOTAL SEATS</span>
-                      <span className="kpi-value">{totalSeatsAllotted}</span>
-                      <span className="kpi-subtext">Assigned across firms</span>
-                    </div>
-                  </div>
-
-                  <div className="admin-kpi-card">
-                    <div className="kpi-icon-wrap bg-blue">
-                      <History size={20} />
-                    </div>
-                    <div className="kpi-info">
-                      <span className="kpi-label">AUDIT EVENTS</span>
-                      <span className="kpi-value">{auditLogs.length}</span>
-                      <span className="kpi-subtext">Security logs tracked</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 2: Controls Filter Bar */}
-              <div className="admin-step-section">
-                <div className="admin-filter-bar">
-                  <div className="admin-search-wrap">
-                    <Search size={16} className="search-icon" />
-                    <input
-                      type="text"
-                      className="admin-search-input"
-                      placeholder="Search companies..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="status-pill-group">
-                    <button
-                      type="button"
-                      className={`filter-pill ${statusFilter === 'all' ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter('all')}
-                    >
-                      All ({companies.length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`filter-pill ${statusFilter === 'active' ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter('active')}
-                    >
-                      Active ({companies.filter((c) => c.status === 'active').length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`filter-pill ${statusFilter === 'suspended' ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter('suspended')}
-                    >
-                      Suspended ({companies.filter((c) => c.status === 'suspended').length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`filter-pill ${statusFilter === 'trash' ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter('trash')}
-                    >
-                      Archived ({companies.filter((c) => c.status === 'deleted').length})
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 3: Companies Directory Table or Containerized Empty State */}
-              <div className="admin-step-section">
-                <div className="admin-table-card">
-                  {companies.length === 0 ? (
-                    <div className="admin-empty-state-card">
-                      <div className="admin-empty-icon-wrap">
-                        <Building2 size={32} />
-                      </div>
-                      <h3 className="admin-empty-title">No Architecture Firms Registered Yet</h3>
-                      <p className="admin-empty-desc">
-                        Add your first architecture firm to provision their workspace, assign drawing storage, and manage user seats.
-                      </p>
-                      <Button variant="primary" icon={Plus} onClick={() => setCreateModalOpen(true)}>
-                        Add First Company
-                      </Button>
-                    </div>
-                  ) : (
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>Company</th>
-                          <th>Owner</th>
-                          <th>Plan</th>
-                          <th>Seats</th>
-                          <th>Storage</th>
-                          <th>Status</th>
-                          <th style={{ textAlign: 'right' }}>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredCompanies.length === 0 ? (
-                          <tr>
-                            <td colSpan={7} className="admin-empty-cell">
-                              <div className="admin-empty-state">
-                                <div className="admin-empty-icon-wrap">
-                                  <Building2 size={24} />
-                                </div>
-                                <h4 className="admin-empty-title">No companies matching "{searchQuery}"</h4>
-                                <p className="admin-empty-desc">
-                                  Try searching with a different company name, owner name, or email.
-                                </p>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSearchQuery('');
-                                    setStatusFilter('all');
-                                  }}
-                                >
-                                  Clear Filters
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredCompanies.map((c) => {
-                  const percentUsed = Math.min(Math.round((c.seatsUsed / c.seatLimit) * 100), 100);
-                  const isDeleted = c.status === 'deleted';
-                  const isSuspended = c.status === 'suspended';
-
-                  return (
-                    <tr key={c.id} className={isDeleted ? 'row-deleted' : isSuspended ? 'row-suspended' : ''}>
-                      <td>
-                        <div className="tenant-name-cell">
-                          <Avatar letter={c.name[0]} size="sm" />
-                          <div>
-                            <span className="tenant-firm-name">{c.name}</span>
-                            {c.legalName && c.legalName !== c.name ? (
-                              <span className="tenant-sub-label">{c.legalName}</span>
-                            ) : c.createdAt ? (
-                              <span className="tenant-sub-label">Joined {c.createdAt}</span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td>
-                        <div className="owner-cell">
-                          <span className="owner-name">{c.ownerName}</span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <span className="owner-email">{c.ownerEmail}</span>
-                            {c.ownerStatus === 'INVITED' && (
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  fontWeight: 600,
-                                  padding: '1px 6px',
-                                  borderRadius: '4px',
-                                  background: '#FEF3C7',
-                                  color: '#92400E',
-                                  border: '1px solid #FCD34D'
-                                }}
-                                title="Owner has not set password yet. Send or resend invite."
-                              >
-                                Pending Invite
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td>
-                        <span className="plan-name-badge">{c.plan}</span>
-                      </td>
-
-                      <td>
-                        <div className="seat-meter-cell">
-                          <div className="seat-meter-text">
-                            <strong>{c.seatsUsed}</strong> of {c.seatLimit} seats
-                          </div>
-                          <div className="seat-meter-bar-bg">
-                            <div
-                              className={`seat-meter-bar-fill ${c.seatsUsed >= c.seatLimit ? 'fill-full' : ''}`}
-                              style={{ width: `${percentUsed}%` }}
-                            />
-                          </div>
-                        </div>
-                      </td>
-
-                      <td>
-                        <div className="storage-cell">
-                          <span>{c.storageUsedGb} GB / {c.storageLimitGb} GB</span>
-                        </div>
-                      </td>
-
-                      <td>
-                        {c.status === 'active' && (
-                          <span className="tenant-badge active">
-                            <CheckCircle2 size={13} /> Active
-                          </span>
-                        )}
-                        {c.status === 'suspended' && (
-                          <span className="tenant-badge suspended">
-                            <Ban size={13} /> Suspended
-                          </span>
-                        )}
-                        {c.status === 'deleted' && (
-                          <span className="tenant-badge in-trash">
-                            <Trash2 size={13} /> Trash ({c.daysRemaining}d left)
-                          </span>
-                        )}
-                      </td>
-
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="admin-actions-cell">
-                          {!isDeleted ? (
-                            <Dropdown
-                              align="right"
-                              trigger={
-                                <button
-                                  type="button"
-                                  className="action-icon-btn admin-3dot-btn"
-                                  title="Actions"
-                                  aria-label="Actions"
-                                >
-                                  <MoreVertical size={16} />
-                                </button>
-                              }
-                            >
-                              {/* Edit Profile & Owner */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleOpenEditCompany(c)}
-                              >
-                                <Edit2 size={15} className="dropdown-item-icon" />
-                                <span>Edit Studio Profile</span>
-                              </button>
-
-                              {/* Resend Owner Invitation Email */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleResendOwnerInvite(c)}
-                              >
-                                <Mail size={15} className="dropdown-item-icon" />
-                                <span>Resend Owner Invite</span>
-                              </button>
-
-                              {/* Login As Company (Impersonation) */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => {
-                                  setSelectedCompanyForLogin(c);
-                                  setModalError('');
-                                  setImpersonateModalOpen(true);
-                                }}
-                              >
-                                <LogIn size={15} className="dropdown-item-icon" />
-                                <span>Login as Company</span>
-                              </button>
-
-                              <div className="dropdown-divider" />
-
-                              {/* Adjust Seat Limit */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => {
-                                  setSelectedCompanyForSeats(c);
-                                  setNewSeatLimit(c.seatLimit);
-                                  setSeatModalOpen(true);
-                                }}
-                              >
-                                <Sliders size={15} className="dropdown-item-icon" />
-                                <span>Adjust Seat Limit</span>
-                              </button>
-
-                              {/* Extend Grace Period */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => {
-                                  setSelectedCompanyForGrace(c);
-                                  setGraceDays(7);
-                                  setGraceReason('Customer grace extension granted by administrator');
-                                  setGraceModalOpen(true);
-                                }}
-                              >
-                                <Clock size={15} className="dropdown-item-icon" />
-                                <span>Extend Grace Period</span>
-                              </button>
-
-                              {/* Grant Complimentary Paid Days */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => {
-                                  setSelectedCompanyForGrant(c);
-                                  setGrantDays(14);
-                                  setGrantReason('Complimentary paid extension granted by administrator');
-                                  setGrantModalOpen(true);
-                                }}
-                              >
-                                <Sparkles size={15} className="dropdown-item-icon" />
-                                <span>Grant Paid Days</span>
-                              </button>
-
-                              {/* Reconcile Seats Counter */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleReconcileSeats(c)}
-                              >
-                                <RotateCw size={15} className="dropdown-item-icon" />
-                                <span>Reconcile Seat Counter</span>
-                              </button>
-
-                              {/* Reconcile Storage Quota (Module M1.9) */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleReconcileStorage(c)}
-                              >
-                                <HardDrive size={15} className="dropdown-item-icon" />
-                                <span>Reconcile Storage Quota</span>
-                              </button>
-
-                              <div className="dropdown-divider" />
-
-                              {/* Studio Specific Audit Trail */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleOpenCompanyAuditLogs(c)}
-                              >
-                                <History size={15} className="dropdown-item-icon" />
-                                <span>View Studio Audit Trail</span>
-                              </button>
-
-                              {/* Suspend / Reactivate */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleToggleSuspend(c)}
-                              >
-                                {isSuspended ? (
-                                  <>
-                                    <CheckCircle2 size={15} className="dropdown-item-icon" style={{ color: '#16A34A' }} />
-                                    <span style={{ color: '#16A34A' }}>Reactivate Studio</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Ban size={15} className="dropdown-item-icon" style={{ color: '#D97706' }} />
-                                    <span style={{ color: '#D97706' }}>Suspend Studio</span>
-                                  </>
-                                )}
-                              </button>
-
-                              <div className="dropdown-divider" />
-
-                              {/* Soft Delete */}
-                              <button
-                                type="button"
-                                className="dropdown-item dropdown-item-danger"
-                                onClick={() => {
-                                  setSelectedCompanyForDelete(c);
-                                  setConfirmDeleteInput('');
-                                  setDeleteModalOpen(true);
-                                }}
-                              >
-                                <Trash2 size={15} className="dropdown-item-icon" />
-                                <span>Delete Studio (Trash)</span>
-                              </button>
-                            </Dropdown>
-                          ) : (
-                            <Dropdown
-                              align="right"
-                              trigger={
-                                <button
-                                  type="button"
-                                  className="action-icon-btn admin-3dot-btn"
-                                  title="Actions"
-                                  aria-label="Actions"
-                                >
-                                  <MoreVertical size={16} />
-                                </button>
-                              }
-                            >
-                              {/* Undo Soft Delete */}
-                              <button
-                                type="button"
-                                className="dropdown-item"
-                                onClick={() => handleUndoDelete(c)}
-                              >
-                                <RotateCcw size={15} className="dropdown-item-icon" style={{ color: 'var(--info)' }} />
-                                <span>Restore Firm</span>
-                              </button>
-
-                              <div className="dropdown-divider" />
-
-                              {/* Purge Company Immediately */}
-                              <button
-                                type="button"
-                                className="dropdown-item dropdown-item-danger"
-                                onClick={() => handlePurgeNow(c)}
-                              >
-                                <Trash2 size={15} className="dropdown-item-icon" />
-                                <span>Purge Permanently</span>
-                              </button>
-                            </Dropdown>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
-    </>
-  )}
-
-      {/* TAB: PLATFORM ADMINS & ACCESS CONTROL */}
-      {activeTab === 'admins' && (
-        <>
-          {/* Admin KPI Overview */}
-          <div className="admin-step-section">
-            <div className="admin-metrics-grid">
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-taupe">
-                  <Users size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">TOTAL PLATFORM ADMINS</span>
-                  <span className="kpi-value">{admins.length}</span>
-                  <span className="kpi-subtext">Authorized administrators</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-green">
-                  <Shield size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">ACTIVE ADMINS</span>
-                  <span className="kpi-value">
-                    {admins.filter((a) => (a.status || 'ACTIVE').toUpperCase() !== 'DISABLED').length}
-                  </span>
-                  <span className="kpi-subtext">Full platform access</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-blue">
-                  <KeyRound size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">AUTHENTICATION</span>
-                  <span className="kpi-value">2FA Protected</span>
-                  <span className="kpi-subtext">Time-based OTP policy</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-copper">
-                  <Activity size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">ACCESS AUDIT</span>
-                  <span className="kpi-value">Live</span>
-                  <span className="kpi-subtext">All actions logged</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Super Admin Team Directory */}
-          <div className="admin-step-section">
-            <div className="admin-table-card">
-              {admins.length === 0 ? (
-                <div className="admin-empty-state-card">
-                  <div className="admin-empty-icon-wrap">
-                    <Users size={32} />
-                  </div>
-                  <h3 className="admin-empty-title">No Super Admins Found</h3>
-                  <p className="admin-empty-desc">
-                    Invite trusted administrators to manage companies, adjust seat limits, and audit security events.
-                  </p>
-                  <Button
-                    variant="primary"
-                    icon={Plus}
-                    onClick={() => {
-                      setModalError('');
-                      setAdminModalOpen(true);
-                    }}
-                  >
-                    Invite First Super Admin
-                  </Button>
-                </div>
-              ) : (
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Administrator</th>
-                      <th>Email Address</th>
-                      <th>Role</th>
-                      <th>Account Status</th>
-                      <th>2FA Security</th>
-                      <th style={{ textAlign: 'right' }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {admins.map((admin) => {
-                      const adminId = admin._id || admin.id;
-                      const rawStatus = (admin.status || 'ACTIVE').toUpperCase();
-                      const isDisabled = rawStatus === 'DISABLED';
-                      const isInvited = rawStatus === 'INVITED' || rawStatus === 'PENDING';
-                      const isLocked = Boolean(admin.isLocked || admin.locked);
-                      const is2FA = Boolean(admin.twoFactorEnabled || admin.is2FA);
-
-                      return (
-                        <tr key={adminId} className={isDisabled ? 'row-suspended' : ''}>
-                          <td>
-                            <div className="tenant-name-cell">
-                              <Avatar letter={admin.name ? admin.name[0] : 'A'} size="sm" />
-                              <div>
-                                <span className="tenant-firm-name">{admin.name || 'Platform Administrator'}</span>
-                                <span className="tenant-sub-label">{admin.role === 'SUPER_ADMIN' ? 'Platform Administrator' : 'Administrator'}</span>
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            <span className="owner-email" style={{ fontSize: '13px' }}>{admin.email}</span>
-                          </td>
-                          <td>
-                            <span className="plan-name-badge">
-                              {admin.role || 'SUPER_ADMIN'}
-                            </span>
-                          </td>
-                          <td>
-                            {isDisabled ? (
-                              <span className="tenant-badge suspended">
-                                <Ban size={13} /> Disabled
-                              </span>
-                            ) : isLocked ? (
-                              <span className="tenant-badge in-trash">
-                                <AlertTriangle size={13} /> Locked
-                              </span>
-                            ) : isInvited ? (
-                              <span className="tenant-badge invited">
-                                <Mail size={13} /> Invited
-                              </span>
-                            ) : (
-                              <span className="tenant-badge active">
-                                <CheckCircle2 size={13} /> Active
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            <span className={`tenant-badge ${is2FA ? 'active' : 'suspended'}`}>
-                              <Shield size={12} /> {is2FA ? 'Enforced' : 'Pending Setup'}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <div className="admin-actions-cell">
-                              {/* Edit Admin Name (PATCH /admin/admins/{id}) */}
-                              <button
-                                type="button"
-                                className="action-icon-btn"
-                                title="Edit Administrator Name"
-                                onClick={() => handleOpenEditAdmin(admin)}
-                              >
-                                <Edit2 size={15} />
-                              </button>
-
-                              {/* Resend Invite (only if pending/invited) */}
-                              {isInvited && (
-                                <button
-                                  type="button"
-                                  className="action-icon-btn"
-                                  title="Resend Invite"
-                                  onClick={() => handleResendAdminInvite(admin)}
-                                >
-                                  <Mail size={15} />
-                                </button>
-                              )}
-
-                              {/* Unlock Account */}
-                              {isLocked && (
-                                <button
-                                  type="button"
-                                  className="action-icon-btn highlight"
-                                  title="Unlock Account"
-                                  onClick={() => handleUnlockAdmin(admin)}
-                                >
-                                  <Unlock size={15} />
-                                </button>
-                              )}
-
-                              {/* Toggle Disable / Enable */}
-                              <button
-                                type="button"
-                                className={`action-icon-btn ${isDisabled ? 'btn-activate' : 'btn-suspend'}`}
-                                title={isDisabled ? 'Enable Admin Account' : 'Disable Admin Account'}
-                                onClick={() => handleToggleDisableAdmin(admin)}
-                              >
-                                {isDisabled ? <UserCheck size={15} /> : <UserX size={15} />}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* TAB 2: PLANS & PRICING */}
-      {activeTab === 'plans' && (
-        <section className="admin-content-section">
-          <div className="plans-schema-grid">
-            {/* Free Tier Card */}
-            <div className="plan-schema-card">
-              <div className="plan-schema-header">
-                <span className="plan-kicker">FREE PERMANENT TIER</span>
-                <h3 className="plan-title">Architect Studio Free</h3>
-                <div className="plan-price-wrap">
-                  <span className="plan-currency">₹</span>
-                  <span className="plan-amount">0</span>
-                  <span className="plan-period">/ month forever</span>
-                </div>
-              </div>
-
-              <div className="plan-specs-list">
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text"><strong>10 Users Free</strong> permanent allocation</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text"><strong>5 GB</strong> private S3 cloud storage</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">Unlimited Architectural Projects & Tasks</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">Drawing Approval & Revision Tracking (R0, R1, R2)</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">External Unique Code Portal for Clients & Vendors</span>
-                </div>
-              </div>
-
-              <div className="plan-footer-note">
-                <strong>Rule:</strong> Removing a member frees the seat immediately (e.g. 10 → 9), allowing another member to be added without any charge.
-              </div>
-            </div>
-
-            {/* Pro Tier Card */}
-            <div className="plan-schema-card featured">
-              <div className="plan-featured-tag">
-                <Sparkles size={12} />
-                RECOMMENDED EXPANSION
-              </div>
-              <div className="plan-schema-header">
-                <span className="plan-kicker">COMMERCIAL ADD-ON TIER</span>
-                <h3 className="plan-title">Studio Pro Tier</h3>
-                <div className="plan-price-wrap">
-                  <span className="plan-currency">₹</span>
-                  <span className="plan-amount">500</span>
-                  <span className="plan-period">/ additional seat / month</span>
-                </div>
-                <div className="plan-sub-price">
-                  ₹375 / seat / month (billed annually — 25% discount)
-                </div>
-              </div>
-
-              <div className="plan-specs-list">
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text"><strong>10 Free Seats</strong> + Scalable Extra Seats</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text"><strong>100 GB</strong> High-Speed Cloud Storage</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">Financials: Project P&L, Claims & BOQ Approvals</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">Automated Razorpay GST Invoices & Webhook Sync</span>
-                </div>
-                <div className="plan-feature-item">
-                  <div className="plan-feature-check">
-                    <Check size={12} strokeWidth={2.6} />
-                  </div>
-                  <span className="plan-feature-text">Priority Architecture Support & Daily Auto Backup</span>
-                </div>
-              </div>
-
-              <div className="plan-footer-note">
-                <strong>Notice:</strong> 11th user onwards prompts automated upgrade or manual Super Admin seat allocation.
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* TAB 3: AUDIT & SECURITY LOGS (SIMPLE 1-LINE LISTING) */}
-      {activeTab === 'audit' && (
-        <>
-          {/* STEP 1: Audit KPI Overview */}
-          <div className="admin-step-section">
-            <div className="admin-metrics-grid">
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-blue">
-                  <History size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">TOTAL AUDIT LOGS</span>
-                  <span className="kpi-value">{auditLogs.length}</span>
-                  <span className="kpi-subtext">All events tracked</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-green">
-                  <LogIn size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">ADMIN LOGINS</span>
-                  <span className="kpi-value">{auditCategoryCounts.logins}</span>
-                  <span className="kpi-subtext">Authentication events</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-copper">
-                  <Building2 size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">FIRM OPERATIONS</span>
-                  <span className="kpi-value">{auditCategoryCounts.companies}</span>
-                  <span className="kpi-subtext">Tenant & seat changes</span>
-                </div>
-              </div>
-
-              <div className="admin-kpi-card">
-                <div className="kpi-icon-wrap bg-taupe">
-                  <Shield size={20} />
-                </div>
-                <div className="kpi-info">
-                  <span className="kpi-label">SECURITY & ACCESS</span>
-                  <span className="kpi-value">{auditCategoryCounts.security}</span>
-                  <span className="kpi-subtext">Credentials & admin audits</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* STEP 2: Filter & Search Bar */}
-          <div className="admin-step-section">
-            <div className="admin-filter-bar">
-              <div className="admin-search-wrap">
-                <Search size={16} className="search-icon" />
-                <input
-                  type="text"
-                  className="admin-search-input"
-                  placeholder="Search audit logs by event, firm, email or IP..."
-                  value={auditSearch}
-                  onChange={(e) => {
-                    setAuditSearch(e.target.value);
-                    setAuditPage(1);
-                  }}
-                />
-              </div>
-
-              <div className="status-pill-group">
-                <button
-                  type="button"
-                  className={`filter-pill ${auditCategory === 'ALL' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setAuditCategory('ALL');
-                    setAuditPage(1);
-                  }}
-                >
-                  All ({auditCategoryCounts.all})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${auditCategory === 'LOGINS' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setAuditCategory('LOGINS');
-                    setAuditPage(1);
-                  }}
-                >
-                  Logins ({auditCategoryCounts.logins})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${auditCategory === 'COMPANIES' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setAuditCategory('COMPANIES');
-                    setAuditPage(1);
-                  }}
-                >
-                  Firms ({auditCategoryCounts.companies})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${auditCategory === 'SECURITY' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setAuditCategory('SECURITY');
-                    setAuditPage(1);
-                  }}
-                >
-                  Security ({auditCategoryCounts.security})
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* STEP 3: Simple 1-Line Listing Table */}
-          <div className="admin-step-section">
-            <div className="admin-table-card">
-              {auditLogs.length === 0 ? (
-                <div className="admin-empty-state-card">
-                  <div className="admin-empty-icon-wrap">
-                    <History size={32} />
-                  </div>
-                  <h3 className="admin-empty-title">No Audit Logs Recorded</h3>
-                  <p className="admin-empty-desc">
-                    Administrative activities, firm provisioning, and security logins will appear here automatically.
-                  </p>
-                </div>
-              ) : (
                 <>
-                  <table className="admin-table">
-                    <thead>
-                      <tr>
-                        <th>Event</th>
-                        <th>Target</th>
-                        <th>Operated By</th>
-                        <th>IP Address</th>
-                        <th>Time</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paginatedAuditLogs.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="admin-empty-cell">
-                            <div className="admin-empty-state">
-                              <History size={24} />
-                              <h4 className="admin-empty-title">No audit logs matching "{auditSearch}"</h4>
-                              <p className="admin-empty-desc">Try clearing your search query or switching filters.</p>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  setAuditSearch('');
-                                  setAuditCategory('ALL');
-                                  setAuditPage(1);
-                                }}
-                              >
-                                Clear Filters
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : (
-                        paginatedAuditLogs.map((log) => {
-                          const actionMeta = formatAuditAction(log.action);
-                          const targetInfo = resolveAuditTarget(log, companies);
-
-                          return (
-                            <tr key={log.id}>
-                              <td>
-                                <span
-                                  className="plan-name-badge"
-                                  style={{
-                                    color: actionMeta.color,
-                                    backgroundColor: actionMeta.bg,
-                                    borderColor: actionMeta.border,
-                                    fontWeight: 600,
-                                    fontSize: '11.5px',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  {actionMeta.label}
-                                </span>
-                              </td>
-                              <td>
-                                <span style={{ fontWeight: 600, fontSize: '13px', color: '#1E1A17' }}>
-                                  {targetInfo.name}
-                                </span>
-                              </td>
-                              <td>
-                                <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
-                                  {log.operator}
-                                </span>
-                              </td>
-                              <td>
-                                <code
-                                  style={{
-                                    fontSize: '11.5px',
-                                    background: '#F1ECE6',
-                                    padding: '2px 7px',
-                                    borderRadius: '4px',
-                                    color: '#4A5568',
-                                    fontFamily: 'monospace'
-                                  }}
-                                >
-                                  {log.ip || '127.0.0.1'}
-                                </code>
-                              </td>
-                              <td style={{ whiteSpace: 'nowrap' }}>
-                                <span style={{ fontSize: '12px', color: '#7B6F62', fontWeight: 500 }}>
-                                  {log.timestamp}
-                                </span>
-                              </td>
-
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-
-                  {/* Clean Pagination Bar */}
-                  {filteredAuditLogs.length > 0 && (
-                    <div className="audit-table-pagination">
-                      <span className="audit-table-pagination-info">
-                        Showing{' '}
-                        <strong>
-                          {(currentAuditPage - 1) * auditLimit + 1}–
-                          {Math.min(currentAuditPage * auditLimit, filteredAuditLogs.length)}
-                        </strong>{' '}
-                        of <strong>{filteredAuditLogs.length}</strong> events
-                      </span>
-
-                      <div className="audit-table-pagination-actions">
-                        <button
-                          type="button"
-                          className="filter-pill"
-                          disabled={currentAuditPage <= 1}
-                          onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
-                        >
-                          Prev
-                        </button>
-
-                        <div className="audit-page-numbers">
-                          {Array.from({ length: totalAuditPages }, (_, i) => i + 1)
-                            .filter((p) => p === 1 || p === totalAuditPages || Math.abs(p - currentAuditPage) <= 1)
-                            .map((p, idx, arr) => {
-                              const prev = arr[idx - 1];
-                              const showDots = prev && p - prev > 1;
-                              return (
-                                <React.Fragment key={p}>
-                                  {showDots && <span style={{ padding: '0 4px', color: '#7B6F62' }}>…</span>}
-                                  <button
-                                    type="button"
-                                    className={`filter-pill ${p === currentAuditPage ? 'is-active' : ''}`}
-                                    onClick={() => setAuditPage(p)}
-                                    style={{ minWidth: '32px', textAlign: 'center' }}
-                                  >
-                                    {p}
-                                  </button>
-                                </React.Fragment>
-                              );
-                            })}
+                  {/* STEP 1: Overview KPI Metrics Grid */}
+                  <div className="admin-step-section">
+                    <div className="admin-metrics-grid">
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-taupe">
+                          <Building2 size={20} />
                         </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">TOTAL COMPANIES</span>
+                          <span className="kpi-value">{totalTenants}</span>
+                          <span className="kpi-subtext">{activeTenants} active firms</span>
+                        </div>
+                      </div>
 
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-green">
+                          <Users size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">ACTIVE FIRMS</span>
+                          <span className="kpi-value">{activeTenants}</span>
+                          <span className="kpi-subtext">Operating normally</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-copper">
+                          <CreditCard size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">TOTAL SEATS</span>
+                          <span className="kpi-value">{totalSeatsAllotted}</span>
+                          <span className="kpi-subtext">Assigned across firms</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-blue">
+                          <History size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">AUDIT EVENTS</span>
+                          <span className="kpi-value">{auditLogs.length}</span>
+                          <span className="kpi-subtext">Security logs tracked</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* STEP 2: Controls Filter Bar */}
+                  <div className="admin-step-section">
+                    <div className="admin-filter-bar">
+                      <div className="admin-search-wrap">
+                        <Search size={16} className="search-icon" />
+                        <input
+                          type="text"
+                          className="admin-search-input"
+                          placeholder="Search companies..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="status-pill-group">
                         <button
                           type="button"
-                          className="filter-pill"
-                          disabled={currentAuditPage >= totalAuditPages}
-                          onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
+                          className={`filter-pill ${statusFilter === 'all' ? 'is-active' : ''}`}
+                          onClick={() => setStatusFilter('all')}
                         >
-                          Next
+                          All ({companies.length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${statusFilter === 'active' ? 'is-active' : ''}`}
+                          onClick={() => setStatusFilter('active')}
+                        >
+                          Active ({companies.filter((c) => c.status === 'active').length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${statusFilter === 'suspended' ? 'is-active' : ''}`}
+                          onClick={() => setStatusFilter('suspended')}
+                        >
+                          Suspended ({companies.filter((c) => c.status === 'suspended').length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${statusFilter === 'trash' ? 'is-active' : ''}`}
+                          onClick={() => setStatusFilter('trash')}
+                        >
+                          Archived ({companies.filter((c) => c.status === 'deleted').length})
                         </button>
                       </div>
                     </div>
-                  )}
+                  </div>
+
+                  {/* STEP 3: Companies Directory Table or Containerized Empty State */}
+                  <div className="admin-step-section">
+                    <div className="admin-table-card">
+                      {companies.length === 0 ? (
+                        <div className="admin-empty-state-card">
+                          <div className="admin-empty-icon-wrap">
+                            <Building2 size={32} />
+                          </div>
+                          <h3 className="admin-empty-title">No Architecture Firms Registered Yet</h3>
+                          <p className="admin-empty-desc">
+                            Add your first architecture firm to provision their workspace, assign drawing storage, and manage user seats.
+                          </p>
+                          <Button variant="primary" icon={Plus} onClick={() => setCreateModalOpen(true)}>
+                            Add First Company
+                          </Button>
+                        </div>
+                      ) : (
+                        <table className="admin-table">
+                          <thead>
+                            <tr>
+                              <th>Company</th>
+                              <th>Owner</th>
+                              <th>Plan</th>
+                              <th>Seats</th>
+                              <th>Storage</th>
+                              <th>Status</th>
+                              <th style={{ textAlign: 'right' }}>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredCompanies.length === 0 ? (
+                              <tr>
+                                <td colSpan={7} className="admin-empty-cell">
+                                  <div className="admin-empty-state">
+                                    <div className="admin-empty-icon-wrap">
+                                      <Building2 size={24} />
+                                    </div>
+                                    <h4 className="admin-empty-title">No companies matching "{searchQuery}"</h4>
+                                    <p className="admin-empty-desc">
+                                      Try searching with a different company name, owner name, or email.
+                                    </p>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => {
+                                        setSearchQuery('');
+                                        setStatusFilter('all');
+                                      }}
+                                    >
+                                      Clear Filters
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ) : (
+                              filteredCompanies.map((c) => {
+                                const percentUsed = Math.min(Math.round((c.seatsUsed / c.seatLimit) * 100), 100);
+                                const isDeleted = c.status === 'deleted';
+                                const isSuspended = c.status === 'suspended';
+
+                                return (
+                                  <tr key={c.id} className={isDeleted ? 'row-deleted' : isSuspended ? 'row-suspended' : ''}>
+                                    <td>
+                                      <div className="tenant-name-cell">
+                                        <Avatar letter={c.name[0]} size="sm" />
+                                        <div>
+                                          <span className="tenant-firm-name">{c.name}</span>
+                                          {c.legalName && c.legalName !== c.name ? (
+                                            <span className="tenant-sub-label">{c.legalName}</span>
+                                          ) : c.createdAt ? (
+                                            <span className="tenant-sub-label">Joined {c.createdAt}</span>
+                                          ) : null}
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      <div className="owner-cell">
+                                        <span className="owner-name">{c.ownerName}</span>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                          <span className="owner-email">{c.ownerEmail}</span>
+                                          {c.ownerStatus === 'INVITED' && (
+                                            <span
+                                              style={{
+                                                fontSize: '10px',
+                                                fontWeight: 600,
+                                                padding: '1px 6px',
+                                                borderRadius: '4px',
+                                                background: '#FEF3C7',
+                                                color: '#92400E',
+                                                border: '1px solid #FCD34D'
+                                              }}
+                                              title="Owner has not set password yet. Send or resend invite."
+                                            >
+                                              Pending Invite
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      <span className="plan-name-badge">{c.plan}</span>
+                                    </td>
+
+                                    <td>
+                                      <div className="seat-meter-cell">
+                                        <div className="seat-meter-text">
+                                          <strong>{c.seatsUsed}</strong> of {c.seatLimit} seats
+                                        </div>
+                                        <div className="seat-meter-bar-bg">
+                                          <div
+                                            className={`seat-meter-bar-fill ${c.seatsUsed >= c.seatLimit ? 'fill-full' : ''}`}
+                                            style={{ width: `${percentUsed}%` }}
+                                          />
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      <div className="storage-cell">
+                                        <span>{c.storageUsedGb} GB / {c.storageLimitGb} GB</span>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      {c.status === 'active' && (
+                                        <span className="tenant-badge active">
+                                          <CheckCircle2 size={13} /> Active
+                                        </span>
+                                      )}
+                                      {c.status === 'suspended' && (
+                                        <span className="tenant-badge suspended">
+                                          <Ban size={13} /> Suspended
+                                        </span>
+                                      )}
+                                      {c.status === 'deleted' && (
+                                        <span className="tenant-badge in-trash">
+                                          <Trash2 size={13} /> Trash ({c.daysRemaining}d left)
+                                        </span>
+                                      )}
+                                    </td>
+
+                                    <td style={{ textAlign: 'right' }}>
+                                      <div className="admin-actions-cell">
+                                        {!isDeleted ? (
+                                          <Dropdown
+                                            align="right"
+                                            trigger={
+                                              <button
+                                                type="button"
+                                                className="action-icon-btn admin-3dot-btn"
+                                                title="Actions"
+                                                aria-label="Actions"
+                                              >
+                                                <MoreVertical size={16} />
+                                              </button>
+                                            }
+                                          >
+                                            {/* Edit Profile & Owner */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleOpenEditCompany(c)}
+                                            >
+                                              <Edit2 size={15} className="dropdown-item-icon" />
+                                              <span>Edit Studio Profile</span>
+                                            </button>
+
+                                            {/* Resend Owner Invitation Email */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleResendOwnerInvite(c)}
+                                            >
+                                              <Mail size={15} className="dropdown-item-icon" />
+                                              <span>Resend Owner Invite</span>
+                                            </button>
+
+                                            {/* Login As Company (Impersonation) */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => {
+                                                setSelectedCompanyForLogin(c);
+                                                setModalError('');
+                                                setImpersonateModalOpen(true);
+                                              }}
+                                            >
+                                              <LogIn size={15} className="dropdown-item-icon" />
+                                              <span>Login as Company</span>
+                                            </button>
+
+                                            <div className="dropdown-divider" />
+
+                                            {/* Adjust Seat Limit */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => {
+                                                setSelectedCompanyForSeats(c);
+                                                setNewSeatLimit(c.seatLimit);
+                                                setSeatModalOpen(true);
+                                              }}
+                                            >
+                                              <Sliders size={15} className="dropdown-item-icon" />
+                                              <span>Adjust Seat Limit</span>
+                                            </button>
+
+                                            {/* Extend Grace Period */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => {
+                                                setSelectedCompanyForGrace(c);
+                                                setGraceDays(7);
+                                                setGraceReason('Customer grace extension granted by administrator');
+                                                setGraceModalOpen(true);
+                                              }}
+                                            >
+                                              <Clock size={15} className="dropdown-item-icon" />
+                                              <span>Extend Grace Period</span>
+                                            </button>
+
+                                            {/* Grant Complimentary Paid Days */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => {
+                                                setSelectedCompanyForGrant(c);
+                                                setGrantDays(14);
+                                                setGrantReason('Complimentary paid extension granted by administrator');
+                                                setGrantModalOpen(true);
+                                              }}
+                                            >
+                                              <Sparkles size={15} className="dropdown-item-icon" />
+                                              <span>Grant Paid Days</span>
+                                            </button>
+
+                                            {/* Reconcile Seats Counter */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleReconcileSeats(c)}
+                                            >
+                                              <RotateCw size={15} className="dropdown-item-icon" />
+                                              <span>Reconcile Seat Counter</span>
+                                            </button>
+
+                                            {/* Reconcile Storage Quota (Module M1.9) */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleReconcileStorage(c)}
+                                            >
+                                              <HardDrive size={15} className="dropdown-item-icon" />
+                                              <span>Reconcile Storage Quota</span>
+                                            </button>
+
+                                            <div className="dropdown-divider" />
+
+                                            {/* Studio Specific Audit Trail */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleOpenCompanyAuditLogs(c)}
+                                            >
+                                              <History size={15} className="dropdown-item-icon" />
+                                              <span>View Studio Audit Trail</span>
+                                            </button>
+
+                                            {/* Suspend / Reactivate */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleToggleSuspend(c)}
+                                            >
+                                              {isSuspended ? (
+                                                <>
+                                                  <CheckCircle2 size={15} className="dropdown-item-icon" style={{ color: '#16A34A' }} />
+                                                  <span style={{ color: '#16A34A' }}>Reactivate Studio</span>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <Ban size={15} className="dropdown-item-icon" style={{ color: '#D97706' }} />
+                                                  <span style={{ color: '#D97706' }}>Suspend Studio</span>
+                                                </>
+                                              )}
+                                            </button>
+
+                                            <div className="dropdown-divider" />
+
+                                            {/* Soft Delete */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item dropdown-item-danger"
+                                              onClick={() => {
+                                                setSelectedCompanyForDelete(c);
+                                                setConfirmDeleteInput('');
+                                                setDeleteModalOpen(true);
+                                              }}
+                                            >
+                                              <Trash2 size={15} className="dropdown-item-icon" />
+                                              <span>Delete Studio (Trash)</span>
+                                            </button>
+                                          </Dropdown>
+                                        ) : (
+                                          <Dropdown
+                                            align="right"
+                                            trigger={
+                                              <button
+                                                type="button"
+                                                className="action-icon-btn admin-3dot-btn"
+                                                title="Actions"
+                                                aria-label="Actions"
+                                              >
+                                                <MoreVertical size={16} />
+                                              </button>
+                                            }
+                                          >
+                                            {/* Undo Soft Delete */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item"
+                                              onClick={() => handleUndoDelete(c)}
+                                            >
+                                              <RotateCcw size={15} className="dropdown-item-icon" style={{ color: 'var(--info)' }} />
+                                              <span>Restore Firm</span>
+                                            </button>
+
+                                            <div className="dropdown-divider" />
+
+                                            {/* Purge Company Immediately */}
+                                            <button
+                                              type="button"
+                                              className="dropdown-item dropdown-item-danger"
+                                              onClick={() => handlePurgeNow(c)}
+                                            >
+                                              <Trash2 size={15} className="dropdown-item-icon" />
+                                              <span>Purge Permanently</span>
+                                            </button>
+                                          </Dropdown>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              }))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
                 </>
               )}
-            </div>
-          </div>
-        </>
-      )}
 
-      {/* TAB 4: BILLING & SUBSCRIPTIONS (Module M1.6) */}
-      {activeTab === 'plans' && (
-        <SuperAdminBilling
-          companies={companies}
-          onNotification={showNotification}
-        />
-      )}
+              {/* TAB: PLATFORM ADMINS & ACCESS CONTROL */}
+              {activeTab === 'admins' && (
+                <>
+                  {/* Admin KPI Overview */}
+                  <div className="admin-step-section">
+                    <div className="admin-metrics-grid">
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-taupe">
+                          <Users size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">Total Admins</span>
+                          <span className="kpi-value">{admins.length}</span>
+                          <span className="kpi-subtext">Authorized administrators</span>
+                        </div>
+                      </div>
 
-      {/* TAB 5: ADMIN EMAIL OUTBOX (Module M2.1) */}
-      {activeTab === 'outbox' && (
-        <SuperAdminEmailOutbox
-          onNotification={showNotification}
-        />
-      )}
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-green">
+                          <Shield size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">Active Admins</span>
+                          <span className="kpi-value">
+                            {admins.filter((a) => (a.status || 'ACTIVE').toUpperCase() !== 'DISABLED').length}
+                          </span>
+                          <span className="kpi-subtext">Full platform access</span>
+                        </div>
+                      </div>
 
-      {/* TAB 6: EXTERNAL CLIENT PORTAL ACCOUNTS (M2.6) */}
-      {activeTab === 'clients' && (
-        <SuperAdminClientAccounts
-          showToast={(msg, type = 'success') => showNotification(msg, type)}
-        />
-      )}
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-blue">
+                          <KeyRound size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">Authentication</span>
+                          <span className="kpi-value">2FA Protected</span>
+                          <span className="kpi-subtext">Time-based OTP policy</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-copper">
+                          <Activity size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">Access Audit</span>
+                          <span className="kpi-value">Live</span>
+                          <span className="kpi-subtext">All actions logged</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Super Admin Team Directory */}
+                  <div className="admin-step-section">
+                    <div className="admin-table-card">
+                      {admins.length === 0 ? (
+                        <div className="admin-empty-state-card">
+                          <div className="admin-empty-icon-wrap">
+                            <Users size={32} />
+                          </div>
+                          <h3 className="admin-empty-title">No Super Admins Found</h3>
+                          <p className="admin-empty-desc">
+                            Invite trusted administrators to manage companies, adjust seat limits, and audit security events.
+                          </p>
+                          <Button
+                            variant="primary"
+                            icon={Plus}
+                            onClick={() => {
+                              setModalError('');
+                              setAdminModalOpen(true);
+                            }}
+                          >
+                            Invite First Super Admin
+                          </Button>
+                        </div>
+                      ) : (
+                        <table className="admin-table">
+                          <thead>
+                            <tr>
+                              <th>Administrator</th>
+                              <th>Email Address</th>
+                              <th>Role</th>
+                              <th>Account Status</th>
+                              <th>2FA Security</th>
+                              <th style={{ textAlign: 'right' }}>Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {admins.map((admin) => {
+                              const adminId = admin._id || admin.id;
+                              const rawStatus = (admin.status || 'ACTIVE').toUpperCase();
+                              const isDisabled = rawStatus === 'DISABLED';
+                              const isInvited = rawStatus === 'INVITED' || rawStatus === 'PENDING';
+                              const isLocked = Boolean(admin.isLocked || admin.locked);
+                              const is2FA = Boolean(admin.twoFactorEnabled || admin.is2FA);
+
+                              return (
+                                <tr key={adminId} className={isDisabled ? 'row-suspended' : ''}>
+                                  <td>
+                                    <div className="tenant-name-cell">
+                                      <Avatar letter={admin.name ? admin.name[0] : 'A'} size="sm" />
+                                      <div>
+                                        <span className="tenant-firm-name">{admin.name || 'Platform Administrator'}</span>
+                                        <span className="tenant-sub-label">{admin.role === 'SUPER_ADMIN' ? 'Platform Administrator' : 'Administrator'}</span>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className="owner-email" style={{ fontSize: '13px' }}>{admin.email}</span>
+                                  </td>
+                                  <td>
+                                    <span className="plan-name-badge">
+                                      {admin.role || 'SUPER_ADMIN'}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    {isDisabled ? (
+                                      <span className="tenant-badge suspended">
+                                        <Ban size={13} /> Disabled
+                                      </span>
+                                    ) : isLocked ? (
+                                      <span className="tenant-badge in-trash">
+                                        <AlertTriangle size={13} /> Locked
+                                      </span>
+                                    ) : isInvited ? (
+                                      <span className="tenant-badge invited">
+                                        <Mail size={13} /> Invited
+                                      </span>
+                                    ) : (
+                                      <span className="tenant-badge active">
+                                        <CheckCircle2 size={13} /> Active
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td>
+                                    <span className={`tenant-badge ${is2FA ? 'active' : 'suspended'}`}>
+                                      <Shield size={12} /> {is2FA ? 'Enforced' : 'Pending Setup'}
+                                    </span>
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <div className="admin-actions-cell">
+                                      {/* Edit Admin Name (PATCH /admin/admins/{id}) */}
+                                      <button
+                                        type="button"
+                                        className="action-icon-btn"
+                                        title="Edit Administrator Name"
+                                        onClick={() => handleOpenEditAdmin(admin)}
+                                      >
+                                        <Edit2 size={15} />
+                                      </button>
+
+                                      {/* Resend Invite (only if pending/invited) */}
+                                      {isInvited && (
+                                        <button
+                                          type="button"
+                                          className="action-icon-btn"
+                                          title="Resend Invite"
+                                          onClick={() => handleResendAdminInvite(admin)}
+                                        >
+                                          <Mail size={15} />
+                                        </button>
+                                      )}
+
+                                      {/* Unlock Account */}
+                                      {isLocked && (
+                                        <button
+                                          type="button"
+                                          className="action-icon-btn highlight"
+                                          title="Unlock Account"
+                                          onClick={() => handleUnlockAdmin(admin)}
+                                        >
+                                          <Unlock size={15} />
+                                        </button>
+                                      )}
+
+                                      {/* Toggle Disable / Enable */}
+                                      <button
+                                        type="button"
+                                        className={`action-icon-btn ${isDisabled ? 'btn-activate' : 'btn-suspend'}`}
+                                        title={isDisabled ? 'Enable Admin Account' : 'Disable Admin Account'}
+                                        onClick={() => handleToggleDisableAdmin(admin)}
+                                      >
+                                        {isDisabled ? <UserCheck size={15} /> : <UserX size={15} />}
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* TAB 2: PLANS & PRICING */}
+              {activeTab === 'plans' && (
+                <section className="admin-content-section">
+                  <div className="plans-schema-grid">
+                    {/* Free Tier Card */}
+                    <div className="plan-schema-card">
+                      <div className="plan-schema-header">
+                        <span className="plan-kicker">FREE PERMANENT TIER</span>
+                        <h3 className="plan-title">Architect Studio Free</h3>
+                        <div className="plan-price-wrap">
+                          <span className="plan-currency">₹</span>
+                          <span className="plan-amount">0</span>
+                          <span className="plan-period">/ month forever</span>
+                        </div>
+                      </div>
+
+                      <div className="plan-specs-list">
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text"><strong>10 Users Free</strong> permanent allocation</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text"><strong>5 GB</strong> private S3 cloud storage</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">Unlimited Architectural Projects & Tasks</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">Drawing Approval & Revision Tracking (R0, R1, R2)</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">External Unique Code Portal for Clients & Vendors</span>
+                        </div>
+                      </div>
+
+                      <div className="plan-footer-note">
+                        <strong>Rule:</strong> Removing a member frees the seat immediately (e.g. 10 → 9), allowing another member to be added without any charge.
+                      </div>
+                    </div>
+
+                    {/* Pro Tier Card */}
+                    <div className="plan-schema-card featured">
+                      <div className="plan-featured-tag">
+                        <Sparkles size={12} />
+                        RECOMMENDED EXPANSION
+                      </div>
+                      <div className="plan-schema-header">
+                        <span className="plan-kicker">COMMERCIAL ADD-ON TIER</span>
+                        <h3 className="plan-title">Studio Pro Tier</h3>
+                        <div className="plan-price-wrap">
+                          <span className="plan-currency">₹</span>
+                          <span className="plan-amount">500</span>
+                          <span className="plan-period">/ additional seat / month</span>
+                        </div>
+                        <div className="plan-sub-price">
+                          ₹375 / seat / month (billed annually — 25% discount)
+                        </div>
+                      </div>
+
+                      <div className="plan-specs-list">
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text"><strong>10 Free Seats</strong> + Scalable Extra Seats</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text"><strong>100 GB</strong> High-Speed Cloud Storage</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">Financials: Project P&L, Claims & BOQ Approvals</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">Automated Razorpay GST Invoices & Webhook Sync</span>
+                        </div>
+                        <div className="plan-feature-item">
+                          <div className="plan-feature-check">
+                            <Check size={12} strokeWidth={2.6} />
+                          </div>
+                          <span className="plan-feature-text">Priority Architecture Support & Daily Auto Backup</span>
+                        </div>
+                      </div>
+
+                      <div className="plan-footer-note">
+                        <strong>Notice:</strong> 11th user onwards prompts automated upgrade or manual Super Admin seat allocation.
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* TAB 3: AUDIT & SECURITY LOGS (SIMPLE 1-LINE LISTING) */}
+              {activeTab === 'audit' && (
+                <>
+                  {/* STEP 1: Audit KPI Overview */}
+                  <div className="admin-step-section">
+                    <div className="admin-metrics-grid">
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-blue">
+                          <History size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">TOTAL AUDIT LOGS</span>
+                          <span className="kpi-value">{auditLogs.length}</span>
+                          <span className="kpi-subtext">All events tracked</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-green">
+                          <LogIn size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">ADMIN LOGINS</span>
+                          <span className="kpi-value">{auditCategoryCounts.logins}</span>
+                          <span className="kpi-subtext">Authentication events</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-copper">
+                          <Building2 size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">FIRM OPERATIONS</span>
+                          <span className="kpi-value">{auditCategoryCounts.companies}</span>
+                          <span className="kpi-subtext">Tenant & seat changes</span>
+                        </div>
+                      </div>
+
+                      <div className="admin-kpi-card">
+                        <div className="kpi-icon-wrap bg-taupe">
+                          <Shield size={20} />
+                        </div>
+                        <div className="kpi-info">
+                          <span className="kpi-label">SECURITY & ACCESS</span>
+                          <span className="kpi-value">{auditCategoryCounts.security}</span>
+                          <span className="kpi-subtext">Credentials & admin audits</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* STEP 2: Filter & Search Bar */}
+                  <div className="admin-step-section">
+                    <div className="admin-filter-bar">
+                      <div className="admin-search-wrap">
+                        <Search size={16} className="search-icon" />
+                        <input
+                          type="text"
+                          className="admin-search-input"
+                          placeholder="Search audit logs by event, firm, email or IP..."
+                          value={auditSearch}
+                          onChange={(e) => {
+                            setAuditSearch(e.target.value);
+                            setAuditPage(1);
+                          }}
+                        />
+                      </div>
+
+                      <div className="status-pill-group">
+                        <button
+                          type="button"
+                          className={`filter-pill ${auditCategory === 'ALL' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setAuditCategory('ALL');
+                            setAuditPage(1);
+                          }}
+                        >
+                          All ({auditCategoryCounts.all})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${auditCategory === 'LOGINS' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setAuditCategory('LOGINS');
+                            setAuditPage(1);
+                          }}
+                        >
+                          Logins ({auditCategoryCounts.logins})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${auditCategory === 'COMPANIES' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setAuditCategory('COMPANIES');
+                            setAuditPage(1);
+                          }}
+                        >
+                          Firms ({auditCategoryCounts.companies})
+                        </button>
+                        <button
+                          type="button"
+                          className={`filter-pill ${auditCategory === 'SECURITY' ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setAuditCategory('SECURITY');
+                            setAuditPage(1);
+                          }}
+                        >
+                          Security ({auditCategoryCounts.security})
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* STEP 3: Simple 1-Line Listing Table */}
+                  <div className="admin-step-section">
+                    <div className="admin-table-card">
+                      {auditLogs.length === 0 ? (
+                        <div className="admin-empty-state-card">
+                          <div className="admin-empty-icon-wrap">
+                            <History size={32} />
+                          </div>
+                          <h3 className="admin-empty-title">No Audit Logs Recorded</h3>
+                          <p className="admin-empty-desc">
+                            Administrative activities, firm provisioning, and security logins will appear here automatically.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th>Event</th>
+                                <th>Target</th>
+                                <th>Operated By</th>
+                                <th>IP Address</th>
+                                <th>Time</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {paginatedAuditLogs.length === 0 ? (
+                                <tr>
+                                  <td colSpan={5} className="admin-empty-cell">
+                                    <div className="admin-empty-state">
+                                      <History size={24} />
+                                      <h4 className="admin-empty-title">No audit logs matching "{auditSearch}"</h4>
+                                      <p className="admin-empty-desc">Try clearing your search query or switching filters.</p>
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => {
+                                          setAuditSearch('');
+                                          setAuditCategory('ALL');
+                                          setAuditPage(1);
+                                        }}
+                                      >
+                                        Clear Filters
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ) : (
+                                paginatedAuditLogs.map((log) => {
+                                  const actionMeta = formatAuditAction(log.action);
+                                  const targetInfo = resolveAuditTarget(log, companies);
+
+                                  return (
+                                    <tr key={log.id}>
+                                      <td>
+                                        <span
+                                          className="plan-name-badge"
+                                          style={{
+                                            color: actionMeta.color,
+                                            backgroundColor: actionMeta.bg,
+                                            borderColor: actionMeta.border,
+                                            fontWeight: 600,
+                                            fontSize: '11.5px',
+                                            whiteSpace: 'nowrap'
+                                          }}
+                                        >
+                                          {actionMeta.label}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <span style={{ fontWeight: 600, fontSize: '13px', color: '#1E1A17' }}>
+                                          {targetInfo.name}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <span style={{ fontSize: '12.5px', color: '#7B6F62' }}>
+                                          {log.operator}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <code
+                                          style={{
+                                            fontSize: '11.5px',
+                                            background: '#F1ECE6',
+                                            padding: '2px 7px',
+                                            borderRadius: '4px',
+                                            color: '#4A5568',
+                                            fontFamily: 'monospace'
+                                          }}
+                                        >
+                                          {log.ip || '127.0.0.1'}
+                                        </code>
+                                      </td>
+                                      <td style={{ whiteSpace: 'nowrap' }}>
+                                        <span style={{ fontSize: '12px', color: '#7B6F62', fontWeight: 500 }}>
+                                          {log.timestamp}
+                                        </span>
+                                      </td>
+
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+
+                          {/* Clean Pagination Bar */}
+                          {filteredAuditLogs.length > 0 && (
+                            <div className="audit-table-pagination">
+                              <span className="audit-table-pagination-info">
+                                Showing{' '}
+                                <strong>
+                                  {(currentAuditPage - 1) * auditLimit + 1}–
+                                  {Math.min(currentAuditPage * auditLimit, filteredAuditLogs.length)}
+                                </strong>{' '}
+                                of <strong>{filteredAuditLogs.length}</strong> events
+                              </span>
+
+                              <div className="audit-table-pagination-actions">
+                                <button
+                                  type="button"
+                                  className="filter-pill"
+                                  disabled={currentAuditPage <= 1}
+                                  onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                                >
+                                  Prev
+                                </button>
+
+                                <div className="audit-page-numbers">
+                                  {Array.from({ length: totalAuditPages }, (_, i) => i + 1)
+                                    .filter((p) => p === 1 || p === totalAuditPages || Math.abs(p - currentAuditPage) <= 1)
+                                    .map((p, idx, arr) => {
+                                      const prev = arr[idx - 1];
+                                      const showDots = prev && p - prev > 1;
+                                      return (
+                                        <React.Fragment key={p}>
+                                          {showDots && <span style={{ padding: '0 4px', color: '#7B6F62' }}>…</span>}
+                                          <button
+                                            type="button"
+                                            className={`filter-pill ${p === currentAuditPage ? 'is-active' : ''}`}
+                                            onClick={() => setAuditPage(p)}
+                                            style={{ minWidth: '32px', textAlign: 'center' }}
+                                          >
+                                            {p}
+                                          </button>
+                                        </React.Fragment>
+                                      );
+                                    })}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className="filter-pill"
+                                  disabled={currentAuditPage >= totalAuditPages}
+                                  onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
+                                >
+                                  Next
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* TAB 4: BILLING & SUBSCRIPTIONS (Module M1.6) */}
+              {activeTab === 'plans' && (
+                <SuperAdminBilling
+                  companies={companies}
+                  onNotification={showNotification}
+                />
+              )}
+
+              {/* TAB 5: ADMIN EMAIL OUTBOX (Module M2.1) */}
+              {activeTab === 'outbox' && (
+                <SuperAdminEmailOutbox
+                  onNotification={showNotification}
+                />
+              )}
+
+              {/* TAB 6: EXTERNAL CLIENT PORTAL ACCOUNTS (M2.6) */}
+              {activeTab === 'clients' && (
+                <SuperAdminClientAccounts
+                  showToast={(msg, type = 'success') => showNotification(msg, type)}
+                />
+              )}
             </>
           )}
         </main>
-  </div>
+      </div>
 
       {/* MODAL 1: REGISTER NEW COMPANY */}
       <Modal

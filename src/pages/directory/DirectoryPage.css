@@ -639,7 +639,7 @@
 }
 
 .directory-modal-body {
-  padding: 18px 22px;
+  padding: 16px 22px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -658,7 +658,7 @@
 }
 
 .directory-modal-footer {
-  padding: 14px 22px;
+  padding: 12px 22px;
   border-top: 1px solid #E8E3DB;
   background: #FAF8F5;
   display: flex;
@@ -1113,19 +1113,27 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 1px solid #E5DFD5;
-  background: #FAF8F5;
+  border: none;
+  background: transparent;
   color: #5A524A;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  transition: color 0.15s ease;
 }
 
 .acvc-row-dots-btn:hover {
-  background: #FFFFFF;
-  border-color: #B89A74;
+  background: transparent;
+  border: none;
   color: #1E1A17;
+}
+
+.acvc-row-dots-btn:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .project-linked-client-card,
@@ -1170,7 +1178,8 @@
 .form-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  align-items: end;
+  gap: 14px 16px;
 }
 
 @media (max-width: 600px) {
@@ -1189,6 +1198,7 @@
   font-size: 12.5px;
   font-weight: 600;
   color: #3A332C;
+  min-height: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1262,9 +1272,9 @@
 .dir-whatsapp-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 6px 10px;
+  gap: 6px;
+  margin-top: 0;
+  padding: 2px 8px;
   border-radius: 8px;
   border: 1px solid #E8E3DB;
   background: #FAF8F5;
@@ -1298,9 +1308,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid #E2DBD0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #FAF8F5;
 }
 
@@ -1313,9 +1323,9 @@
 .dir-trade-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 6px;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
   border: 1px solid #DFD7CB;
   background: #FFFFFF;
   color: #4A423A;

@@ -21,7 +21,7 @@ export const taskService = {
       const body = res?.data || res;
       const list = Array.isArray(body)
         ? body
-        : body?.data?.tasks || body?.tasks || body?.data || [];
+        : body?.data?.items || body?.items || body?.data?.tasks || body?.tasks || body?.data || [];
       const meta = body?.meta || body?.data?.meta || body?.data?.pagination || body?.pagination;
       return {
         data: list,
@@ -48,7 +48,7 @@ export const taskService = {
       const body = res?.data || res;
       const list = Array.isArray(body)
         ? body
-        : body?.data?.tasks || body?.tasks || body?.data || [];
+        : body?.data?.items || body?.items || body?.data?.tasks || body?.tasks || body?.data || [];
       const meta = body?.meta || body?.data?.meta || body?.data?.pagination || body?.pagination;
       return {
         data: list,
@@ -277,7 +277,7 @@ export const taskService = {
       const body = res?.data || res;
       const list = Array.isArray(body)
         ? body
-        : body?.data?.tasks || body?.tasks || body?.data || [];
+        : body?.data?.items || body?.items || body?.data?.tasks || body?.tasks || body?.data || [];
       return {
         data: list,
         pagination: body?.data?.pagination || body?.pagination || { page: 1, limit: 20, total: list.length }

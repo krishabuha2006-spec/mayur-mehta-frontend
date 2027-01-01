@@ -1,12 +1,16 @@
 /* =========================================================================
-   SuperAdminEmailOutbox.css - Mayur Mehta Design Luxury Architecture Theme
-   Palette: Primary Taupe (#7B6F62), Warm Beige (#E8E3DB), Stone (#B7AFA6), Charcoal (#1E1A17)
+   SuperAdminEmailOutbox.css - Studio Frosted Glass Theme
+   Matches SuperAdminPage & DashboardPage alabaster glass tokens exactly
    ========================================================================= */
 
 .admin-outbox-suite {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   font-family: var(--font-family-base, 'Plus Jakarta Sans', sans-serif);
 }
 
@@ -17,10 +21,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .admin-outbox-title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   margin: 0;
   display: flex;
@@ -34,168 +41,206 @@
 }
 
 .admin-outbox-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
   color: var(--text-secondary, #7B6F62);
 }
 
-/* Metrics / Stat Cards */
+/* Metrics / Stat Cards — Strict 6-column responsive grid, zero overflow */
 .admin-outbox-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1280px) {
+  .admin-outbox-metrics-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-outbox-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .admin-outbox-stat-card {
-  padding: 16px 18px;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  padding: 15px 16px;
   border-radius: 12px;
-  background-color: var(--surface, #FFFFFF);
-  border: 1px solid var(--border, #E8E3DB);
-  box-shadow: 0 1px 3px rgba(42, 36, 29, 0.04);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  background: var(--glass-bg, linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(235, 226, 212, 0.22) 100%));
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid var(--glass-border, rgba(107, 91, 75, 0.16));
+  border-top: 1px solid var(--glass-rim-top, rgba(255, 255, 255, 0.94));
+  border-left: 1px solid var(--glass-rim-left, rgba(255, 255, 255, 0.82));
+  box-shadow: var(--glass-shadow, 0 4px 14px rgba(62, 50, 38, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.92));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease,
+    border-color 0.24s ease;
+  animation: outboxCardRise 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(1) { animation-delay: 0.04s; }
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(2) { animation-delay: 0.09s; }
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(3) { animation-delay: 0.14s; }
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(4) { animation-delay: 0.19s; }
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(5) { animation-delay: 0.24s; }
+.admin-outbox-metrics-grid .admin-outbox-stat-card:nth-child(6) { animation-delay: 0.29s; }
+
 .admin-outbox-stat-card:hover {
-  transform: translateY(-1px);
-  border-color: #B89A74;
-  box-shadow: 0 4px 12px rgba(42, 36, 29, 0.08);
+  transform: translateY(-2px);
+  border-color: rgba(107, 91, 75, 0.26);
+  box-shadow: 0 10px 24px rgba(62, 50, 38, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 .admin-outbox-stat-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   margin-bottom: 10px;
 }
 
 .admin-outbox-stat-label {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10.5px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted, #8C8277);
+  letter-spacing: 0.045em;
+  color: #7B6F62;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .admin-outbox-stat-icon-wrap {
   width: 28px;
   height: 28px;
   border-radius: 8px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-outbox-stat-card:hover .admin-outbox-stat-icon-wrap {
+  transform: scale(1.08) rotate(-2deg);
 }
 
 .admin-outbox-stat-icon-wrap.pending {
-  background-color: #FAF0E6;
-  color: #C48A22;
+  background-color: rgba(196, 138, 34, 0.12);
+  color: #A06D14;
 }
 
 .admin-outbox-stat-icon-wrap.sending {
-  background-color: #F4EFEB;
+  background-color: rgba(123, 111, 98, 0.12);
   color: #7B6F62;
 }
 
 .admin-outbox-stat-icon-wrap.sent {
-  background-color: #EBF7F0;
+  background-color: rgba(45, 122, 79, 0.12);
   color: #2D7A4F;
 }
 
 .admin-outbox-stat-icon-wrap.failed {
-  background-color: #FDF2F0;
-  color: #C0392B;
+  background-color: rgba(192, 57, 43, 0.12);
+  color: #B5483A;
 }
 
 .admin-outbox-stat-icon-wrap.cancelled {
-  background-color: #F5F2EC;
-  color: #8C8277;
+  background-color: rgba(140, 130, 119, 0.12);
+  color: #7B6F62;
 }
 
 .admin-outbox-stat-icon-wrap.throughput {
-  background-color: #F4EFEB;
+  background-color: rgba(123, 111, 98, 0.12);
   color: #7B6F62;
 }
 
 .admin-outbox-stat-value {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
   color: #1E1A17;
+  font-variant-numeric: tabular-nums;
 }
 
-.admin-outbox-stat-value.pending {
-  color: #8C4B18;
-}
-
-.admin-outbox-stat-value.sending {
-  color: #5A4C3D;
-}
-
-.admin-outbox-stat-value.sent {
-  color: #145E36;
-}
-
-.admin-outbox-stat-value.failed {
-  color: #9E2619;
-}
-
-.admin-outbox-stat-value.cancelled {
-  color: #7B6F62;
-}
+.admin-outbox-stat-value.pending { color: #8C4B18; }
+.admin-outbox-stat-value.sending { color: #5A4C3D; }
+.admin-outbox-stat-value.sent { color: #145E36; }
+.admin-outbox-stat-value.failed { color: #9E2619; }
+.admin-outbox-stat-value.cancelled { color: #7B6F62; }
 
 .admin-outbox-stat-value.throughput {
   font-size: 19px;
-  margin-top: 3px;
 }
 
-/* Filters & Search Toolbar */
+/* Filters & Search Toolbar — Frosted Glass */
 .admin-outbox-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 12px 16px;
-  background-color: var(--surface, #FFFFFF);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: var(--glass-bg-soft, linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, rgba(238, 230, 218, 0.26) 100%));
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
   border-radius: 12px;
-  border: 1px solid var(--border, #E8E3DB);
-  box-shadow: 0 1px 3px rgba(42, 36, 29, 0.04);
+  border: 1px solid var(--glass-border, rgba(107, 91, 75, 0.16));
+  border-top: 1px solid var(--glass-rim-top, rgba(255, 255, 255, 0.94));
+  box-shadow: var(--glass-shadow-sm, 0 6px 18px rgba(62, 50, 38, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92));
+  animation: outboxPanelReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
 .admin-outbox-filter-pills {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .admin-outbox-pill-btn {
-  padding: 6px 14px;
-  font-size: 12px;
+  padding: 6px 12px;
+  font-size: 11.5px;
   border-radius: 8px;
-  border: 1px solid var(--border, #E8E3DB);
-  background-color: var(--bg, #FAF8F5);
-  color: var(--text-secondary, #7B6F62);
+  border: 1px solid transparent;
+  background: transparent;
+  color: #6B5F53;
   cursor: pointer;
   font-weight: 600;
-  transition: all 0.16s ease;
-  outline: none;
+  letter-spacing: 0.02em;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  outline: none !important;
 }
 
 .admin-outbox-pill-btn:hover {
-  background-color: #FFFFFF;
-  border-color: #B89A74;
+  background-color: rgba(255, 255, 255, 0.52);
   color: #1E1A17;
 }
 
 .admin-outbox-pill-btn.is-active {
-  background: var(--primary, #7B6F62);
-  border-color: var(--primary, #7B6F62);
-  color: #FFFFFF;
-  box-shadow: 0 2px 6px rgba(123, 111, 98, 0.25);
+  background: #FFFFFF;
+  color: #1E1A17;
+  box-shadow: 0 1px 4px rgba(41, 37, 33, 0.09);
+  border-color: rgba(107, 91, 75, 0.12);
 }
 
 .admin-outbox-search-wrap {
   position: relative;
-  width: 290px;
+  width: 260px;
+  max-width: 100%;
+  flex-shrink: 1;
 }
 
 .admin-outbox-search-icon {
@@ -209,11 +254,11 @@
 
 .admin-outbox-search-input {
   width: 100%;
-  padding: 8px 12px 8px 34px;
+  padding: 7px 12px 7px 34px;
   font-size: 13px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #E8E3DB);
-  background-color: var(--bg, #FAF8F5);
+  border-radius: 9px;
+  border: 1px solid rgba(107, 91, 75, 0.16);
+  background-color: rgba(255, 255, 255, 0.6);
   color: var(--text-primary, #1E1A17);
   outline: none;
   transition: all 0.16s ease;
@@ -222,62 +267,96 @@
 }
 
 .admin-outbox-search-input:focus {
-  background-color: #FFFFFF;
-  border-color: #B89A74;
-  box-shadow: 0 0 0 3px rgba(184, 154, 116, 0.15);
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: #7B6F62;
+  box-shadow: 0 0 0 3px rgba(123, 111, 98, 0.14);
 }
 
-/* Outbox Table */
+/* Outbox Table — Frosted Glass Card with safe horizontal scroll */
 .admin-outbox-table-card {
-  background-color: var(--surface, #FFFFFF);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--glass-bg, linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(235, 226, 212, 0.22) 100%));
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border-radius: 12px;
-  border: 1px solid var(--border, #E8E3DB);
-  box-shadow: 0 1px 3px rgba(42, 36, 29, 0.04);
-  overflow: hidden;
+  border: 1px solid var(--glass-border, rgba(107, 91, 75, 0.16));
+  border-top: 1px solid var(--glass-rim-top, rgba(255, 255, 255, 0.94));
+  border-left: 1px solid var(--glass-rim-left, rgba(255, 255, 255, 0.82));
+  box-shadow: var(--glass-shadow, 0 12px 32px rgba(62, 50, 38, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.92));
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  animation: outboxPanelReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
 }
 
 .admin-outbox-table {
   width: 100%;
+  min-width: 720px;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
+  background-color: transparent;
 }
 
 .admin-outbox-table thead tr {
-  background-color: var(--bg, #FAF8F5);
-  border-bottom: 1px solid var(--border, #E8E3DB);
+  background: rgba(107, 91, 75, 0.03);
+  border-bottom: 1px solid rgba(107, 91, 75, 0.12);
 }
 
 .admin-outbox-table th {
-  padding: 12px 16px;
+  padding: 13px 16px;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-secondary, #7B6F62);
+  white-space: nowrap;
+}
+
+.admin-outbox-table th:last-child,
+.admin-outbox-table td:last-child {
+  text-align: right;
+  padding-right: 18px;
 }
 
 .admin-outbox-table tbody tr {
-  border-bottom: 1px solid #F5F1EB;
+  background-color: transparent;
+  border-bottom: 1px solid rgba(107, 91, 75, 0.09);
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.16s ease;
+  animation: outboxRowSlide 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.admin-outbox-table tbody tr:hover {
-  background-color: #FDFBF7;
+.admin-outbox-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.admin-outbox-table tbody tr:nth-child(1) { animation-delay: 0.24s; }
+.admin-outbox-table tbody tr:nth-child(2) { animation-delay: 0.29s; }
+.admin-outbox-table tbody tr:nth-child(3) { animation-delay: 0.34s; }
+.admin-outbox-table tbody tr:nth-child(4) { animation-delay: 0.39s; }
+.admin-outbox-table tbody tr:nth-child(5) { animation-delay: 0.44s; }
+.admin-outbox-table tbody tr:nth-child(n+6) { animation-delay: 0.48s; }
+
+.admin-outbox-table tbody tr:hover td {
+  background-color: rgba(255, 255, 255, 0.44);
 }
 
 .admin-outbox-table td {
-  padding: 12px 16px;
+  padding: 13px 16px;
   vertical-align: middle;
+  background-color: transparent;
 }
 
 .admin-outbox-avatar {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background-color: #F4EFEB;
-  color: #7B6F62;
+  background-color: rgba(123, 111, 98, 0.12);
+  color: #5C4E40;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -288,13 +367,13 @@
 
 .admin-outbox-template-tag {
   display: inline-block;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 5px;
-  background-color: #FAF8F5;
-  border: 1px solid #E8E3DB;
-  color: #7B6F62;
+  background-color: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(107, 91, 75, 0.14);
+  color: #6B5F53;
   margin-top: 3px;
   font-family: monospace;
 }
@@ -313,7 +392,7 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background-color: #F4EFEB;
+  background-color: rgba(123, 111, 98, 0.12);
   color: #7B6F62;
   display: flex;
   align-items: center;
@@ -341,8 +420,52 @@
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-top: 1px solid var(--border, #E8E3DB);
+  border-top: 1px solid rgba(107, 91, 75, 0.1);
   font-size: 12.5px;
   color: var(--text-secondary, #7B6F62);
-  background-color: var(--bg, #FAF8F5);
+  background: rgba(107, 91, 75, 0.02);
+}
+
+/* Animations */
+@keyframes outboxCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes outboxPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes outboxRowSlide {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-outbox-stat-card,
+  .admin-outbox-toolbar,
+  .admin-outbox-table-card,
+  .admin-outbox-table tbody tr {
+    animation: none !important;
+    transition: none !important;
+  }
 }

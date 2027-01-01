@@ -2960,7 +2960,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                       const isMenuOpen = menuThreadId === thread.id;
                       const isRenaming = renamingId === thread.id;
                       const isConfirmDel = confirmDeleteId === thread.id;
-                      const msgCount = (thread.messages || []).length;
+                      const msgCount = (thread.messages || []).length || Number(thread.messageCount || thread.msgCount || 0);
                       const timeStr = thread.updatedAt
                         ? new Date(thread.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
                         : '';
@@ -3009,8 +3009,7 @@ export function VoiceAssistantWidget({ mode = 'floating' }) {
                               </span>
                             )}
                             <span className="sa-ed-row-meta">
-                              {msgCount} {msgCount === 1 ? 'msg' : 'msgs'}
-                              {timeStr ? ` · ${timeStr}` : ''}
+                              {msgCount > 0 ? `${msgCount} ${msgCount === 1 ? 'msg' : 'msgs'}${timeStr ? ` · ${timeStr}` : ''}` : (timeStr || 'New')}
                             </span>
                           </div>
                           <div className="sa-ed-menu-wrap" onClick={(e) => e.stopPropagation()}>

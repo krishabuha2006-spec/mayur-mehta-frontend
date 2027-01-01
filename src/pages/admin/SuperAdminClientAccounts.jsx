@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   RefreshCw,
@@ -9,15 +9,20 @@ import {
   Building2,
   Mail,
   Phone,
-  ShieldAlert
+  ShieldAlert,
+  Users,
+  ShieldCheck,
+  Ban
 } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
+import { Avatar } from '../../components/common/Avatar/Avatar';
 import { extractErrorMessage } from '../../utils/errorHandler';
 import { formatDate } from '../../utils/formatDate';
+import './SuperAdminPage.css';
 
 export function SuperAdminClientAccounts({ showToast }) {
   const [accounts, setAccounts] = useState([]);
@@ -50,6 +55,19 @@ export function SuperAdminClientAccounts({ showToast }) {
   useEffect(() => {
     fetchAccounts();
   }, [fetchAccounts]);
+
+  const stats = useMemo(() => {
+    let active = 0;
+    let disabled = 0;
+    let totalLinks = 0;
+    accounts.forEach((acc) => {
+      const isDisabled = acc.status === 'DISABLED' || acc.isDisabled;
+      if (isDisabled) disabled++;
+      else active++;
+      totalLinks += acc.linksCount ?? acc.connectedFirmsCount ?? (Array.isArray(acc.links) ? acc.links.length : 0);
+    });
+    return { total: accounts.length, active, disabled, totalLinks };
+  }, [accounts]);
 
   const handleInspect = async (acc) => {
     const id = acc._id || acc.id;
@@ -113,137 +131,202 @@ export function SuperAdminClientAccounts({ showToast }) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-          padding: '14px 16px',
-          background: '#FFFFFF',
-          border: '1px solid #E5DFD5',
-          borderRadius: '12px'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '240px' }}>
-          <Search size={16} color="#7B6F62" />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', width: '100%', minWidth: 0 }}>
+      {/* KPI Summary Cards — Exact Studio Frosted Glass Match */}
+      <div className="admin-metrics-grid">
+        <div className="admin-kpi-card">
+          <div className="kpi-icon-wrap bg-taupe">
+            <Users size={20} />
+          </div>
+          <div className="kpi-info">
+            <span className="kpi-label">Total Clients</span>
+            <span className="kpi-value">{stats.total}</span>
+            <span className="kpi-subtext">Portal user accounts</span>
+          </div>
+        </div>
+
+        <div className="admin-kpi-card">
+          <div className="kpi-icon-wrap bg-green">
+            <ShieldCheck size={20} />
+          </div>
+          <div className="kpi-info">
+            <span className="kpi-label">Active Clients</span>
+            <span className="kpi-value">{stats.active}</span>
+            <span className="kpi-subtext">Currently enabled</span>
+          </div>
+        </div>
+
+        <div className="admin-kpi-card">
+          <div className="kpi-icon-wrap bg-copper">
+            <Ban size={20} />
+          </div>
+          <div className="kpi-info">
+            <span className="kpi-label">Disabled</span>
+            <span className="kpi-value">{stats.disabled}</span>
+            <span className="kpi-subtext">Access revoked</span>
+          </div>
+        </div>
+
+        <div className="admin-kpi-card">
+          <div className="kpi-icon-wrap bg-blue">
+            <Building2 size={20} />
+          </div>
+          <div className="kpi-info">
+            <span className="kpi-label">Connected Studios</span>
+            <span className="kpi-value">{stats.totalLinks}</span>
+            <span className="kpi-subtext">Active firm links</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar — Search Icon Cleanly Inside Input */}
+      <div className="admin-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+        <div className="admin-search-wrap" style={{ minWidth: '240px', maxWidth: '460px' }}>
+          <Search size={16} className="search-icon" />
           <input
             type="text"
+            className="admin-search-input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search client name, email, or phone..."
-            style={{
-              flex: 1,
-              border: '1px solid #E5DFD5',
-              borderRadius: '8px',
-              padding: '8px 12px',
-              fontSize: '13px',
-              color: '#1E1A17',
-              background: '#FAF8F5'
-            }}
           />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{
-              border: '1px solid #E5DFD5',
-              borderRadius: '8px',
-              padding: '8px 12px',
-              fontSize: '13px',
-              color: '#1E1A17',
-              background: '#FFFFFF'
-            }}
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="DISABLED">Disabled</option>
-            <option value="LOCKED">Locked</option>
-          </select>
         </div>
-        <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchAccounts} disabled={loading}>
-          Refresh
-        </Button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div className="status-pill-group">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'ACTIVE', label: 'Active' },
+              { key: 'DISABLED', label: 'Disabled' },
+              { key: 'LOCKED', label: 'Locked' }
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`filter-pill ${statusFilter === item.key ? 'is-active' : ''}`}
+                onClick={() => setStatusFilter(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <Button size="sm" variant="secondary" icon={RefreshCw} onClick={fetchAccounts} disabled={loading}>
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      <div
-        style={{
-          background: '#FFFFFF',
-          border: '1px solid #E5DFD5',
-          borderRadius: '12px',
-          overflowX: 'auto'
-        }}
-      >
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+      {/* Data Table — Exact Studio Frosted Glass Table */}
+      <div className="admin-table-card" style={{ overflowX: 'auto' }}>
+        <table className="admin-table">
           <thead>
-            <tr style={{ background: '#FAF8F5', borderBottom: '1px solid #E5DFD5', color: '#7B6F62', fontSize: '11.5px', textTransform: 'uppercase' }}>
-              <th style={{ padding: '12px 14px' }}>Client Account</th>
-              <th style={{ padding: '12px 14px' }}>Contact</th>
-              <th style={{ padding: '12px 14px' }}>Status</th>
-              <th style={{ padding: '12px 14px' }}>Connected Studios</th>
-              <th style={{ padding: '12px 14px' }}>Created</th>
-              <th style={{ padding: '12px 14px', textAlign: 'right' }}>Actions</th>
+            <tr>
+              <th>Client Account</th>
+              <th>Contact</th>
+              <th>Status</th>
+              <th>Connected Studios</th>
+              <th>Created</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} style={{ padding: '28px', textAlign: 'center', color: '#7B6F62' }}>
+                <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: '#7B6F62' }}>
                   Loading external client portal accounts...
                 </td>
               </tr>
             ) : accounts.length === 0 ? (
               <tr>
-                <td colSpan={6} style={{ padding: '28px', textAlign: 'center', color: '#7B6F62' }}>
+                <td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: '#7B6F62' }}>
                   No client portal accounts found.
                 </td>
               </tr>
             ) : (
               accounts.map((acc) => {
                 const id = acc._id || acc.id;
+                const displayName = acc.name || acc.fullName || 'Client User';
                 const isDisabled = acc.status === 'DISABLED' || acc.isDisabled;
                 const isLocked = acc.isLocked || acc.status === 'LOCKED';
                 const busy = actionId === id;
                 const linkCount = acc.linksCount ?? acc.connectedFirmsCount ?? (Array.isArray(acc.links) ? acc.links.length : 0);
 
                 return (
-                  <tr key={id} style={{ borderBottom: '1px solid #F1ECE4' }}>
-                    <td style={{ padding: '12px 14px' }}>
-                      <div style={{ fontWeight: 600, color: '#1E1A17' }}>{acc.name || acc.fullName || 'Client User'}</div>
-                      <div style={{ fontSize: '11.5px', color: '#7B6F62' }}>{acc.email}</div>
+                  <tr key={id}>
+                    <td>
+                      <div className="tenant-name-cell">
+                        <Avatar name={displayName} size="sm" />
+                        <div>
+                          <span className="tenant-firm-name">{displayName}</span>
+                          <span className="tenant-sub-label">{acc.email}</span>
+                        </div>
+                      </div>
                     </td>
-                    <td style={{ padding: '12px 14px', color: '#4A4036' }}>{acc.phone || '—'}</td>
-                    <td style={{ padding: '12px 14px' }}>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <td style={{ color: '#4A4036', fontVariantNumeric: 'tabular-nums' }}>
+                      {acc.phone || '—'}
+                    </td>
+                    <td>
+                      <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap' }}>
                         <Badge variant={isDisabled ? 'danger' : 'success'}>
-                          {isDisabled ? 'Disabled' : (acc.status || 'Active')}
+                          {isDisabled ? 'Disabled' : 'Active'}
                         </Badge>
                         {isLocked && <Badge variant="warning">Locked</Badge>}
                       </div>
                     </td>
-                    <td style={{ padding: '12px 14px' }}>{linkCount} firm(s)</td>
-                    <td style={{ padding: '12px 14px', color: '#6B5F53' }}>
+                    <td style={{ color: '#4A4036' }}>
+                      {linkCount} {linkCount === 1 ? 'firm' : 'firms'}
+                    </td>
+                    <td style={{ color: '#6B5F53', whiteSpace: 'nowrap' }}>
                       {acc.createdAt ? formatDate(acc.createdAt) : '—'}
                     </td>
-                    <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => handleInspect(acc)}>
-                          Details
-                        </Button>
+                    <td>
+                      <div className="admin-actions-cell">
+                        <button
+                          type="button"
+                          className="action-icon-btn"
+                          title="View Details"
+                          aria-label="View Details"
+                          onClick={() => handleInspect(acc)}
+                        >
+                          <Eye size={15} />
+                        </button>
                         {isLocked && (
-                          <Button size="sm" variant="secondary" icon={Unlock} onClick={() => handleUnlock(acc)} disabled={busy}>
-                            Unlock
-                          </Button>
+                          <button
+                            type="button"
+                            className="action-icon-btn"
+                            title="Unlock Account"
+                            aria-label="Unlock Account"
+                            onClick={() => handleUnlock(acc)}
+                            disabled={busy}
+                          >
+                            <Unlock size={15} />
+                          </button>
                         )}
                         {isDisabled ? (
-                          <Button size="sm" variant="primary" icon={UserCheck} onClick={() => handleEnable(acc)} disabled={busy}>
-                            Enable
-                          </Button>
+                          <button
+                            type="button"
+                            className="action-icon-btn"
+                            title="Enable Account"
+                            aria-label="Enable Account"
+                            onClick={() => handleEnable(acc)}
+                            disabled={busy}
+                            style={{ color: '#1E6B37' }}
+                          >
+                            <UserCheck size={15} />
+                          </button>
                         ) : (
-                          <Button size="sm" variant="danger" icon={UserX} onClick={() => setDisableModalAccount(acc)} disabled={busy}>
-                            Disable
-                          </Button>
+                          <button
+                            type="button"
+                            className="action-icon-btn"
+                            title="Disable Account"
+                            aria-label="Disable Account"
+                            onClick={() => setDisableModalAccount(acc)}
+                            disabled={busy}
+                            style={{ color: '#9E3428' }}
+                          >
+                            <UserX size={15} />
+                          </button>
                         )}
                       </div>
                     </td>
@@ -309,9 +392,8 @@ export function SuperAdminClientAccounts({ showToast }) {
             placeholder="Enter reason for disabling account..."
             value={disableReason}
             onChange={(e) => setDisableReason(e.target.value)}
-            required
           />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
             <Button type="button" variant="secondary" onClick={() => setDisableModalAccount(null)}>
               Cancel
             </Button>
@@ -324,5 +406,3 @@ export function SuperAdminClientAccounts({ showToast }) {
     </div>
   );
 }
-
-export default SuperAdminClientAccounts;
