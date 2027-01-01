@@ -182,8 +182,10 @@ export const libraryService = {
   },
 
   // PATCH /library/items/{id} - Update item fields
-  updateItem: async (id, data) => {
-    const res = await apiClient.patch(`/library/items/${id}`, data);
+  // Backend updateItemSchema is .strict() and rejects immutable `kind` and `status` (use updateItemStatus for status).
+  updateItem: async (id, data = {}) => {
+    const { kind: _kind, status: _status, ...patchPayload } = data;
+    const res = await apiClient.patch(`/library/items/${id}`, patchPayload);
     return unwrapSingleItem(res, 'item');
   },
 

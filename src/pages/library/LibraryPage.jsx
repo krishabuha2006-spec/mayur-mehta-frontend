@@ -518,7 +518,8 @@ export function LibraryPage() {
     try {
       setActionLoading(true);
       if (editingItemId) {
-        await libraryService.updateItem(editingItemId, payload);
+        const { kind: _kind, status: _status, ...updatePayload } = payload;
+        await libraryService.updateItem(editingItemId, updatePayload);
         showToast(`Item "${payload.title}" updated successfully.`);
       } else {
         await libraryService.createItem(payload);
@@ -1465,7 +1466,8 @@ export function LibraryPage() {
                     }
                   };
                   if (editingBoqId) {
-                    await libraryService.updateItem(editingBoqId, payload);
+                    const { kind: _kind, status: _status, ...updatePayload } = payload;
+                    await libraryService.updateItem(editingBoqId, updatePayload);
                     showToast('BOQ item updated.');
                   } else {
                     await libraryService.createItem(payload);

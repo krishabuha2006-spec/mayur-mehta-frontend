@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
   Filter,
@@ -102,31 +103,58 @@ const STATUS_MENU_OPTIONS = [
 
 function TaskStatusDropdown({ status, title, onChange }) {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState(null);
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updateCoords = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 220 && rect.top > spaceBelow;
+    setCoords({
+      right: Math.max(8, window.innerWidth - rect.right),
+      top: openUp ? undefined : rect.bottom + 6,
+      bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+      minWidth: Math.max(rect.width, 162)
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    updateCoords();
     const handleOutside = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(e.target) &&
+        (!menuRef.current || !menuRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };
     const handleEsc = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const handleReposition = () => updateCoords();
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open]);
+  }, [open, updateCoords]);
 
   const currentOpt = STATUS_MENU_OPTIONS.find((o) => o.value === status) || STATUS_MENU_OPTIONS[0];
 
   return (
     <div className="task-status-dropdown" ref={wrapRef}>
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -138,8 +166,20 @@ function TaskStatusDropdown({ status, title, onChange }) {
         <ChevronDown size={13} className={`task-status-chevron ${open ? 'is-open' : ''}`} />
       </button>
 
-      {open && (
-        <div className="task-status-menu" role="listbox">
+      {open && coords && createPortal(
+        <div
+          ref={menuRef}
+          className="task-status-menu is-portal"
+          role="listbox"
+          style={{
+            position: 'fixed',
+            top: coords.top,
+            bottom: coords.bottom,
+            right: coords.right,
+            minWidth: coords.minWidth,
+            zIndex: 9999
+          }}
+        >
           {STATUS_MENU_OPTIONS.map((opt) => {
             const isSelected = opt.value === status;
             return (
@@ -162,7 +202,8 @@ function TaskStatusDropdown({ status, title, onChange }) {
               </button>
             );
           })}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -1685,6 +1726,64 @@ export function TasksPage() {
         <LoadingScreen fullScreen={false} message="Loading tasks..." />
       )}
 
+      {/* Bulk Actions Bar — Inline Above Table (POST /tasks/bulk) */}
+      {taskScope !== 'templates' && !loading && selectedTasks.length > 0 && (
+        <div className="tasks-bulk-toolbar">
+          <span className="bulk-count-label">
+            {selectedTasks.length} {selectedTasks.length === 1 ? 'task' : 'tasks'} selected
+          </span>
+          <div className="bulk-btn-group">
+            <button
+              type="button"
+              className="bulk-action-btn"
+              onClick={() => handleBulkAction('status', 'DONE')}
+            >
+              <CheckCircle2 size={13} />
+              <span>Mark Completed</span>
+            </button>
+            <button
+              type="button"
+              className="bulk-action-btn"
+              onClick={() => handleBulkAction('status', 'IN_PROGRESS')}
+            >
+              <Clock size={13} />
+              <span>Mark In Progress</span>
+            </button>
+            <button
+              type="button"
+              className="bulk-action-btn danger"
+              onClick={() => handleBulkAction('delete')}
+            >
+              <Trash2 size={13} />
+              <span>Move to Trash</span>
+            </button>
+
+            {assigneeOptions.length > 0 && (
+              <Select
+                size="sm"
+                value=""
+                placeholder="Reassign All To..."
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  handleBulkReassign(e.target.value);
+                }}
+                options={assigneeOptions}
+                style={{ width: 'auto', minWidth: '165px' }}
+              />
+            )}
+            <button
+              type="button"
+              className="bulk-action-btn"
+              aria-label="Clear selection"
+              title="Clear selection"
+              onClick={() => setSelectedTasks([])}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 3. VIEW 1: DATA TABLE (LIST VIEW) */}
       {taskScope !== 'templates' && !loading && viewMode === 'list' && (
         <div className="tasks-table-wrapper">
@@ -2132,60 +2231,6 @@ export function TasksPage() {
             fetchTaskSummary();
           }}
         />
-      )}
-
-      {/* Bulk Actions Floating Toolbar (POST /tasks/bulk) */}
-      {selectedTasks.length > 0 && (
-        <div className="tasks-bulk-toolbar">
-          <span className="bulk-count-label">{selectedTasks.length} tasks selected</span>
-          <div className="bulk-btn-group">
-            <button
-              type="button"
-              className="bulk-action-btn"
-              onClick={() => handleBulkAction('status', 'DONE')}
-            >
-              <CheckCircle2 size={13} />
-              <span>Mark Completed</span>
-            </button>
-            <button
-              type="button"
-              className="bulk-action-btn"
-              onClick={() => handleBulkAction('status', 'IN_PROGRESS')}
-            >
-              <Clock size={13} />
-              <span>Mark In Progress</span>
-            </button>
-            <button
-              type="button"
-              className="bulk-action-btn danger"
-              onClick={() => handleBulkAction('delete')}
-            >
-              <Trash2 size={13} />
-              <span>Move to Trash</span>
-            </button>
-
-            {assigneeOptions.length > 0 && (
-              <Select
-                size="sm"
-                value=""
-                placeholder="Reassign All To..."
-                onChange={(e) => {
-                  if (!e.target.value) return;
-                  handleBulkReassign(e.target.value);
-                }}
-                options={assigneeOptions}
-                style={{ width: 'auto', minWidth: '165px' }}
-              />
-            )}
-            <button
-              type="button"
-              className="bulk-action-btn"
-              onClick={() => setSelectedTasks([])}
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
       )}
 
       {/* 6. TASK DETAIL DRAWER (Checklists, Comments, Time Tracking) */}

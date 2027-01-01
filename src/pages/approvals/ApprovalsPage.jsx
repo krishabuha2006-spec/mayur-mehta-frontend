@@ -33,6 +33,8 @@ import { formatDate } from '../../utils/formatDate';
 import { approvalService } from '../../services/approvalService';
 import { projectService } from '../../services/projectService';
 import { directoryService } from '../../services/directoryService';
+import { driveService } from '../../services/driveService';
+import { drawingService } from '../../services/drawingService';
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../context/ConfirmationContext';
 import './ApprovalsPage.css';
@@ -73,6 +75,9 @@ export function ApprovalsPage() {
   const [newRequestForm, setNewRequestForm] = useState({
     projectId: '',
     projectName: '',
+    fileId: '',
+    drawingId: '',
+    versionId: '',
     title: '',
     drawingNo: '',
     version: 'R1',
@@ -81,12 +86,94 @@ export function ApprovalsPage() {
     dueDate: '',
     notes: ''
   });
+  const [projectFiles, setProjectFiles] = useState([]);
+  const [filesLoading, setFilesLoading] = useState(false);
 
   useEffect(() => {
     if (tabParam) {
       setActiveTab(tabParam === 'approvals' ? 'pending' : tabParam);
     }
   }, [tabParam]);
+
+  // Load selectable project drawings & files when the New Request modal is open
+  useEffect(() => {
+    if (!newRequestModalOpen || !newRequestForm.projectId) {
+      return;
+    }
+    let active = true;
+    setFilesLoading(true);
+    Promise.allSettled([
+      drawingService.getProjectDrawings(newRequestForm.projectId, { limit: 100 }),
+      driveService.browse({ projectId: newRequestForm.projectId }),
+      driveService.search({ projectId: newRequestForm.projectId, limit: 100 })
+    ])
+      .then(([dwgRes, browseRes, searchRes]) => {
+        if (!active) return;
+        const map = new Map();
+        const addFile = (opt) => {
+          const fid = opt?.fileId;
+          if (!fid || !/^[0-9a-fA-F]{24}$/.test(String(fid))) return;
+          if (!map.has(String(fid))) {
+            map.set(String(fid), opt);
+          }
+        };
+
+        if (dwgRes.status === 'fulfilled') {
+          const dwgItems = Array.isArray(dwgRes.value)
+            ? dwgRes.value
+            : (dwgRes.value?.items || dwgRes.value?.data || []);
+          dwgItems.forEach((d) => {
+            const ver = d?.currentVersion || d?.latestVersion || {};
+            const fid = ver?.primaryFileId || d?.primaryFileId || d?.fileId;
+            addFile({
+              fileId: fid,
+              drawingId: d?._id || d?.id || '',
+              versionId: ver?._id || ver?.id || d?.currentVersionId || '',
+              drawingNo: d?.sheetNumber || d?.drawingNo || d?.code || '',
+              label: `${d?.sheetNumber || d?.code ? `[${d.sheetNumber || d.code}] ` : ''}${d?.title || d?.name || 'Drawing'} (Drawing)`,
+              title: d?.title || d?.name || ''
+            });
+          });
+        }
+
+        const rawFiles = [];
+        if (browseRes.status === 'fulfilled' && Array.isArray(browseRes.value?.files)) {
+          rawFiles.push(...browseRes.value.files);
+        }
+        if (searchRes.status === 'fulfilled' && Array.isArray(searchRes.value?.files)) {
+          rawFiles.push(...searchRes.value.files);
+        }
+        rawFiles.forEach((f) => {
+          const fid = f?._id || f?.id;
+          addFile({
+            fileId: fid,
+            drawingId: '',
+            versionId: '',
+            drawingNo: '',
+            label: f?.originalName || f?.name || 'Project File',
+            title: (f?.originalName || f?.name || '').replace(/\.[^/.]+$/, '')
+          });
+        });
+
+        const opts = Array.from(map.values());
+        setProjectFiles(opts);
+        setNewRequestForm((prev) => {
+          if (prev.fileId && opts.some((o) => String(o.fileId) === String(prev.fileId))) {
+            return prev;
+          }
+          const first = opts[0];
+          return first
+            ? { ...prev, fileId: first.fileId, drawingId: first.drawingId, versionId: first.versionId }
+            : { ...prev, fileId: '', drawingId: '', versionId: '' };
+        });
+      })
+      .finally(() => {
+        if (active) setFilesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [newRequestModalOpen, newRequestForm.projectId]);
 
   const fetchApprovals = useCallback(async () => {
     if (authLoading || !isAuthenticated) return;
@@ -274,6 +361,11 @@ export function ApprovalsPage() {
       showToast('Please enter a Drawing Sheet Title.', 'error');
       return;
     }
+    const needsFile = ['DRAWING', 'FILE'].includes(String(newRequestForm.type || 'DRAWING').toUpperCase());
+    if (needsFile && !newRequestForm.fileId) {
+      showToast('Please select a Drawing / File to submit for approval (upload one in Project Drive first).', 'error');
+      return;
+    }
     setSubmitLoading(true);
     try {
       const selectedProj = projectsList.find((p) => (p.id || p._id) === newRequestForm.projectId);
@@ -284,8 +376,19 @@ export function ApprovalsPage() {
         setClientLinkRequired(false);
       }
       const isRevision = newRequestForm.type === 'REVISION';
+      const itemPayload = {
+        ...(newRequestForm.fileId ? { fileId: newRequestForm.fileId } : {}),
+        ...(newRequestForm.drawingId && newRequestForm.versionId
+          ? { drawingId: newRequestForm.drawingId, versionId: newRequestForm.versionId }
+          : {}),
+        title: newRequestForm.title.trim(),
+        ...(newRequestForm.drawingNo.trim() ? { drawingNo: newRequestForm.drawingNo.trim() } : {}),
+        version: newRequestForm.version || 'R1',
+        ...(newRequestForm.notes.trim() ? { note: newRequestForm.notes.trim() } : {})
+      };
       const created = await approvalService.createApprovalRequest({
         ...newRequestForm,
+        items: [itemPayload],
         projectName: selectedProj?.name || selectedProj?.title || newRequestForm.projectName,
         clientName: newRequestForm.clientName.trim() || selectedProj?.client?.name || selectedProj?.clientName || 'Client',
         submittedBy: user?.displayName || user?.name || 'Studio Architect',
@@ -298,6 +401,9 @@ export function ApprovalsPage() {
       setNewRequestForm({
         projectId: projectsList[0]?.id || projectsList[0]?._id || '',
         projectName: projectsList[0]?.name || projectsList[0]?.title || '',
+        fileId: '',
+        drawingId: '',
+        versionId: '',
         title: '',
         drawingNo: '',
         version: 'R1',
@@ -652,7 +758,10 @@ export function ApprovalsPage() {
                 ...prev,
                 projectId: pId,
                 projectName: p?.name || p?.title || '',
-                clientName: p?.client?.name || p?.clientName || ''
+                clientName: p?.client?.name || p?.clientName || '',
+                fileId: '',
+                drawingId: '',
+                versionId: ''
               }));
             }}
             placeholder={projectsList.length === 0 ? 'No active projects found' : 'Select architectural project'}
@@ -662,6 +771,46 @@ export function ApprovalsPage() {
             }))}
             required
           />
+
+          {newRequestForm.projectId && (
+            <div>
+              <Select
+                label="Drawing / Project File *"
+                id="req-file"
+                value={newRequestForm.fileId}
+                onChange={(e) => {
+                  const fid = e.target.value;
+                  const match = projectFiles.find((f) => String(f.fileId) === String(fid));
+                  setNewRequestForm((prev) => ({
+                    ...prev,
+                    fileId: fid,
+                    drawingId: match?.drawingId || '',
+                    versionId: match?.versionId || '',
+                    title: prev.title.trim() ? prev.title : (match?.title || ''),
+                    drawingNo: prev.drawingNo.trim() ? prev.drawingNo : (match?.drawingNo || '')
+                  }));
+                }}
+                placeholder={
+                  filesLoading
+                    ? 'Loading project files...'
+                    : projectFiles.length === 0
+                      ? 'No files uploaded in this project yet'
+                      : 'Select drawing or file'
+                }
+                options={projectFiles.map((f) => ({
+                  value: f.fileId,
+                  label: f.label
+                }))}
+                disabled={filesLoading || projectFiles.length === 0}
+                required
+              />
+              {!filesLoading && projectFiles.length === 0 && (
+                <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#8A5A1E' }}>
+                  This project has no uploaded files yet. Upload a file in <strong>Project Drive</strong> or <strong>Drawings</strong> first.
+                </p>
+              )}
+            </div>
+          )}
 
           {(() => {
             const selProj = projectsList.find((p) => (p.id || p._id) === newRequestForm.projectId);

@@ -219,11 +219,24 @@
   color: var(--color-text);
 }
 
+.tasks-tab-pill:focus,
+.tasks-tab-pill:focus-visible,
+.tasks-tab-pill:active {
+  outline: none !important;
+}
+
+.tasks-tab-pill {
+  outline: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .tasks-tab-pill.active {
   background-color: #FFFFFF;
   color: #1E1A17;
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(46, 46, 46, 0.08);
+  outline: none !important;
 }
 
 .tab-count-badge {
@@ -425,16 +438,22 @@ input[type="text"].tasks-search-input,
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 158px;
-  background-color: var(--surface, #FFFFFF);
+  min-width: 162px;
+  background-color: #FFFFFF;
   border: 1px solid var(--border, #E8E3DB);
   border-radius: var(--radius-md, 12px);
-  box-shadow: var(--shadow-elevated);
+  box-shadow: 0 14px 34px rgba(30, 26, 23, 0.14), 0 2px 6px rgba(30, 26, 23, 0.05);
   padding: 5px;
-  z-index: 60;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.task-status-menu.is-portal {
+  top: auto;
+  right: auto;
+  position: fixed;
 }
 
 .task-status-menu-item {
@@ -1398,76 +1417,138 @@ input[type="text"].tasks-search-input,
   color: var(--danger);
 }
 
-/* Bulk Actions Floating Bar */
+/* Bulk Actions Inline Bar — Top of Table (Studio Frosted Alabaster Glass) */
 .tasks-bulk-toolbar {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #2A241D;
-  color: #FFFFFF;
-  padding: 10px 20px;
-  border-radius: 30px;
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 254, 251, 0.9) 0%,
+    rgba(246, 241, 233, 0.84) 100%
+  );
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  color: #1E1A17;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(107, 91, 75, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.96);
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 8px 24px rgba(42, 36, 29, 0.25);
-  z-index: 100;
-  animation: slideUp 0.2s ease;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  box-shadow:
+    0 6px 20px rgba(46, 38, 30, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  z-index: 20;
+  animation: slideDownBulk 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes slideUp {
+@keyframes slideDownBulk {
   from {
     opacity: 0;
-    transform: translate(-50%, 15px);
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
 .bulk-count-label {
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #292521;
+  white-space: nowrap;
+  padding: 5px 10px;
+  background: rgba(123, 111, 98, 0.1);
+  border: 1px solid rgba(123, 111, 98, 0.14);
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bulk-btn-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .bulk-action-btn {
-  background: rgba(255, 255, 255, 0.15);
-  border: none;
-  color: #FFFFFF;
-  padding: 5px 12px;
-  border-radius: 20px;
-  font-size: 0.74rem;
-  font-weight: 500;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(107, 91, 75, 0.16);
+  color: #3E352C;
+  padding: 6px 12px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  transition: background 0.15s;
+  gap: 6px;
+  outline: none !important;
+  box-shadow: 0 1px 2px rgba(46, 38, 30, 0.04);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.15s ease;
 }
 
 .bulk-action-btn:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: #FFFFFF;
+  border-color: rgba(107, 91, 75, 0.3);
+  color: #1E1A17;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(46, 38, 30, 0.08);
+}
+
+.bulk-action-btn:active {
+  transform: translateY(0);
+}
+
+.bulk-action-btn.danger {
+  color: #9E3428;
+  border-color: rgba(181, 72, 58, 0.2);
+  background: rgba(254, 242, 242, 0.7);
 }
 
 .bulk-action-btn.danger:hover {
-  background: #B5483A;
+  background: #FEF2F2;
+  border-color: rgba(181, 72, 58, 0.42);
+  color: #88261B;
 }
 
-@media (max-width: 768px) {
+.tasks-bulk-toolbar .custom-select-field {
+  margin: 0;
+}
+
+.tasks-bulk-toolbar .custom-select-trigger {
+  height: 32px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid rgba(107, 91, 75, 0.16) !important;
+  color: #3E352C !important;
+}
+
+.tasks-bulk-toolbar .custom-select-trigger:hover {
+  background: #FFFFFF !important;
+  border-color: rgba(107, 91, 75, 0.3) !important;
+}
+
+@media (max-width: 900px) {
   .tasks-bulk-toolbar {
     flex-wrap: wrap;
-    max-width: calc(100vw - 24px);
     border-radius: 14px;
-    padding: 10px 14px;
-    gap: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .bulk-btn-group {
+    flex-wrap: wrap;
     justify-content: center;
   }
 }
@@ -1993,4 +2074,41 @@ input[type="datetime-local"].task-widget-input:focus,
 .td-action .row-btn:active {
   transform: translateY(0);
 }
+
+/* ==========================================================================
+   Centered Empty State inside Tasks Data Table
+   ========================================================================== */
+
+.tasks-data-table td.no-data-cell {
+  padding: 56px 24px !important;
+  text-align: center !important;
+  border-bottom: none !important;
+}
+
+.no-data-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.no-data-title {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1E1A17;
+  letter-spacing: -0.01em;
+}
+
+.no-data-container p {
+  margin: 0;
+  font-size: 12.5px !important;
+  color: #7B6F62 !important;
+  line-height: 1.5;
+}
+
 
