@@ -787,6 +787,31 @@ export const adminService = {
     const res = await apiClient.post(`/admin/client-accounts/${id}/unlock`);
     const payload = res?.data || res;
     return payload?.data || payload;
+  },
+
+  // ==========================================
+  // 13. Rate Limit Unlock (/rate-limit/*)
+  // ==========================================
+
+  /** GET /rate-limit/blocked - List currently rate-limited keys/users */
+  getRateLimitBlocked: async () => {
+    const res = await apiClient.get('/rate-limit/blocked');
+    const payload = res?.data || res;
+    return payload?.data || payload;
+  },
+
+  /** POST /rate-limit/request-token - Send one-time Hash Token to Super Admin email */
+  requestRateLimitToken: async () => {
+    const res = await apiClient.post('/rate-limit/request-token');
+    const payload = res?.data || res;
+    return payload?.data || payload;
+  },
+
+  /** POST /rate-limit/unlock - Remove rate limit for selected keys */
+  unlockRateLimitKeys: async ({ keys, password, hashToken }) => {
+    const res = await apiClient.post('/rate-limit/unlock', { keys, password, hashToken });
+    const payload = res?.data || res;
+    return payload?.data || payload;
   }
 };
 

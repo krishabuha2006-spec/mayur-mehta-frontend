@@ -395,19 +395,11 @@ export const projectService = {
   },
 
   /**
-   * 12. POST /projects/:id/restore (or PUT) — Restore soft-deleted project from Trash
+   * 12. POST /projects/:id/restore — Restore soft-deleted project from Trash
    */
   restoreProject: async (id) => {
-    try {
-      const response = await apiClient.post(`/projects/${id}/restore`);
-      return unwrapSingleItem(response);
-    } catch (err) {
-      if (err?.response?.status === 404 || err?.response?.status === 405) {
-        const response = await apiClient.put(`/projects/${id}/restore`);
-        return unwrapSingleItem(response);
-      }
-      throw err;
-    }
+    const response = await apiClient.post(`/projects/${id}/restore`);
+    return unwrapSingleItem(response);
   },
 
   /**

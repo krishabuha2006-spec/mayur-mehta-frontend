@@ -548,14 +548,6 @@ export const clientPortalService = {
       `/client/projects/${encodeURIComponent(projectId)}/meetings/${encodeURIComponent(meetingId)}`
     );
     return unwrapPayload(res);
-  },
-
-  /**
-   * Legacy / direct portal access by code fallback
-   */
-  getPortalByCode: async (code) => {
-    const res = await apiClient.get(`/portal/${code}`, { silent: true });
-    return unwrapPayload(res);
   }
 };
 

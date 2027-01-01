@@ -253,6 +253,58 @@ export const hrService = {
   getPayrollOverheadReport: async (params = {}) => {
     const res = await apiClient.get('/hr/reports/overhead', { params });
     return unwrapPayload(res);
+  },
+
+  // =========================================================================
+  // 4. HR Self-Service (/me/hr/*)
+  // =========================================================================
+
+  /** GET /me/hr/profile - Get my HR profile */
+  getMyHrProfile: async () => {
+    const res = await apiClient.get('/me/hr/profile');
+    return unwrapPayload(res);
+  },
+
+  /** GET /me/hr/payslips - List my payslips */
+  getMyPayslips: async (params = {}) => {
+    const res = await apiClient.get('/me/hr/payslips', { params });
+    return unwrapList(res, ['payslips', 'items']);
+  },
+
+  /** GET /me/hr/payslips/{id} - Get my payslip */
+  getMyPayslipById: async (id) => {
+    const res = await apiClient.get(`/me/hr/payslips/${encodeURIComponent(id)}`);
+    return unwrapPayload(res);
+  },
+
+  /** GET /me/hr/leaves - List my leave requests */
+  getMyLeaves: async (params = {}) => {
+    const res = await apiClient.get('/me/hr/leaves', { params });
+    return unwrapList(res, ['leaves', 'items']);
+  },
+
+  /** POST /me/hr/leaves - Apply my leave */
+  applyMyLeave: async (data = {}) => {
+    const res = await apiClient.post('/me/hr/leaves', data);
+    return unwrapPayload(res);
+  },
+
+  /** GET /me/hr/attendance - List my attendance */
+  getMyAttendance: async (params = {}) => {
+    const res = await apiClient.get('/me/hr/attendance', { params });
+    return unwrapList(res, ['attendance', 'records', 'items']);
+  },
+
+  /** GET /me/hr/claims - List my expense claims */
+  getMyClaims: async (params = {}) => {
+    const res = await apiClient.get('/me/hr/claims', { params });
+    return unwrapList(res, ['claims', 'items']);
+  },
+
+  /** POST /me/hr/claims - Submit my expense claim */
+  submitMyClaim: async (data = {}) => {
+    const res = await apiClient.post('/me/hr/claims', data);
+    return unwrapPayload(res);
   }
 };
 
